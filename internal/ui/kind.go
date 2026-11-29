@@ -517,7 +517,7 @@ func (m model) kindChartFields(op *kindOp) []helmField {
 		if path := strings.TrimSpace(m.chartMasterKey(c.Name, op.masterKeys)); path != "" {
 			note = config.HomePath(path)
 		}
-		if ver := kindChartNote(op, c.Name, op.form == "kindcreate"); ver != "" {
+		if ver := kindChartNote(op, c.Name, op.form == "kindcreate", selected[c.Name]); ver != "" {
 			if note != "" {
 				note += " · "
 			}
@@ -2159,8 +2159,8 @@ func (m *model) reopenKindForm() {
 	m.dlg = d
 }
 
-func kindChartNote(op *kindOp, name string, create bool) string {
-	if !create {
+func kindChartNote(op *kindOp, name string, create, on bool) string {
+	if !create || !on {
 		return ""
 	}
 	if op.chartVer != nil {

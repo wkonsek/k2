@@ -43,7 +43,7 @@
 #   # auto-upgraded. In :kind, `u` on an existing cluster upgrades a marked
 #   # catalog chart to the newest repo version; a values edit with `v` still
 #   # runs helm upgrade without --version (and also moves to the newest chart).
-#   # Pin a chart with `version` here. On create, `ctrl+y` can pin a starter chart.
+#   # Pin a chart with `version` here. On create, `V` can pin a starter chart.
 #   # charts:
 #   #   sealed-secrets:
 #   #     master_key_path: ~/secrets/master.yml  # kubectl apply -f, before helm install
@@ -181,7 +181,7 @@
 #   kind_proxy: p             # :kind: start the registry proxy
 #   kind_toggle: s            # :kind: stop a running cluster or the proxy, start a stopped one
 #   kind_chart_upgrade: u     # :kind charts (e): mark an installed catalog chart to upgrade to the newest repo version
-#   kind_chart_version: ctrl+y # :kind create: set the version of the highlighted starter chart
+#   kind_chart_version: V      # :kind create: set the version of the highlighted starter chart
 #   kubeconfig_refresh: r     # kubeconfig picker: recheck the highlighted file
 #   log_30m: "1"              # pod logs: open the last 30 minutes in less (no line cap)
 #   log_60m: "2"              # pod logs: the last 60 minutes in less

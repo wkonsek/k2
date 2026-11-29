@@ -2192,12 +2192,16 @@ func TestKindCreateChartVersionPin(t *testing.T) {
 		t.Fatalf("form %+v", m.dlg)
 	}
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "(latest from repo)") {
-		t.Fatalf("missing latest label:\n%s", view)
+	if strings.Contains(view, "(latest from repo)") || strings.Contains(view, "latest: unknown") {
+		t.Fatalf("off charts should hide versions:\n%s", view)
 	}
-	m.dlg.idx = kindFocusField(m.dlg.hfields, "c:cert-manager")
-	m.dlg.hfields[m.dlg.idx].on = true
-	m = pressSettle(t, m, "ctrl+y")
+	m = focusKindField(t, m, "c:cert-manager")
+	m = pressSettle(t, m, " ")
+	view = ansi.Strip(m.View())
+	if !strings.Contains(view, "(latest from repo)") {
+		t.Fatalf("checked chart should show latest:\n%s", view)
+	}
+	m = pressSettle(t, m, "V")
 	if helmFieldValue(m.dlg, "v:cert-manager") == "" && kindFocusField(m.dlg.hfields, "v:cert-manager") < 0 {
 		t.Fatalf("version field missing: keys %v", func() []string {
 			var k []string

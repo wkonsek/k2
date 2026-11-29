@@ -117,6 +117,9 @@ func TestKindMasterKeyApplyBeforeHelmInstall(t *testing.T) {
 	if !strings.Contains(view, "master.yml") || !strings.Contains(view, " · ") {
 		t.Fatalf("config path should prefill:\n%s", view)
 	}
+	if strings.Contains(view, "(latest from repo)") || strings.Contains(view, "latest: unknown") {
+		t.Fatalf("unchecked sealed-secrets should hide version, keep path:\n%s", view)
+	}
 	for i := range m.dlg.hfields {
 		if m.dlg.hfields[i].key == "c:sealed-secrets" {
 			m.dlg.hfields[i].on = true

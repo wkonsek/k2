@@ -374,8 +374,8 @@ change it in `ctrl+e` and it stays that way. The image field lists the five late
 tags under the input (`tab` / `shift+tab` cycle, or type a custom
 image). A checked chart opens an indented `namespace` row under it
 (catalog default, type to change; installs there with
-`--create-namespace`, shown in the red popup). Each starter chart shows the
-latest repo version once fetched; `ctrl+y` (`keys.kind_chart_version`) opens
+`--create-namespace`, shown in the red popup). A checked starter chart shows the
+latest repo version once fetched (unchecked rows do not); `V` (`keys.kind_chart_version`) opens
 a version field (`tab` completes) that is passed as `--version` and shown in
 the confirm. `v` on a catalog chart edits its values in `$EDITOR` and
 passes them to Helm. On `sealed-secrets`, `m` picks a master-key YAML
@@ -403,7 +403,7 @@ in reverse: istiod, then istio-base) with the same live tile and log.
 | `A` | `keys.helm_install` / `keys.apply` | create a cluster (form, red popup) |
 | `e` | `keys.edit` | manage catalog charts on the selected cluster |
 | `u` | `keys.kind_chart_upgrade` | charts popup of an existing cluster: mark an installed catalog chart that has a newer repo version to upgrade |
-| `ctrl+y` | `keys.kind_chart_version` | create form: set the chart version of the highlighted starter chart (`tab` completes) |
+| `V` | `keys.kind_chart_version` | create form: set the chart version of the highlighted starter chart (`tab` completes) |
 | `ctrl+d` | `keys.delete` | delete the cluster and its k2 kubeconfig (red popup); blocked while that cluster is still deploying or deleting |
 | `r` | `keys.watch` | refresh the grid and node states (in-flight jobs stay, finished and failed job overlays are cleared) |
 | `p` | `keys.kind_proxy` | start the registry proxy (works with no clusters too) |

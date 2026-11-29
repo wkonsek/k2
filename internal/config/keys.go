@@ -223,7 +223,7 @@ func DefaultKeys() Keys {
 		FavAdd:    Binding{"a"}, FavRemove: Binding{"x"}, FavUp: Binding{"K"}, FavDown: Binding{"J"},
 		CmdFavorites: Binding{"B"}, CmdSave: Binding{"ctrl+s"}, CmdEdit: Binding{"e"}, CmdRename: Binding{"n"}, CmdClone: Binding{"c"},
 		PodLogs: Binding{"l"}, KindProxy: Binding{"p"}, KindToggle: Binding{"s"},
-		KindChartUpgrade: Binding{"u"}, KindChartVersion: Binding{"ctrl+y"},
+		KindChartUpgrade: Binding{"u"}, KindChartVersion: Binding{"V"},
 		KubeconfigRefresh: Binding{"r"},
 	}
 }

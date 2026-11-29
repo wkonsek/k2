@@ -518,8 +518,9 @@ New clusters only. The image field defaults to the newest
 of the five latest stable `kindest/node` tags fetched from Docker Hub, and
 a list of those tags sits under the input (`tab` / `shift+tab` cycle, or
 type a custom image; offline, the field stays blank and kind uses its own
-default). Checkboxes pick starter charts from the Helm catalog; once the
-repo is queried each row shows the latest chart version. `ctrl+y`
+default). Checkboxes pick starter charts from the Helm catalog; a checked
+row shows the latest chart version once the repo is queried (unchecked
+rows stay `no`, except `sealed-secrets` still shows a master-key path). `V`
 (`keys.kind_chart_version`) on a highlighted chart opens a version field
 (`tab` completes from the repo); that version is passed as `--version` and
 shown in the confirm. A checked
