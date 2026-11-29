@@ -11,9 +11,9 @@ func main() {
 	name := filepath.Base(os.Args[0])
 	args := os.Args[1:]
 
-	if name != "kubectl" && name != "helm" {
+	if name != "kubectl" && name != "helm" && name != "kind" && name != "docker" {
 		if len(args) == 0 {
-			fmt.Fprintln(os.Stderr, "usage: fakekube init | kubectl ARGS… | helm ARGS…")
+			fmt.Fprintln(os.Stderr, "usage: fakekube init | kubectl ARGS… | helm ARGS… | kind ARGS… | docker ARGS…")
 			os.Exit(2)
 		}
 		switch args[0] {
@@ -29,7 +29,7 @@ func main() {
 				os.Exit(1)
 			}
 			return
-		case "kubectl", "helm":
+		case "kubectl", "helm", "kind", "docker":
 			name, args = args[0], args[1:]
 		default:
 			fmt.Fprintln(os.Stderr, "fakekube: unknown command", args[0])
@@ -48,9 +48,14 @@ func main() {
 		}
 	}
 	var code int
-	if name == "helm" {
+	switch name {
+	case "helm":
 		code = helmMain(args)
-	} else {
+	case "kind":
+		code = kindMain(args)
+	case "docker":
+		code = dockerMain(args)
+	default:
 		code = kubectlMain(args)
 	}
 	os.Exit(code)

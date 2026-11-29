@@ -50,6 +50,9 @@ func initWorld() error {
 	if err := writeDemoKubeconfig(now, len(specs) > len(demoContexts)); err != nil {
 		return err
 	}
+	if err := initKindDemo(w, now); err != nil {
+		return err
+	}
 	unlock := lockWorld()
 	defer unlock()
 	return w.save()

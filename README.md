@@ -199,6 +199,8 @@ helm CLI needed to browse). Values, computed values, manifest, notes,
 revision history. Mark two revisions and diff them per resource. Install,
 upgrade or roll back uses the helm CLI, when it's installed.
 
+![Helm history, diff and rollback](docs/demo/helm.gif)
+
 **Kind clusters.** `:kind` (or `~`) shows local kind clusters as full-width stacked
 cards, with square status, uptime, CPU and RAM bars, and installed catalog
 charts wrapped across lines. `A` (or `:kind create`) opens a form: name,
@@ -218,7 +220,7 @@ active one and exactly one other kind cluster still has a kubeconfig, the
 pane switches to it. After MetalLB lands on a kind cluster, k2 picks an
 address pool from the kind Docker network.
 
-![Helm history, diff and rollback](docs/demo/helm.gif)
+![kind cluster cards and create](docs/demo/kind.gif)
 
 **Safe on production.** List production contexts under `prod:`:
 
@@ -454,7 +456,13 @@ those fields yourself; `↑` `↓` still move between form fields. k2 adds and u
 installs `istio/base` then `istio/istiod` in `istio-system`. The built-in
 catalog (istio, sealed-secrets, metallb, argocd, cert-manager,
 metrics-server, kube-prometheus-stack, kafbat) is overridable under
-`helm.charts` in `~/.k2/config.yaml`. For `sealed-secrets`, the form shows a master-key path (from `helm.charts.sealed-secrets.master_key_path`, or pick one with `ctrl+p`; the last picked path is remembered in `~/.k2/state.json` and prefilled next time, the config path still wins, and clearing the field forgets it); k2 runs `kubectl apply -f` on that Secret YAML before `helm install`. Preview with `helm template` (for an
+`helm.charts` in `~/.k2/config.yaml`. Built-in catalog charts are not
+pinned: before install, k2 runs `helm repo add … --force-update` and
+`helm repo update`, so an install without a version gets the newest
+stable chart at that moment. Installed releases are not auto-upgraded.
+Pin a chart with `version` under `helm.charts`. `:helm u` prefills
+version from the current release and leaves it unless you change it
+(empty means newest); it still refreshes the chart's repo. For `sealed-secrets`, the form shows a master-key path (from `helm.charts.sealed-secrets.master_key_path`, or pick one with `ctrl+p`; the last picked path is remembered in `~/.k2/state.json` and prefilled next time, the config path still wins, and clearing the field forgets it); k2 runs `kubectl apply -f` on that Secret YAML before `helm install`. Preview with `helm template` (for an
 upgrade, a per-resource diff against the current manifest). A red popup
 names the context, release, chart and namespace. On success k2 stays on
 the helm list and shows a popup with the revision, status and notes
@@ -532,7 +540,9 @@ and a failed create never covers a live cluster's card.
 live and is read-only); `v` edits values the same way. On an installed chart
 it opens the deployed values (`helm get values`) in vim; if they really
 change (compared as YAML), the row says `upgrade` instead of `yes`, and
-reverting clears it. `m` on `sealed-secrets` picks a master key the same way as create, and
+reverting clears it. That upgrade runs `helm upgrade` without
+`--version`, so the chart also moves to the newest in the repo unless
+you pin `version` under `helm.charts`. `m` on `sealed-secrets` picks a master key the same way as create, and
 a red popup confirms installs, value upgrades of already-installed
 charts, and uninstalls, with the same live tile and log (istio
 uninstalls istiod first, then istio-base). `ctrl+d` deletes the cluster
@@ -1009,7 +1019,7 @@ internal/forward/   detached kubectl port-forward processes
 internal/kustomize/ kustomize directory browsing and apply/diff/delete
 internal/shell/     the command runner (real and fake, for tests)
 docs/demo/          the GIF tapes and their setup
-tools/demo/fakekube the fake kubectl and helm the GIFs are recorded against
+tools/demo/fakekube the fake kubectl, helm, kind and docker the GIFs are recorded against
 packaging/          rpm spec and deb control
 ```
 

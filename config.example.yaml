@@ -37,6 +37,12 @@
 #   # charts: optional extras / overrides for the built-in catalog
 #   # (repo, repo_name, chart, release, namespace, version, create_namespace,
 #   #  values, steps, master_key_path)
+#   # Built-in catalog charts are not pinned. k2 runs `helm repo add … --force-update`
+#   # and `helm repo update` before installing, so an install without `version`
+#   # gets the newest stable chart at that moment. Installed charts are not
+#   # auto-upgraded. In :kind, an upgrade happens only after editing values with
+#   # `v` (helm upgrade without --version, so it also moves to the newest chart).
+#   # Pin a chart with `version` here.
 #   # charts:
 #   #   sealed-secrets:
 #   #     master_key_path: ~/secrets/master.yml  # kubectl apply -f, before helm install

@@ -264,6 +264,10 @@ Override or extend under `helm.charts` in `~/.k2/config.yaml`. For
 picker). k2 applies that Secret YAML with `kubectl apply -f` before
 `helm install`. k2 adds
 and updates the chart's Helm repo before install.
+Built-in catalog charts are not pinned: without `version` under
+`helm.charts`, install gets the newest stable chart at that moment.
+Installed releases are not auto-upgraded. `u` prefills version from the
+current release; change or clear it to pick another (empty is newest).
 Preview with `helm template` shows kinds and a scrollable manifest; a red
 popup names the context, release, chart and namespace. On success k2 stays
 on the helm list and shows a popup with the revision, status and notes
@@ -376,7 +380,8 @@ charts (already-installed ones are checked, their `namespace` row is
 read-only); `v` edits values the same
 way (on an installed chart it opens the deployed `helm get values`; the row
 shows `upgrade` instead of `yes` only if they really differ, and enter runs
-`helm upgrade`), `m` on `sealed-secrets` picks a master key, and enter confirms installs, value upgrades, and uninstalls (istio
+`helm upgrade` without `--version`, so the chart also moves to the
+newest unless pinned under `helm.charts`), `m` on `sealed-secrets` picks a master key, and enter confirms installs, value upgrades, and uninstalls (istio
 in reverse: istiod, then istio-base) with the same live tile and log.
 
 | Key | Config | What it does |

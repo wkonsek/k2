@@ -9,4 +9,6 @@ go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$dir/bin/k2" ./
 go build -trimpath -o "$dir/bin/fakekube" ./tools/demo/fakekube
 ln -sf fakekube "$dir/bin/kubectl"
 ln -sf fakekube "$dir/bin/helm"
+ln -sf fakekube "$dir/bin/kind"
+ln -sf fakekube "$dir/bin/docker"
 echo "demo binaries in $dir/bin (k2 $version)"
