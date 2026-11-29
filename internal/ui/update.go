@@ -653,6 +653,14 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case km.Mark.Has(key) && !filtering && (m.stage == "workpods" || m.stage == "res"):
 			m.toggleMark()
 			return m, nil
+		case km.Helm.Has(key):
+			if filtering {
+				break
+			}
+			if m.cancelLoad() {
+				return m, nil
+			}
+			return m.runCommand("helm")
 		case km.Kind.Has(key):
 			if filtering {
 				break

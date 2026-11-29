@@ -24,7 +24,8 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 | `R` | `keys.readonly` | toggle read-only for this session: browse, filter, describe, YAML, logs and context/namespace still work; apply, delete, edit (cluster and local Kustomize / folder open), shell, scale, restart, kubectl submit and other changes are blocked. Lock icon + READ-ONLY beside the logo. Running editors, shells and port-forwards are not killed |
 | `Q`, `ctrl+c` | `keys.quit` | quit k2 (exports the focused pane's kubeconfig) |
 | `:` | `keys.command` | open the command line |
-| `q`, `esc`, `H` | `keys.back` | back one screen (the previous `:` view or drill, or home), or clear a filter. With rows selected, the first press clears them (`cleared N selections`); another press does the usual back or filter clear |
+| `q`, `esc` | `keys.back` | back one screen (the previous `:` view or drill, or home), or clear a filter. With rows selected, the first press clears them (`cleared N selections`); another press does the usual back or filter clear |
+| `H` | `keys.helm` | helm releases (`:helm`); uses the pane's namespace, or all namespaces when the namespace is all. Not while typing in a filter, the `:` line, a form, vim or the shell |
 | `~` | `keys.kind` | open kind clusters (the home shortcut is unset by default; bind `keys.home` if you want one) |
 | `left`, `h` | `keys.left` | back too, but ignored while filtering |
 | `enter`, `right`, `l` | `keys.select` | open / choose the selected row |
@@ -111,7 +112,7 @@ cuts them with `…`).
 | — | — | drop every tab and pane and open one home pane (`:fresh`, or `k2 --fresh` at start). The focused cluster, port-forwards and favorites stay |
 | — | — | owner tree of every object of a kind (`:xray deploy`, `:xray sts db`; deploy, sts, ds, rs, job, cronjob, pod, svc) |
 | — | — | logs of many pods, stern-like (`:logs app=web`, `:logs ^web- --since=10m -c app`; options `--since`, `--tail`, `-c`, `--all=false`) |
-| — | — | helm releases (`:helm`, `:helm all` for every namespace; `:helm install` / `:helm upgrade` prefill the install form) |
+| `H` | `keys.helm` | helm releases (`:helm`, `:helm all` for every namespace; `:helm install` / `:helm upgrade` prefill the install form) |
 | `~` | `keys.kind` | kind clusters (`:kind`, `:kind create [name]`) |
 | — | — | namespace pulse: health of the pane's namespace (`:pulse`) |
 | — | — | pods (`:pods`, `:pod`, `:po`, `:r`); the pods list to start a forward from (`:forward`, `:p`) |
@@ -515,7 +516,7 @@ the bottom unless `ui.copy_mode_hint: false`.
 | `y` | `keys.copy_yank` | copy the selected lines, or the cursor line (`ui.clipboard`) |
 | `Y` | `keys.copy_all` | copy the whole text |
 | `w` | `keys.wrap` | toggle wrap (kept when you leave) |
-| `q`, `esc`, `H` | `keys.back` | back to the viewer, normal or fullscreen, same position |
+| `q`, `esc` | `keys.back` | back to the viewer, normal or fullscreen, same position |
 
 ## kubectl view (`U`)
 

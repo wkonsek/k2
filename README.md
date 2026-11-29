@@ -113,6 +113,7 @@ First start writes a commented config to `~/.k2/config.yaml`. Then:
 | `ctrl+arrows` | move between panes |
 | `0` | all namespaces and back |
 | `q` / `esc` | back (previous `:` view or drill, or home); with rows selected, clear the selection first |
+| `H` | helm releases (`:helm`); uses the pane's namespace |
 | `~` | kind clusters (`:kind`); `q` goes back to where you were |
 | `?` | help for the current view |
 | `Q` | quit; your shell switches to the focused pane's cluster |

@@ -112,7 +112,7 @@ func TestHelpKeyOpensAndCloses(t *testing.T) {
 		if m.dlg == nil || m.dlg.act != "help" || !strings.Contains(ansi.Strip(m.View()), "Help · home") {
 			t.Fatal("? did not open the help")
 		}
-		m = press(t, m, "n", "K", "f", ":")
+		m = press(t, m, "n", "K", "f", ":", "H")
 		if m.dlg == nil || m.stage != "nav" || m.cmdOn {
 			t.Fatalf("keys leaked through the help: stage %q", m.stage)
 		}

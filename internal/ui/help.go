@@ -138,7 +138,7 @@ func (m model) navSection() helpSection {
 		{duo(k.Top, k.Bottom), "top / bottom"},
 		{keyList(k.Select, 1), "open / select"},
 		{keyList(k.Back, 2), "back (previous view, or home)"},
-		{keyList(k.Kind, 1), "kind clusters"},
+		{keyList(k.Kind, 1) + "/" + keyList(k.Helm, 1), "kind / helm"},
 		{keyList(k.Command, 1), "command line"},
 		{"/", "filter the list"},
 		{keyList(k.Context, 1) + "/" + keyList(k.Kubeconfig, 1) + "/" + keyList(k.Namespace, 1), "context / kubeconfig / ns"},

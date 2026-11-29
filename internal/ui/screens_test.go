@@ -459,6 +459,68 @@ func TestHelmReleasesView(t *testing.T) {
 	}
 }
 
+func TestHelmKeyOpensHelm(t *testing.T) {
+	f := appCluster(t)
+	lookPath = func(string) (string, error) { return "", errors.New("not found") }
+	t.Cleanup(func() { lookPath = defaultLookPath })
+
+	m := pressSettle(t, appModel(t, f), "H")
+	if m.stage != "helm" || m.vs.helmAll || m.namespace != "shop" {
+		t.Fatalf("H: stage %s ns %s all %v status %q", m.stage, m.namespace, m.vs.helmAll, m.status)
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "shop/helm") || !strings.Contains(view, "web") {
+		t.Fatalf("helm view:\n%s", view)
+	}
+	c := calls(f, "get")
+	if len(c) == 0 || !strings.Contains(c[len(c)-1], "-n shop") {
+		t.Fatalf("expected -n shop: %v", c)
+	}
+
+	m = pressSettle(t, m, "0")
+	if !m.vs.helmAll {
+		t.Fatalf("0 did not switch to all")
+	}
+	m = pressSettle(t, m, "H")
+	if m.stage != "helm" || m.vs.helmAll || m.namespace != "shop" {
+		t.Fatalf("H after all: stage %s all %v ns %s", m.stage, m.vs.helmAll, m.namespace)
+	}
+
+	m.namespace = ""
+	m = pressSettle(t, m, "H")
+	if m.stage != "helm" || m.vs.helmAll || m.namespace != "" {
+		t.Fatalf("H all-ns pane: stage %s all %v ns %q", m.stage, m.vs.helmAll, m.namespace)
+	}
+	last := calls(f, "get")[len(calls(f, "get"))-1]
+	if !strings.Contains(last, "-A") {
+		t.Fatalf("all-ns pane should use -A: %s", last)
+	}
+
+	m = open(t, appModel(t, f), "pods")
+	if m.stage != "workpods" {
+		t.Fatalf("pods setup: %s", m.stage)
+	}
+	m = pressSettle(t, m, "H")
+	if m.stage != "helm" {
+		t.Fatalf("H from pods: %s", m.stage)
+	}
+
+	m = press(t, appModel(t, f), ":", "H")
+	if !m.cmdOn || m.cmd.Value() != "H" || m.stage == "helm" {
+		t.Fatalf("H in : line: on %v value %q stage %s", m.cmdOn, m.cmd.Value(), m.stage)
+	}
+
+	m = press(t, open(t, appModel(t, f), "pods"), "/", "H")
+	if !m.listFiltering() || m.content.FilterValue() != "H" || m.stage != "workpods" {
+		t.Fatalf("H in filter: filtering %v value %q stage %s", m.listFiltering(), m.content.FilterValue(), m.stage)
+	}
+
+	m = pressSettle(t, open(t, appModel(t, f), "helm"), "q")
+	if m.stage != "nav" {
+		t.Fatalf("q from helm: %s", m.stage)
+	}
+}
+
 var defaultLookPath = lookPath
 
 func TestHelmRollbackAndUninstallConfirm(t *testing.T) {

@@ -21,7 +21,7 @@ func markRows(t *testing.T, m model, ids ...string) model {
 }
 
 func TestBackClearsMarksThenGoesBack(t *testing.T) {
-	for _, key := range []string{"esc", "q", "H"} {
+	for _, key := range []string{"esc", "q"} {
 		t.Run(key, func(t *testing.T) {
 			m := histModel(t)
 			m = open(t, m, "secrets")

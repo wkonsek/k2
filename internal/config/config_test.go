@@ -41,7 +41,7 @@ func TestDefaultsMatchOriginal(t *testing.T) {
 		"next_tab": {"direct ]", "n", "]"}, "prev_tab": {"direct [", "p", "["},
 		"wrap":  {"w"},
 		"tab_1": {"1"}, "tab_5": {"5"}, "tab_9": {"9"},
-		"fullscreen": {"Z"}, "readonly": {"R"}, "quit": {"Q", "ctrl+c"}, "back": {"q", "esc", "H"},
+		"fullscreen": {"Z"}, "readonly": {"R"}, "quit": {"Q", "ctrl+c"}, "back": {"q", "esc"}, "helm": {"H"},
 		"delete": {"ctrl+d"}, "output": {"ctrl+o"}, "jq": {"ctrl+j"}, "command": {":"},
 		"yes": {"y", "Y"}, "no": {"n", "N", "esc", "q"}, "vim": {"v"}, "complete": {"tab"},
 	}

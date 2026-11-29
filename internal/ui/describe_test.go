@@ -70,7 +70,7 @@ func TestDescribePod(t *testing.T) {
 	if m.logAt == 0 && !m.logStick {
 		t.Fatal("j did not scroll")
 	}
-	for _, back := range []string{"esc", "q", "H"} {
+	for _, back := range []string{"esc", "q"} {
 		m2 := press(t, m, back)
 		if m2.stage != "workpods" || m2.content.Index() != sel {
 			t.Fatalf("%s: stage %q index %d", back, m2.stage, m2.content.Index())

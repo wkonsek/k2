@@ -215,9 +215,10 @@
 #   last_error: "!"
 #   help: "?"
 #   quit: [Q, ctrl+c]
-#   back: [q, esc, H]
+#   back: [q, esc]
 #   home: []
 #   kind: "~"
+#   helm: H                   # helm releases (:helm); uses the pane's namespace
 #   left: [left, h]
 #   select: [enter, right, l]
 #   submit: enter
