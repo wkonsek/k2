@@ -86,7 +86,7 @@ func TestKindFormScrollsInShortTerminal(t *testing.T) {
 	if h := strings.Count(box, "\n") + 1; h > m.height {
 		t.Fatalf("popup %d rows in a %d row terminal:\n%s", h, m.height, box)
 	}
-	if !strings.Contains(box, "↑ ") || !strings.Contains(box, "kafbat") || !strings.Contains(box, "confirm") {
+	if !strings.Contains(box, "↑ ") || !strings.Contains(box, "kafbat") || !strings.Contains(box, "save and preview") {
 		t.Fatalf("scroll window:\n%s", box)
 	}
 	m = focusKindField(t, m, "name")

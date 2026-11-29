@@ -609,7 +609,7 @@ func TestKindEditConfigOpensGeneratedYAML(t *testing.T) {
 		t.Fatal("config should be prefilled")
 	}
 	m = focusKindField(t, m, "config")
-	m = pressSettle(t, m, "ctrl+e")
+	m = pressSettle(t, m, "enter")
 	if opened == "" {
 		t.Fatal("editor was not opened")
 	}
@@ -1695,12 +1695,16 @@ func TestKindFormTypesJAndK(t *testing.T) {
 		}
 	}
 	m = m.moveHelmField(0)
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || !m.dlg.editing {
+		t.Fatal("enter on name should start edit")
+	}
 	setHelmField(m.dlg, "name", "")
 	start := m.dlg.idx
 	for _, r := range "k2-jk" {
 		m = pressSettle(t, m, string(r))
-		if m.dlg == nil || m.dlg.idx != start || m.dlg.hfields[m.dlg.idx].key != "name" {
-			t.Fatalf("typing %q into name moved the field", string(r))
+		if m.dlg == nil || !m.dlg.editing || m.dlg.idx != start || m.dlg.hfields[m.dlg.idx].key != "name" {
+			t.Fatalf("typing %q into name left edit or moved the field", string(r))
 		}
 	}
 	if helmFieldValue(m.dlg, "name") != "k2-jk" {
@@ -1739,12 +1743,12 @@ func TestKindCreateFooterFollowsFocus(t *testing.T) {
 	m.kindNodeImages = []string{"kindest/node:v1.34.0", "kindest/node:v1.33.1"}
 	m = pressSettle(t, open(t, m, "kind"), "A")
 	view := ansi.Strip(m.View())
-	if strings.Contains(view, "cycle images") || strings.Contains(view, "space toggle") || strings.Contains(view, "ctrl+e") {
+	if strings.Contains(view, "cycle images") || strings.Contains(view, "space toggle") || strings.Contains(view, "enter edit") {
 		t.Fatalf("name field footer should be generic:\n%s", view)
 	}
 	m = focusKindField(t, m, "config")
 	view = ansi.Strip(m.View())
-	if !strings.Contains(view, "ctrl+e") || !strings.Contains(view, "edit") {
+	if !strings.Contains(view, "enter") || !strings.Contains(view, "edit") {
 		t.Fatalf("config footer:\n%s", view)
 	}
 	if strings.Contains(view, "space toggle") || strings.Contains(view, "cycle images") {
@@ -1755,7 +1759,7 @@ func TestKindCreateFooterFollowsFocus(t *testing.T) {
 	if !strings.Contains(view, "space") || !strings.Contains(view, "toggle") || !strings.Contains(view, "values") {
 		t.Fatalf("chart footer:\n%s", view)
 	}
-	if strings.Contains(view, "cycle images") || strings.Contains(view, "ctrl+e") {
+	if strings.Contains(view, "cycle images") || strings.Contains(view, "enter edit") {
 		t.Fatalf("chart footer leaked other hints:\n%s", view)
 	}
 }
@@ -2287,5 +2291,37 @@ func TestKindClusterProxyProbe(t *testing.T) {
 	view := ansi.Strip(m.View())
 	if !strings.Contains(view, "registry proxy") {
 		t.Fatalf("view:\n%s", view)
+	}
+}
+
+func TestKindFormModalQAndEsc(t *testing.T) {
+	withKindCLIs(t)
+	f := kindFake(t, nil)
+	m := appModel(t, f)
+	m = pressSettle(t, open(t, m, "kind"), "A")
+	if m.dlg == nil || m.dlg.act != "kindcreate" || m.dlg.editing {
+		t.Fatalf("form should open in nav: %+v", m.dlg)
+	}
+	m = focusKindField(t, m, "name")
+	m = pressSettle(t, m, "enter")
+	setHelmField(m.dlg, "name", "")
+	m = pressSettle(t, m, "q")
+	if m.dlg == nil || m.dlg.act != "kindcreate" || !m.dlg.editing {
+		t.Fatalf("q in edit should type: %+v", m.dlg)
+	}
+	if helmFieldValue(m.dlg, "name") != "q" {
+		t.Fatalf("name=%q", helmFieldValue(m.dlg, "name"))
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "done") {
+		t.Fatalf("edit hint:\n%s", view)
+	}
+	m = pressSettle(t, m, "esc")
+	if m.dlg == nil || m.dlg.editing {
+		t.Fatalf("esc should leave edit: %+v", m.dlg)
+	}
+	m = pressSettle(t, m, "q")
+	if m.dlg != nil {
+		t.Fatalf("q in nav should cancel: %+v", m.dlg)
 	}
 }

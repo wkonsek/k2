@@ -250,10 +250,11 @@ the selected release's values in vim and, after a save, confirms an upgrade;
 opens a form for the release name, chart (catalog names first, then
 `helm search repo`; a compact list under the chart field shows matches,
 and `tab` / `shift+tab` cycle them, filling release, namespace, create-ns
-and default values unless you edited those fields; `↑` `↓` move between
-fields),
+and default values unless you edited those fields; `j`/`k` and `↑` `↓` move
+between fields in navigation mode; `enter` on a text row starts edit, where
+typing including `q`/`j`/`k` is literal and only `enter`/`esc` leave),
 version, namespace (with a create-if-missing toggle) and values file
-(pick a path, or `ctrl+e` to edit it when the values field is focused).
+(pick a path, or `enter` on the values row to edit it in `$EDITOR`).
 Chart defaults is a read-only `helm show values` preview (`esc` returns
 to the form) and never overwrites the values file.
 Built-in catalog: istio (`base` then `istiod`), sealed-secrets, metallb,
@@ -269,8 +270,12 @@ Built-in catalog charts are not pinned: without `version` under
 Installed releases are not auto-upgraded. `u` resolves the chart from the
 catalog or a repo search (never a name-version string) and prefills
 version from the current release; a status shows when a newer chart is
-in the repo (`enter` on the version row lists versions). The confirm
-shows current → chosen version.
+in the repo (`enter` on the version row lists versions). `ctrl+s`
+(`keys.form_submit`) is save and preview from any row, including from
+edit (it commits the field first); `enter` does not submit. `esc`/`q` in
+navigation cancel the form; in edit they only leave the field
+(`q` types).
+The confirm shows current → chosen version.
 Preview with `helm template` shows kinds and a scrollable manifest; a red
 popup names the context, release, chart and namespace. On success k2 stays
 on the helm list and shows a popup with the revision, status and notes
@@ -365,12 +370,12 @@ in the list; `enter` still opens the log.
 
 `A` or `:kind create [name]` opens a form (name, control-planes, workers,
 a prefilled generated config path, node image, starter-chart checkboxes).
-`ctrl+e` on the config field opens that YAML in `$EDITOR` (edits to
+`enter` on the config row opens that YAML in `$EDITOR` (edits to
 node counts and image flow back into the form, and form changes keep
-the generated file in sync), or type your own path. The generated YAML
+the generated file in sync). The generated YAML
 has a `KubeletConfiguration` patch for parallel image pulls
 (`serializeImagePulls: false`, `maxParallelImagePulls: 4`); remove or
-change it in `ctrl+e` and it stays that way. The image field lists the five latest stable `kindest/node`
+change it in the editor and it stays that way. The image field lists the five latest stable `kindest/node`
 tags under the input (`tab` / `shift+tab` cycle, or type a custom
 image). A checked chart opens an indented `namespace` row under it
 (catalog default, type to change; installs there with
@@ -381,7 +386,10 @@ the confirm. `v` on a catalog chart edits its values in `$EDITOR` and
 passes them to Helm. On `sealed-secrets`, `m` picks a master-key YAML
 (the same file browser as Kustomize `p`; default
 `helm.charts.sealed-secrets.master_key_path`, else the last picked path, remembered in the state file) that k2 applies before
-`helm install`. Enter asks in a red popup (`esc`/`q` back to the
+`helm install`. Forms start in navigation: `j`/`k` and arrows move, typing does not enter
+fields, `enter` on a text row starts edit (`enter`/`esc` leave; `q`/`j`/`k`
+type as text), and `esc`/`q` cancel. `enter` on a chart row toggles it; on
+the config row it opens `$EDITOR`. `ctrl+s` (`keys.form_submit`) is save and preview from any row and asks in a red popup (`esc`/`q` back to the
 form, `n` cancels), then streams `kind
 create cluster`. On a running tile, `e` opens a checklist of the catalog
 charts (already-installed ones are checked, their `namespace` row is
@@ -391,7 +399,7 @@ newest). `v` edits values the same
 way (on an installed chart it opens the deployed `helm get values`; the row
 shows `upgrade` instead of `yes` only if they really differ, and a values-only
 upgrade runs `helm upgrade` without `--version`, so the chart also moves to the
-newest unless pinned under `helm.charts`), `m` on `sealed-secrets` picks a master key, and enter confirms installs, value or version upgrades, and uninstalls (istio
+newest unless pinned under `helm.charts`), `m` on `sealed-secrets` picks a master key, and `ctrl+s` save and preview confirms installs, value or version upgrades, and uninstalls (istio
 in reverse: istiod, then istio-base) with the same live tile and log.
 
 | Key | Config | What it does |
@@ -404,6 +412,7 @@ in reverse: istiod, then istio-base) with the same live tile and log.
 | `e` | `keys.edit` | manage catalog charts on the selected cluster |
 | `u` | `keys.kind_chart_upgrade` | charts popup of an existing cluster: mark an installed catalog chart that has a newer repo version to upgrade |
 | `V` | `keys.kind_chart_version` | create form: set the chart version of the highlighted starter chart (`tab` completes) |
+| `ctrl+s` | `keys.form_submit` | create or charts form: save and preview from any row (`enter` acts on the focused row; `j`/`k` move, `enter` edits a text row) |
 | `ctrl+d` | `keys.delete` | delete the cluster and its k2 kubeconfig (red popup); blocked while that cluster is still deploying or deleting |
 | `r` | `keys.watch` | refresh the grid and node states (in-flight jobs stay, finished and failed job overlays are cleared) |
 | `p` | `keys.kind_proxy` | start the registry proxy (works with no clusters too) |

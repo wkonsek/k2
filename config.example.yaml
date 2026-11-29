@@ -182,6 +182,7 @@
 #   kind_toggle: s            # :kind: stop a running cluster or the proxy, start a stopped one
 #   kind_chart_upgrade: u     # :kind charts (e): mark an installed catalog chart to upgrade to the newest repo version
 #   kind_chart_version: V      # :kind create: set the version of the highlighted starter chart
+#   form_submit: ctrl+s        # helm install/upgrade and :kind create/charts forms: save and preview from any row (j/k move, enter edits a text row)
 #   kubeconfig_refresh: r     # kubeconfig picker: recheck the highlighted file
 #   log_30m: "1"              # pod logs: open the last 30 minutes in less (no line cap)
 #   log_60m: "2"              # pod logs: the last 60 minutes in less

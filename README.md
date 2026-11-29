@@ -205,7 +205,7 @@ upgrade or roll back uses the helm CLI, when it's installed.
 cards, with square status, uptime, CPU and RAM bars, and installed catalog
 charts wrapped across lines. `A` (or `:kind create`) opens a form: name,
 control-planes, workers, a config path (prefilled with the generated Kind
-YAML, which stays in sync with the form; `ctrl+e` opens it in `$EDITOR`
+YAML, which stays in sync with the form; `enter` on the config row opens it in `$EDITOR`
 and those edits flow back into the form, or type your own path), plus a node
 image picker (the five latest stable `kindest/node` tags, `tab` /
 `shift+tab` cycle them) and checkboxes for starter charts. `v` on a chart
@@ -445,14 +445,16 @@ one with the current one), per resource plus user values.
 `A` installs a chart and `u` upgrades the selected release: a form for
 the release name, chart (catalog names first, then `helm search repo`),
 version, namespace (with create-if-missing) and values file (pick a path,
-or `ctrl+e` to edit it). Chart defaults is a read-only `helm show values`
+or `enter` on the values row to edit it in `$EDITOR`). Chart defaults is a read-only `helm show values`
 preview (`esc` returns to the form) and never overwrites the values file.
 While the chart field is
 focused, a compact list under it shows matching catalog charts (or the
 full catalog when the field is empty) plus matching `helm search repo`
 results as you type. `tab` and `shift+tab` cycle those suggestions and
 fill release, namespace, create-ns and default values, unless you edited
-those fields yourself; `↑` `↓` still move between form fields. k2 adds and updates that chart's Helm repo when needed. Istio
+those fields yourself; `j`/`k` and `↑` `↓` move between form fields in
+navigation mode, and `enter` on a text row starts edit (`enter`/`esc`
+leave; `q`/`j`/`k` type as text). k2 adds and updates that chart's Helm repo when needed. Istio
 installs `istio/base` then `istio/istiod` in `istio-system`. The built-in
 catalog (istio, sealed-secrets, metallb, argocd, cert-manager,
 metrics-server, kube-prometheus-stack, kafbat) is overridable under
@@ -465,7 +467,12 @@ from the catalog or a repo search (never a name-version string); if it
 cannot, the chart row is required and editable. Version stays at the
 current release (never auto-changed). A status next to it says `up to date`
 or `newest … available`; `enter` on the version row lists repo versions
-(newest first). The confirm shows current → chosen version. OCI charts
+(newest first, pick with `enter` and stay on the form). `ctrl+s`
+(`keys.form_submit`) is save and preview from any row, including from
+edit; `enter` does not submit. `esc`/`q` in navigation cancel the form; in
+edit they only leave the field (`q` types).
+Locked upgrade fields (release, resolved chart, namespace) show in the
+theme warning color with a `locked` suffix. The confirm shows current → chosen version. OCI charts
 use `helm show chart`; a failed lookup shows `latest: unknown`. For `sealed-secrets`, the form shows a master-key path (from `helm.charts.sealed-secrets.master_key_path`, or pick one with `ctrl+p`; the last picked path is remembered in `~/.k2/state.json` and prefilled next time, the config path still wins, and clearing the field forgets it); k2 runs `kubectl apply -f` on that Secret YAML before `helm install`. Preview with `helm template` (for an
 upgrade, a per-resource diff against the current manifest). A red popup
 names the context, release, chart and namespace. On success k2 stays on
@@ -508,12 +515,12 @@ snapshot at once; stats, pod counts, catalog charts and the registry-proxy
 row refresh about every
 15 seconds while the view is open, and `r` refreshes immediately. `A` opens the
 create form (defaults: name `k2`, one control-plane, no workers). The config field is prefilled with a generated Kind YAML the cluster will
-use and stays in sync with the form; `ctrl+e` opens it in `$EDITOR` and
-those edits (node counts and image) flow back into the form, or type
-another path (a custom file wins over the generated topology). The
+use and stays in sync with the form; `enter` on the config row opens it in `$EDITOR` and
+those edits (node counts and image) flow back into the form (a custom
+file wins over the generated topology). The
 generated YAML ends with a kubelet patch (`serializeImagePulls: false`,
 `maxParallelImagePulls: 4`) so one big image does not block the other
-pods on a node; delete or change it in `ctrl+e` and k2 leaves it be.
+pods on a node; delete or change it in the editor and k2 leaves it be.
 New clusters only. The image field defaults to the newest
 of the five latest stable `kindest/node` tags fetched from Docker Hub, and
 a list of those tags sits under the input (`tab` / `shift+tab` cycle, or
@@ -529,8 +536,10 @@ catalog, so you can type another one (k2 installs there with
 `--create-namespace` and shows it in the red popup). `v` on a chart row
 opens its values in `$EDITOR` (catalog defaults, or a `# custom values`
 stub), marks the row `(values)`, checks the chart, and passes those
-files to Helm (`-f` catalog defaults first, then custom values). On `sealed-secrets`, `m` opens the same path picker as Kustomize `p` for a master-key YAML (`helm.charts.sealed-secrets.master_key_path` is the default; the row shows `yes · ~/secrets/master.yml` when a path is set), and k2 applies that file with `kubectl` before `helm install`. Enter
-asks in a red popup (`esc`/`q` returns to the form, `n` cancels), then a `deploying` tile appears at once and k2
+files to Helm (`-f` catalog defaults first, then custom values). On `sealed-secrets`, `m` opens the same path picker as Kustomize `p` for a master-key YAML (`helm.charts.sealed-secrets.master_key_path` is the default; the row shows `yes · ~/secrets/master.yml` when a path is set), and k2 applies that file with `kubectl` before `helm install`. Forms start in navigation: `j`/`k` and arrows move, typing does not enter
+fields, `enter` on a text row starts edit (`enter`/`esc` leave; `q`/`j`/`k`
+type as text), and `esc`/`q` cancel. `enter` on a chart row toggles it; on the config row it opens `$EDITOR`. `ctrl+s`
+(`keys.form_submit`) is save and preview from any row and asks in a red popup (`esc`/`q` returns to the form, `n` cancels), then a `deploying` tile appears at once and k2
 streams `kind create cluster --kubeconfig ~/.kube/k2` (or
 `~/.kube/k2-<name>`) into a job log. `enter` on a deploying or failed
 tile opens that log (it follows the bottom unless you scroll up; `esc`

@@ -102,6 +102,7 @@ func (m *model) rebuildKindForm(focus string) {
 	if focus == "" && d.idx >= 0 && d.idx < len(d.hfields) {
 		focus = d.hfields[d.idx].key
 	}
+	editing := d.editing
 	m.stashKindForm()
 	if d.act == "kindcharts" {
 		m.fillKindChartsForm(d, m.vs.kop)
@@ -113,7 +114,12 @@ func (m *model) rebuildKindForm(focus string) {
 			helmBlur(&d.hfields[d.idx])
 		}
 		d.idx = i
-		helmFocus(&d.hfields[d.idx])
+		if editing && d.hfields[i].typed() {
+			d.editing = true
+			helmFocus(&d.hfields[i])
+		} else {
+			d.editing = false
+		}
 	}
 }
 

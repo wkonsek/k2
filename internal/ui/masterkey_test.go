@@ -42,13 +42,15 @@ func TestKindMasterKeyPickerAndConfirm(t *testing.T) {
 	path := writeMasterKey(t, filepath.Join(home, "secrets"), "master.yml")
 	m = pressSettle(t, open(t, m, "kind"), "A")
 	m = focusKindField(t, m, "name")
+	m = pressSettle(t, m, "enter")
 	m = pressSettle(t, m, "m")
-	if m.dlg == nil || m.dlg.act != "kindcreate" {
+	if m.dlg == nil || m.dlg.act != "kindcreate" || !m.dlg.editing {
 		t.Fatalf("m in name opened %v", m.dlg)
 	}
 	if !strings.HasSuffix(helmFieldValue(m.dlg, "name"), "m") {
 		t.Fatalf("m should type into name: %q", helmFieldValue(m.dlg, "name"))
 	}
+	m = pressSettle(t, m, "enter")
 	m = focusKindField(t, m, "c:metallb")
 	m = pressSettle(t, m, "m")
 	if m.dlg == nil || m.dlg.act != "kindcreate" {
@@ -277,6 +279,7 @@ func TestHelmMasterKeyRowPickerAndInstall(t *testing.T) {
 		t.Fatalf("form lacks master key:\n%s", view)
 	}
 	m = focusHelmFormField(t, m, "name")
+	m = pressSettle(t, m, "enter")
 	m = pressSettle(t, m, "m")
 	if m.dlg == nil || m.dlg.act != "helminstall" || !strings.Contains(helmFieldValue(m.dlg, "name"), "m") {
 		t.Fatalf("m should type in release: act=%v name=%q", func() string {

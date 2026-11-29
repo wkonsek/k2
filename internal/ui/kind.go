@@ -494,11 +494,9 @@ func (m *model) fillKindForm(d *dialog, op *kindOp) {
 	if op.valuesChart != "" {
 		idx = kindFocusField(fields, "c:"+op.valuesChart)
 	}
-	if len(fields) > 0 {
-		helmFocus(&fields[idx])
-	}
 	d.hfields = fields
 	d.idx = idx
+	d.editing = false
 }
 
 func (m model) kindChartFields(op *kindOp) []helmField {
@@ -558,10 +556,8 @@ func (m *model) fillKindChartsForm(d *dialog, op *kindOp) {
 	if op.valuesChart != "" {
 		idx = kindFocusField(fields, "c:"+op.valuesChart)
 	}
-	if len(fields) > 0 {
-		helmFocus(&fields[idx])
-	}
 	d.hfields, d.idx = fields, idx
+	d.editing = false
 }
 
 func (m model) kindFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -573,41 +569,49 @@ func (m model) kindFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if d.idx < 0 || d.idx >= len(d.hfields) {
 		d.idx = 0
 	}
-	switch {
-	case key == "tab" || key == "down":
-		if key == "tab" && d.hfields[d.idx].key == "image" {
-			return m.cycleKindImageList(1)
-		}
-		if key == "tab" && d.hfields[d.idx].key == "config" {
-			if next, cmd, done := m.completeKindPath(); done {
-				return next, cmd
+	if d.editing {
+		if key == "tab" {
+			if d.hfields[d.idx].key == "image" {
+				return m.cycleKindImageList(1)
+			}
+			if d.hfields[d.idx].key == "config" {
+				if next, cmd, done := m.completeKindPath(); done {
+					return next, cmd
+				}
+			}
+			if strings.HasPrefix(d.hfields[d.idx].key, "v:") {
+				if next, cmd, done := m.completeHelmField(); done {
+					return next, cmd
+				}
 			}
 		}
-		if key == "tab" && strings.HasPrefix(d.hfields[d.idx].key, "v:") {
-			if next, cmd, done := m.completeHelmField(); done {
-				return next, cmd
-			}
-		}
-		return m.moveHelmField(1), nil
-	case key == "shift+tab" || key == "up":
 		if key == "shift+tab" && d.hfields[d.idx].key == "image" {
 			return m.cycleKindImageList(-1)
 		}
-		return m.moveHelmField(-1), nil
-	case key == "ctrl+e" && d.hfields[d.idx].key == "config":
-		return m.editKindConfig()
-	case km.HelmValues.Has(key) && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
-		return m.editKindChartValues()
-	case km.KindChartUpgrade.Has(key) && d.act == "kindcharts" && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
-		return m.toggleKindChartBump()
-	case km.KindChartVersion.Has(key) && d.act == "kindcreate" && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
-		return m.openKindChartVersion()
-	case key == "m" && kindFieldIsSealedSecrets(d.hfields[d.idx].key):
-		return m.openKindMasterKeyPicker()
-	case (key == " " || key == "c") && d.hfields[d.idx].toggle:
-		d.hfields[d.idx].on = !d.hfields[d.idx].on
-		if strings.HasPrefix(d.hfields[d.idx].key, "c:") {
-			m.syncKindNsRows()
+	} else {
+		switch {
+		case key == "tab" && d.hfields[d.idx].key == "image":
+			return m.cycleKindImageList(1)
+		case key == "shift+tab" && d.hfields[d.idx].key == "image":
+			return m.cycleKindImageList(-1)
+		case key == "tab" || km.ScrollDown.Has(key):
+			return m.moveHelmField(1), nil
+		case key == "shift+tab" || km.ScrollUp.Has(key):
+			return m.moveHelmField(-1), nil
+		case km.HelmValues.Has(key) && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
+			return m.editKindChartValues()
+		case km.KindChartUpgrade.Has(key) && d.act == "kindcharts" && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
+			return m.toggleKindChartBump()
+		case km.KindChartVersion.Has(key) && d.act == "kindcreate" && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
+			return m.openKindChartVersion()
+		case key == "m" && kindFieldIsSealedSecrets(d.hfields[d.idx].key):
+			return m.openKindMasterKeyPicker()
+		case (key == " " || key == "c") && d.hfields[d.idx].toggle:
+			d.hfields[d.idx].on = !d.hfields[d.idx].on
+			if strings.HasPrefix(d.hfields[d.idx].key, "c:") {
+				m.syncKindNsRows()
+			}
+			return m, nil
 		}
 		return m, nil
 	}
@@ -825,16 +829,20 @@ func (m model) cycleKindImageList(delta int) (tea.Model, tea.Cmd) {
 
 func (m model) kindFormFooter(d *dialog) string {
 	k := m.cfg.Keys
+	if d != nil && d.editing {
+		return keyStyle.Render("enter") + dimStyle.Render(" done  ") + keyStyle.Render("esc") + dimStyle.Render(" done  ") +
+			keyStyle.Render(k.FormSubmit.Short()) + dimStyle.Render(" save and preview")
+	}
 	key := ""
 	if d != nil && d.idx >= 0 && d.idx < len(d.hfields) {
 		key = d.hfields[d.idx].key
 	}
-	foot := keyStyle.Render("↑↓") + dimStyle.Render(" move  ")
+	foot := keyStyle.Render("j/k") + dimStyle.Render(" move  ") + keyStyle.Render("↑↓") + dimStyle.Render(" move  ")
 	switch {
 	case key == "image":
 		foot = keyStyle.Render("tab/shift+tab") + dimStyle.Render(" cycle images  ") + foot
 	case key == "config":
-		foot = keyStyle.Render("ctrl+e") + dimStyle.Render(" edit  ") + keyStyle.Render("tab") + dimStyle.Render(" complete  ") + foot
+		foot = keyStyle.Render("enter") + dimStyle.Render(" edit  ") + keyStyle.Render("tab") + dimStyle.Render(" complete  ") + foot
 	case key == "cache":
 		foot += keyStyle.Render("space") + dimStyle.Render(" toggle  ")
 	case strings.HasPrefix(key, "c:"):
@@ -853,8 +861,37 @@ func (m model) kindFormFooter(d *dialog) string {
 	default:
 		foot = keyStyle.Render("tab/↑↓") + dimStyle.Render(" move  ")
 	}
-	foot += keyStyle.Render(k.Submit.Short()) + dimStyle.Render(" confirm  ") + keyStyle.Render(k.Cancel.Short()) + dimStyle.Render(" cancel")
+	foot += keyStyle.Render(k.FormSubmit.Short()) + dimStyle.Render(" save and preview  ") + keyStyle.Render(k.Cancel.Short()+"/q") + dimStyle.Render(" cancel")
 	return foot
+}
+
+func (m model) kindFormEnter() (tea.Model, tea.Cmd) {
+	d := m.dlg
+	if d == nil || len(d.hfields) == 0 {
+		return m, nil
+	}
+	if d.idx < 0 || d.idx >= len(d.hfields) {
+		return m, nil
+	}
+	if d.editing {
+		m.leaveFormEdit()
+		return m, nil
+	}
+	f := d.hfields[d.idx]
+	switch {
+	case f.key == "config":
+		return m.editKindConfig()
+	case strings.HasPrefix(f.key, "c:") || f.toggle:
+		d.hfields[d.idx].on = !d.hfields[d.idx].on
+		if strings.HasPrefix(f.key, "c:") {
+			m.syncKindNsRows()
+		}
+		return m, nil
+	}
+	if f.typed() {
+		m.enterFormEdit()
+	}
+	return m, nil
 }
 
 func (m model) completeKindPath() (tea.Model, tea.Cmd, bool) {

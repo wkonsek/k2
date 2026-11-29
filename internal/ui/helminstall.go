@@ -173,30 +173,59 @@ func (m *model) fillHelmForm(d *dialog, op *helmOp) {
 	if locked {
 		focus = 2
 	}
-	helmFocus(&fields[focus])
 	d.hfields = fields
 	d.hcreate = op.createNS
 	d.idx = focus
+	d.editing = false
 	if op.masterKey == "" {
 		op.masterKey = m.prefillSealedMasterKey(op.chart, op.catalog)
 	}
 }
 
+func isFormDialog(act string) bool {
+	return act == "helminstall" || act == "kindcreate" || act == "kindcharts"
+}
+
+func (m *model) enterFormEdit() {
+	d := m.dlg
+	if d == nil || d.idx < 0 || d.idx >= len(d.hfields) || !d.hfields[d.idx].typed() {
+		return
+	}
+	d.editing = true
+	helmFocus(&d.hfields[d.idx])
+}
+
+func (m *model) leaveFormEdit() {
+	d := m.dlg
+	if d == nil {
+		return
+	}
+	d.editing = false
+	if d.idx >= 0 && d.idx < len(d.hfields) {
+		helmBlur(&d.hfields[d.idx])
+	}
+	d.cands, d.candBase, d.candAt = nil, "", -1
+}
+
 func (m model) helmFormHint(act string) string {
 	k := m.cfg.Keys
+	if m.dlg != nil && m.dlg.editing {
+		return "enter done · esc done · " + k.FormSubmit.Short() + " save and preview"
+	}
+	submit := k.FormSubmit.Short() + " save and preview · " + k.Cancel.Short() + "/q cancel"
 	if m.dlg != nil && m.dlg.idx >= 0 && m.dlg.idx < len(m.dlg.hfields) && m.dlg.hfields[m.dlg.idx].key == "chart" {
-		return "tab/shift+tab cycle charts · ↑/↓ move · enter previews · " + k.Cancel.Short() + " cancel"
+		return "tab/shift+tab cycle charts · j/k move · " + submit
 	}
 	if m.dlg != nil && m.dlg.idx >= 0 && m.dlg.idx < len(m.dlg.hfields) && m.dlg.hfields[m.dlg.idx].key == "masterkey" {
-		return "ctrl+p browses · tab completes · enter previews · " + k.Cancel.Short() + " cancel"
+		return "enter edit · ctrl+p browses · " + submit
 	}
 	if m.dlg != nil && m.dlg.idx >= 0 && m.dlg.idx < len(m.dlg.hfields) && m.dlg.hfields[m.dlg.idx].key == "values" {
-		return "ctrl+e edits · tab completes · enter previews · " + k.Cancel.Short() + " cancel"
+		return "enter edits · " + submit
 	}
 	if m.dlg != nil && m.dlg.idx >= 0 && m.dlg.idx < len(m.dlg.hfields) && m.dlg.hfields[m.dlg.idx].key == "version" {
-		return "enter lists versions · tab cycles · " + k.Cancel.Short() + " cancel"
+		return "enter lists versions · j/k move · " + submit
 	}
-	return "tab moves · " + k.Complete.Short() + " completes · enter previews · " + k.Cancel.Short() + " cancel"
+	return "enter edit · j/k move · " + submit
 }
 
 func (m *model) stashHelmForm() {
@@ -456,6 +485,42 @@ func helmFocus(f *helmField) {
 	}
 }
 
+func (m model) helmFormEnter() (tea.Model, tea.Cmd) {
+	d := m.dlg
+	if d == nil || len(d.hfields) == 0 {
+		return m, nil
+	}
+	if len(d.pickVers) > 0 {
+		return m.applyHelmVersionPick()
+	}
+	if d.editing {
+		m.leaveFormEdit()
+		return m, nil
+	}
+	if d.idx < 0 || d.idx >= len(d.hfields) {
+		return m, nil
+	}
+	f := d.hfields[d.idx]
+	switch {
+	case f.key == "version":
+		return m.openHelmVersionPicker()
+	case f.key == "defaults":
+		return m.previewHelmChartDefaults()
+	case f.key == "values":
+		return m.editHelmValues()
+	case f.toggle:
+		d.hcreate = !d.hcreate
+		if m.vs.hop != nil {
+			m.vs.hop.manualCreate = true
+		}
+		return m, nil
+	}
+	if f.typed() {
+		m.enterFormEdit()
+	}
+	return m, nil
+}
+
 func (m model) helmFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	d := m.dlg
@@ -465,41 +530,48 @@ func (m model) helmFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if d.idx < 0 || d.idx >= len(d.hfields) {
 		d.idx = 0
 	}
+	km := m.cfg.Keys
 	if len(d.pickVers) > 0 {
-		switch key {
-		case "tab", "down", "j":
+		if key == "tab" || km.ScrollDown.Has(key) {
 			return m.moveHelmVersionPick(1)
-		case "shift+tab", "up", "k":
+		}
+		if key == "shift+tab" || km.ScrollUp.Has(key) {
 			return m.moveHelmVersionPick(-1)
 		}
 		d.pickVers, d.pickAt = nil, 0
 	}
-	switch {
-	case key == "tab" || key == "down":
-		if key == "tab" && d.hfields[d.idx].key == "chart" {
-			return m.cycleHelmChart(1)
-		}
-		if key == "tab" && d.hfields[d.idx].typed() {
+	if d.editing {
+		if key == "tab" {
+			if d.hfields[d.idx].key == "chart" {
+				return m.cycleHelmChart(1)
+			}
 			if next, cmd, done := m.completeHelmField(); done {
 				return next, cmd
 			}
 		}
-		return m.moveHelmField(1), nil
-	case key == "shift+tab" || key == "up":
 		if key == "shift+tab" && d.hfields[d.idx].key == "chart" {
 			return m.cycleHelmChart(-1)
 		}
-		return m.moveHelmField(-1), nil
-	case (key == " " || key == "c") && d.hfields[d.idx].toggle:
-		d.hcreate = !d.hcreate
-		if m.vs.hop != nil {
-			m.vs.hop.manualCreate = true
+	} else {
+		switch {
+		case key == "tab" && d.hfields[d.idx].key == "chart":
+			return m.cycleHelmChart(1)
+		case key == "shift+tab" && d.hfields[d.idx].key == "chart":
+			return m.cycleHelmChart(-1)
+		case key == "tab" || km.ScrollDown.Has(key):
+			return m.moveHelmField(1), nil
+		case key == "shift+tab" || km.ScrollUp.Has(key):
+			return m.moveHelmField(-1), nil
+		case (key == " " || key == "c") && d.hfields[d.idx].toggle:
+			d.hcreate = !d.hcreate
+			if m.vs.hop != nil {
+				m.vs.hop.manualCreate = true
+			}
+			return m, nil
+		case key == "ctrl+p" && d.hfields[d.idx].key == "masterkey":
+			return m.openHelmMasterKeyPicker()
 		}
 		return m, nil
-	case key == "ctrl+p" && d.hfields[d.idx].key == "masterkey":
-		return m.openHelmMasterKeyPicker()
-	case key == "ctrl+e" && d.hfields[d.idx].key == "values":
-		return m.editHelmValues()
 	}
 	if d.hfields[d.idx].locked || d.hfields[d.idx].toggle || d.hfields[d.idx].action {
 		return m, nil
@@ -557,6 +629,7 @@ func (m model) moveHelmField(delta int) model {
 		d.idx = 0
 	}
 	helmBlur(&d.hfields[d.idx])
+	d.editing = false
 	if delta != 0 {
 		for i := 0; i < n; i++ {
 			d.idx = (d.idx + delta%n + n) % n
@@ -565,7 +638,6 @@ func (m model) moveHelmField(delta int) model {
 			}
 		}
 	}
-	helmFocus(&d.hfields[d.idx])
 	d.cands, d.candBase, d.candAt = nil, "", -1
 	d.msg = ""
 	m.maybeFillCatalog()
@@ -856,12 +928,6 @@ func (m model) applyHelmReleaseValuesEdit(msg helmReleaseValuesDoneMsg) (tea.Mod
 }
 
 func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
-	if m.dlg != nil && m.dlg.idx >= 0 && m.dlg.idx < len(m.dlg.hfields) {
-		switch m.dlg.hfields[m.dlg.idx].key {
-		case "defaults":
-			return m.previewHelmChartDefaults()
-		}
-	}
 	if next, cmd, blocked := m.readOnlyBlock(m.helmAct()); blocked {
 		return next, cmd
 	}
@@ -1309,6 +1375,9 @@ func (d *dialog) helmFormRows(inner int) []string {
 	var out []string
 	for i, f := range d.hfields {
 		mark, st := "  ", dimStyle
+		if f.locked {
+			st = warnStyle
+		}
 		if i == d.idx {
 			mark, st = "▸ ", keyStyle
 			d.formFocus = len(out)
@@ -1361,7 +1430,11 @@ func (d *dialog) helmFormRows(inner int) []string {
 				suffixStyle = okStyle
 			}
 		}
-		avail := max(8, inner-ansi.StringWidth(ansi.Strip(label))-ansi.StringWidth(suffix))
+		lock := ""
+		if f.locked {
+			lock = "  locked"
+		}
+		avail := max(8, inner-ansi.StringWidth(ansi.Strip(label))-ansi.StringWidth(suffix)-ansi.StringWidth(lock))
 		valW := max(1, avail-ansi.StringWidth(f.input.Prompt)-1)
 		d.hfields[i].input.Width = valW
 		in := d.hfields[i].input
@@ -1376,17 +1449,13 @@ func (d *dialog) helmFormRows(inner int) []string {
 			extra = suffixStyle.Render(suffix)
 		}
 		if f.locked {
-			out = append(out, label+dimStyle.Render(shown)+extra)
+			out = append(out, clipLine(label+warnStyle.Render(shown)+extra+dimStyle.Render(lock), inner))
 			continue
 		}
-		if i != d.idx && shown != in.Value() {
-			out = append(out, label+itemStyle.Render(in.Prompt+shown)+extra)
-			continue
-		}
-		if i != d.idx {
-			out = append(out, label+itemStyle.Render(in.Prompt+shown)+extra)
-		} else {
+		if i == d.idx && d.editing {
 			out = append(out, clipLine(label+in.View()+extra, inner))
+		} else {
+			out = append(out, clipLine(label+itemStyle.Render(in.Prompt+shown)+extra, inner))
 		}
 		if (f.key == "chart" || f.key == "image") && i == d.idx {
 			out = append(out, d.helmChartSuggestRows(inner, ansi.StringWidth(ansi.Strip(label)))...)

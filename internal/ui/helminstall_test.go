@@ -176,11 +176,11 @@ func TestHelmInstallFormAndPreview(t *testing.T) {
 			t.Fatalf("form lacks %q:\n%s", want, view)
 		}
 	}
-	if strings.Count(view, "enter preview") != 1 {
+	if strings.Count(view, "^s save and preview") != 1 {
 		t.Fatalf("hint should appear once:\n%s", view)
 	}
-	if strings.Contains(view, "enter previews, or opens edit") {
-		t.Fatalf("long hint still shown:\n%s", view)
+	if strings.Contains(view, "enter preview") {
+		t.Fatalf("enter should not submit:\n%s", view)
 	}
 	setHelmField(m.dlg, "name", "kafbat-ui")
 	setHelmField(m.dlg, "chart", "kafbat-ui/kafka-ui")
@@ -448,7 +448,7 @@ func walkHelmFields(t *testing.T, m model, kind string) {
 	if unlocked == 0 {
 		t.Fatalf("%s: no movable fields", kind)
 	}
-	for _, key := range []string{"tab", "shift+tab", "down", "up"} {
+	for _, key := range []string{"tab", "shift+tab", "down", "up", "j", "k"} {
 		m.dlg.idx = start
 		m = m.moveHelmField(0)
 		seen := map[int]bool{m.dlg.idx: true}
@@ -497,18 +497,14 @@ func TestHelmFormTypesJAndK(t *testing.T) {
 	}{
 		{"name", "kafbat"},
 		{"chart", "kube-prometheus-stack"},
-		{"version", "1.2.3-jk"},
 		{"ns", "jetstack"},
-		{"values", "values-jk.yaml"},
 	}
 	for _, tc := range cases {
-		for i, f := range m.dlg.hfields {
-			if f.key == tc.key {
-				m.dlg.idx = i
-				break
-			}
+		m = focusHelmField(t, m, tc.key)
+		m = pressSettle(t, m, "enter")
+		if m.dlg == nil || !m.dlg.editing {
+			t.Fatalf("%s: enter should start edit", tc.key)
 		}
-		m = m.moveHelmField(0)
 		start := m.dlg.idx
 		setHelmField(m.dlg, tc.key, "")
 		for _, r := range tc.typed {
@@ -516,33 +512,42 @@ func TestHelmFormTypesJAndK(t *testing.T) {
 			if m.dlg == nil {
 				t.Fatalf("%s: form closed while typing %q", tc.key, tc.typed)
 			}
-			if m.dlg.idx != start || m.dlg.hfields[m.dlg.idx].key != tc.key {
-				t.Fatalf("typing %q into %s moved to %s", string(r), tc.key, m.dlg.hfields[m.dlg.idx].key)
+			if !m.dlg.editing || m.dlg.idx != start || m.dlg.hfields[m.dlg.idx].key != tc.key {
+				t.Fatalf("typing %q into %s left edit or moved to %s", string(r), tc.key, m.dlg.hfields[m.dlg.idx].key)
 			}
 		}
 		if got := helmFieldValue(m.dlg, tc.key); got != tc.typed {
 			t.Fatalf("%s: got %q want %q", tc.key, got, tc.typed)
+		}
+		m = pressSettle(t, m, "esc")
+		if m.dlg == nil || m.dlg.editing {
+			t.Fatalf("%s: esc should leave edit", tc.key)
+		}
+	}
+	m = focusHelmField(t, m, "create")
+	if m.dlg.hfields[m.dlg.idx].key != "create" && !m.dlg.hfields[m.dlg.idx].toggle {
+		// create-ns toggle key may be "create" or similar; find any toggle
+		for i, f := range m.dlg.hfields {
+			if f.toggle {
+				m.dlg.idx = i
+				m = m.moveHelmField(0)
+				break
+			}
 		}
 	}
 	for _, f := range m.dlg.hfields {
 		if !f.toggle && !f.action {
 			continue
 		}
-		for i, hf := range m.dlg.hfields {
-			if hf.key == f.key {
-				m.dlg.idx = i
-				break
-			}
-		}
-		m = m.moveHelmField(0)
+		m = focusHelmField(t, m, f.key)
 		start := m.dlg.idx
 		m = pressSettle(t, m, "j")
-		if m.dlg == nil || m.dlg.idx != start {
-			t.Fatalf("j on %s moved the field (idx %d -> %v)", f.key, start, m.dlg)
+		if m.dlg == nil || m.dlg.idx == start {
+			t.Fatalf("j on %s should move in nav (idx %d)", f.key, start)
 		}
 		m = pressSettle(t, m, "k")
 		if m.dlg == nil || m.dlg.idx != start {
-			t.Fatalf("k on %s moved the field (idx %d -> %v)", f.key, start, m.dlg)
+			t.Fatalf("k on %s should move back (idx %d -> %d)", f.key, start, m.dlg.idx)
 		}
 	}
 }
@@ -568,8 +573,8 @@ func TestHelmUpgradeFocusedValuesPathDoesNotWrap(t *testing.T) {
 		t.Fatalf("focused %s", m.dlg.hfields[m.dlg.idx].key)
 	}
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "ctrl+e") || !strings.Contains(view, "edit") {
-		t.Fatalf("focused values footer missing ctrl+e edit:\n%s", view)
+	if !strings.Contains(view, "enter") || !strings.Contains(view, "edit") {
+		t.Fatalf("focused values footer missing enter edit:\n%s", view)
 	}
 	for _, line := range strings.Split(view, "\n") {
 		trim := strings.TrimSpace(line)
@@ -596,7 +601,7 @@ func focusHelmField(t *testing.T, m model, key string) model {
 	return m
 }
 
-func TestHelmFormCtrlEEditsValues(t *testing.T) {
+func TestHelmFormEnterEditsValues(t *testing.T) {
 	withHelmCLI(t)
 	f := helmInstallFake(t, "")
 	m := appModel(t, f)
@@ -619,20 +624,20 @@ func TestHelmFormCtrlEEditsValues(t *testing.T) {
 		return exec.Command("true")
 	}
 	t.Cleanup(func() { vimCommand = old })
-	next, cmd := m.Update(key(t, "ctrl+e"))
+	next, cmd := m.Update(key(t, "enter"))
 	m = next.(model)
 	if opened == "" || cmd == nil {
-		t.Fatalf("ctrl+e: opened %q cmd %v", opened, cmd != nil)
+		t.Fatalf("enter: opened %q cmd %v", opened, cmd != nil)
 	}
 	if opened != orig {
-		t.Fatalf("ctrl+e opened %q, want existing values %q", opened, orig)
+		t.Fatalf("enter opened %q, want existing values %q", opened, orig)
 	}
 	after, err := os.ReadFile(orig)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(after) != string(before) {
-		t.Fatalf("ctrl+e changed the values file:\n%s", after)
+		t.Fatalf("enter changed the values file:\n%s", after)
 	}
 }
 
@@ -655,7 +660,7 @@ func TestHelmChartDefaultsPreviewDoesNotClobberValues(t *testing.T) {
 	}
 	m.readOnly = true
 	m = focusHelmField(t, m, "defaults")
-	next, cmd := m.submitHelmForm()
+	next, cmd := m.Update(key(t, "enter"))
 	m = settle(t, next.(model), cmd)
 	if m.stage != "yaml" || !strings.Contains(m.logText, "chart defaults") || !strings.Contains(m.logText, "replicaCount: 1") {
 		t.Fatalf("defaults preview %s:\n%s", m.stage, m.logText)
@@ -939,5 +944,113 @@ func TestSplitReleaseChartAcceptsVPrefix(t *testing.T) {
 	name, ver := splitReleaseChart("cert-manager-v1.21.3")
 	if name != "cert-manager" || ver != "v1.21.3" {
 		t.Fatalf("%s %s", name, ver)
+	}
+}
+
+func TestHelmFormModalNavAndEdit(t *testing.T) {
+	withHelmCLI(t)
+	f := helmInstallFake(t, "")
+	m := appModel(t, f)
+	m = pressSettle(t, open(t, m, "helm"), "A")
+	if m.dlg == nil || m.dlg.editing {
+		t.Fatalf("form should open in nav: %+v", m.dlg)
+	}
+	m = focusHelmField(t, m, "name")
+	setHelmField(m.dlg, "name", "keep")
+	m = pressSettle(t, m, "x")
+	if helmFieldValue(m.dlg, "name") != "keep" || m.dlg.editing {
+		t.Fatalf("nav typing should be ignored: %q editing=%v", helmFieldValue(m.dlg, "name"), m.dlg.editing)
+	}
+	m = pressSettle(t, m, "enter")
+	if !m.dlg.editing {
+		t.Fatal("enter on name should start edit")
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "done") || !strings.Contains(view, "^s save and preview") {
+		t.Fatalf("edit hint:\n%s", view)
+	}
+	setHelmField(m.dlg, "name", "")
+	for _, r := range "jqk" {
+		m = pressSettle(t, m, string(r))
+	}
+	if helmFieldValue(m.dlg, "name") != "jqk" {
+		t.Fatalf("edit typed %q", helmFieldValue(m.dlg, "name"))
+	}
+	m = pressSettle(t, m, "esc")
+	if m.dlg == nil || m.dlg.act != "helminstall" || m.dlg.editing {
+		t.Fatalf("esc should leave edit, keep form: %+v", m.dlg)
+	}
+	if helmFieldValue(m.dlg, "name") != "jqk" {
+		t.Fatalf("value lost after esc: %q", helmFieldValue(m.dlg, "name"))
+	}
+	m = pressSettle(t, m, "enter")
+	m = pressSettle(t, m, "q")
+	if m.dlg == nil || m.dlg.act != "helminstall" || !m.dlg.editing {
+		t.Fatalf("q in edit should type, not cancel: %+v", m.dlg)
+	}
+	if helmFieldValue(m.dlg, "name") != "jqkq" {
+		t.Fatalf("q not typed: %q", helmFieldValue(m.dlg, "name"))
+	}
+	m = pressSettle(t, m, "enter")
+	if m.dlg.editing {
+		t.Fatal("enter should leave edit")
+	}
+	m = pressSettle(t, m, "q")
+	if m.dlg != nil {
+		t.Fatalf("q in nav should cancel: %+v", m.dlg)
+	}
+}
+
+func TestHelmFormSubmitFromAnyRow(t *testing.T) {
+	withHelmCLI(t)
+	f := helmInstallFake(t, "")
+	m := appModel(t, f)
+	m = pressSettle(t, open(t, m, "helm"), "A")
+	setHelmField(m.dlg, "name", "kafbat-ui")
+	setHelmField(m.dlg, "chart", "kafbat-ui/kafka-ui")
+	setHelmField(m.dlg, "version", "1.4.0")
+	setHelmField(m.dlg, "ns", "kafka")
+	m = focusHelmField(t, m, "ns")
+	m = pressSettle(t, m, "ctrl+s")
+	if m.stage != "htpl" || !strings.Contains(m.logText, "kind: Deployment") {
+		t.Fatalf("ctrl+s from ns: stage %s text:\n%s", m.stage, m.logText)
+	}
+}
+
+func TestHelmUpgradeLockedRowsVisible(t *testing.T) {
+	withHelmCLI(t)
+	f := helmInstallFake(t, "")
+	m := appModel(t, f)
+	m = selectRow(t, open(t, m, "helm"), "web")
+	m = pressSettle(t, m, "u")
+	if m.dlg == nil {
+		t.Fatal("no form")
+	}
+	view := ansi.Strip(m.View())
+	if strings.Count(view, "locked") < 1 {
+		t.Fatalf("upgrade form should mark locked rows:\n%s", view)
+	}
+	var locked []string
+	for _, f := range m.dlg.hfields {
+		if f.locked {
+			locked = append(locked, f.key)
+		}
+	}
+	if len(locked) == 0 {
+		t.Fatal("no locked fields")
+	}
+	start := m.dlg.idx
+	if m.dlg.hfields[start].locked {
+		t.Fatalf("cursor started on locked %s", m.dlg.hfields[start].key)
+	}
+	m = pressSettle(t, m, "k")
+	if m.dlg.hfields[m.dlg.idx].locked {
+		t.Fatalf("k landed on locked %s", m.dlg.hfields[m.dlg.idx].key)
+	}
+	for i := 0; i < len(m.dlg.hfields)*2; i++ {
+		m = pressSettle(t, m, "j")
+		if m.dlg.hfields[m.dlg.idx].locked {
+			t.Fatalf("j landed on locked %s", m.dlg.hfields[m.dlg.idx].key)
+		}
 	}
 }

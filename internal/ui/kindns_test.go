@@ -52,6 +52,7 @@ func TestKindChartNamespaceRowToggles(t *testing.T) {
 	if m.dlg.hfields[m.dlg.idx].key != "n:metallb" {
 		t.Fatalf("down landed on %s", m.dlg.hfields[m.dlg.idx].key)
 	}
+	m = press(t, m, "enter")
 	m = press(t, m, "ctrl+u")
 	for _, r := range "lb-cv" {
 		m = press(t, m, string(r))
@@ -59,6 +60,7 @@ func TestKindChartNamespaceRowToggles(t *testing.T) {
 	if helmFieldValue(m.dlg, "n:metallb") != "lb-cv" {
 		t.Fatalf("typed ns %q", helmFieldValue(m.dlg, "n:metallb"))
 	}
+	m = press(t, m, "enter")
 	m = press(t, m, "up", " ")
 	if kindFieldIndex(m, "n:metallb") >= 0 {
 		t.Fatalf("ns row kept after toggling off: %v", kindFieldKeys(m))

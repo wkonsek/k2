@@ -350,7 +350,10 @@ func (m model) viewSection() []helpSection {
 			r(k.Watch, "refresh the list and node states, clear finished or failed job overlays"),
 			{"↑↓←→ / h j k l / tab", "move between clusters"},
 			{"tab / shift+tab", "cycle node images in the create form"},
-			{"ctrl+e", "edit the kind config file in the create form"},
+			{"j/k / ↑↓", "move between rows on the create or charts form"},
+			{k.Submit.Label(), "on a text row, enter or leave edit; on the config row, open it in $EDITOR; on a chart row, toggle it"},
+			r(k.FormSubmit, "save and preview the create or charts form from any row"),
+			{k.Cancel.Short() + "/q", "in form navigation, cancel; in edit, leave the field (q types)"},
 			{"CPU", "cores in use (share of all host CPUs)"},
 			r(k.Back, "back to the view before"),
 		}}}
@@ -371,8 +374,11 @@ func (m model) viewSection() []helpSection {
 		}
 		if m.helmCLI() != "" {
 			rows = append(rows, r(k.HelmInstall, "install"), r(k.HelmUpgrade, "upgrade"), helpRow{keyList(k.HelmValues, 1) + " / " + keyList(k.Edit, 1), "edit the values in vim, then confirm an upgrade"}, r(k.HelmRollback, "roll back"), r(k.Delete, "uninstall"))
-			rows = append(rows, helpRow{"tab / shift+tab", "cycle catalog charts in the install form (↑↓ move between fields)"})
-			rows = append(rows, helpRow{"ctrl+e", "edit the values file in the install or upgrade form"})
+			rows = append(rows, helpRow{"tab / shift+tab", "cycle catalog charts in the install form"})
+			rows = append(rows, helpRow{"j/k / ↑↓", "move between form rows in navigation"})
+			rows = append(rows, helpRow{k.Submit.Label(), "on a text row, enter or leave edit; on the values row, open it in $EDITOR; on the version row, list versions"})
+			rows = append(rows, r(k.FormSubmit, "save and preview the install or upgrade form from any row"))
+			rows = append(rows, helpRow{k.Cancel.Short() + "/q", "in form navigation, cancel; in edit, leave the field (q types)"})
 		}
 		return []helpSection{{"Helm", append(rows, r(k.AllNamespaces, "all namespaces"), r(k.CopyName, "copy name"))}}
 	case "helmhist":

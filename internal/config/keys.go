@@ -175,6 +175,7 @@ type Keys struct {
 	KindToggle       Binding
 	KindChartUpgrade Binding
 	KindChartVersion Binding
+	FormSubmit       Binding
 
 	KubeconfigRefresh Binding
 }
@@ -224,6 +225,7 @@ func DefaultKeys() Keys {
 		CmdFavorites: Binding{"B"}, CmdSave: Binding{"ctrl+s"}, CmdEdit: Binding{"e"}, CmdRename: Binding{"n"}, CmdClone: Binding{"c"},
 		PodLogs: Binding{"l"}, KindProxy: Binding{"p"}, KindToggle: Binding{"s"},
 		KindChartUpgrade: Binding{"u"}, KindChartVersion: Binding{"V"},
+		FormSubmit:        Binding{"ctrl+s"},
 		KubeconfigRefresh: Binding{"r"},
 	}
 }
@@ -370,6 +372,7 @@ var keyFields = []keyField{
 	{"kind_toggle", func(k *Keys) *Binding { return &k.KindToggle }},
 	{"kind_chart_upgrade", func(k *Keys) *Binding { return &k.KindChartUpgrade }},
 	{"kind_chart_version", func(k *Keys) *Binding { return &k.KindChartVersion }},
+	{"form_submit", func(k *Keys) *Binding { return &k.FormSubmit }},
 	{"kubeconfig_refresh", func(k *Keys) *Binding { return &k.KubeconfigRefresh }},
 }
 
@@ -498,6 +501,14 @@ func uses(k *Keys, name string) (direct, after []string) {
 	return direct, after
 }
 
+var formKeys = map[string]bool{
+	"form_submit": true, "kind_chart_upgrade": true, "kind_chart_version": true,
+}
+
+var formSharedKeys = map[string]bool{
+	"cancel": true, "submit": true, "quit": true, "helm_values": true,
+}
+
 func conflict(k *Keys, name, key string, after bool) string {
 	for _, f := range keyFields {
 		if f.name == name {
@@ -510,7 +521,11 @@ func conflict(k *Keys, name, key string, after bool) string {
 			}
 			continue
 		}
-		if !(globalKeys[name] || globalKeys[f.name] || sameScreen(name, f.name)) {
+		if formKeys[name] || formKeys[f.name] {
+			if !(formKeys[name] && formKeys[f.name]) && !formSharedKeys[name] && !formSharedKeys[f.name] {
+				continue
+			}
+		} else if !(globalKeys[name] || globalKeys[f.name] || sameScreen(name, f.name)) {
 			continue
 		}
 		if contains(direct, key) {

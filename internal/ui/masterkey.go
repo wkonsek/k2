@@ -229,8 +229,8 @@ func (m model) moveHelmFieldTo(idx int) model {
 	if d.idx >= 0 && d.idx < len(d.hfields) {
 		helmBlur(&d.hfields[d.idx])
 	}
+	d.editing = false
 	d.idx = idx
-	helmFocus(&d.hfields[d.idx])
 	d.cands, d.candBase, d.candAt = nil, "", -1
 	return m
 }
