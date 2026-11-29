@@ -464,11 +464,17 @@ func TestHelmKeyOpensHelm(t *testing.T) {
 	lookPath = func(string) (string, error) { return "", errors.New("not found") }
 	t.Cleanup(func() { lookPath = defaultLookPath })
 
-	m := pressSettle(t, appModel(t, f), "H")
+	home := appModel(t, f)
+	view := ansi.Strip(home.View())
+	if !strings.Contains(view, "H   :helm        helm releases") {
+		t.Fatalf("home hint lacks helm key:\n%s", view)
+	}
+
+	m := pressSettle(t, home, "H")
 	if m.stage != "helm" || m.vs.helmAll || m.namespace != "shop" {
 		t.Fatalf("H: stage %s ns %s all %v status %q", m.stage, m.namespace, m.vs.helmAll, m.status)
 	}
-	view := ansi.Strip(m.View())
+	view = ansi.Strip(m.View())
 	if !strings.Contains(view, "shop/helm") || !strings.Contains(view, "web") {
 		t.Fatalf("helm view:\n%s", view)
 	}

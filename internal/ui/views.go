@@ -574,7 +574,7 @@ func (m model) statusBody(innerW int) string {
 		hint(k.Theme.Short(), "theme", "theme for this context, saved to the config"),
 		hint(k.Kind.Short(), "kind", "kind clusters"),
 		hint("", "pulse", "health of the namespace"),
-		hint("", "helm", "helm releases"),
+		hint(k.Helm.Short(), "helm", "helm releases"),
 		hint("", "xray deploy", "owner trees (tab completes kinds and names)"),
 		hint("", "logs <sel>", "logs of many pods"),
 	}
