@@ -48,7 +48,7 @@ func TestDecodeHelmRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Name != "web" || r.Revision != 4 || r.Chart != "nginx-1.4.0" || r.AppVersion != "1.25" || r.Status != "deployed" || r.Updated.IsZero() || !strings.Contains(r.Manifest, "kind: Deployment") || r.Notes != "visit http://web" {
+	if r.Name != "web" || r.Revision != 4 || r.Chart != "nginx-1.4.0" || r.ChartName != "nginx" || r.ChartVersion != "1.4.0" || r.AppVersion != "1.25" || r.Status != "deployed" || r.Updated.IsZero() || !strings.Contains(r.Manifest, "kind: Deployment") || r.Notes != "visit http://web" {
 		t.Fatalf("%+v", r)
 	}
 

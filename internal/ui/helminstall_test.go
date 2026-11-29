@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,70 @@ kafbat-ui/kafka-ui     	1.4.0        	v1.2.0     	A UI for Apache Kafka
 kafbat-ui/kafka-ui     	1.3.1        	v1.1.0     	A UI for Apache Kafka
 `
 
+func helmSearchJSON(line string) string {
+	type hit struct {
+		Name, Version, App, Desc string
+	}
+	all := []hit{
+		{"kafbat-ui/kafka-ui", "1.4.0", "v1.2.0", "A UI for Apache Kafka"},
+		{"kafbat-ui/kafka-ui", "1.3.1", "v1.1.0", "A UI for Apache Kafka"},
+		{"bitnami/nginx", "18.2.0", "1.27.0", "nginx"},
+		{"bitnami/nginx", "1.2.0", "1.25.0", "nginx"},
+		{"jetstack/cert-manager", "v1.22.0", "v1.22.0", "cert-manager"},
+		{"jetstack/cert-manager", "v1.21.3", "v1.21.3", "cert-manager"},
+		{"metrics-server/metrics-server", "3.13.0", "0.8.0", "metrics-server"},
+		{"metrics-server/metrics-server", "3.12.0", "0.7.2", "metrics-server"},
+		{"metallb/metallb", "0.15.2", "v0.15.2", "metallb"},
+		{"metallb/metallb", "0.14.9", "v0.14.9", "metallb"},
+		{"sealed-secrets/sealed-secrets", "2.18.0", "0.29.0", "sealed-secrets"},
+		{"argo/argo-cd", "8.0.0", "v3.0.0", "argo-cd"},
+		{"prometheus-community/kube-prometheus-stack", "70.0.0", "v0.80.0", "kube-prometheus-stack"},
+		{"prometheus-community/kube-prometheus-stack", "65.1.0", "v0.77.1", "kube-prometheus-stack"},
+		{"istio/base", "1.24.0", "1.24.0", "istio base"},
+		{"istio/istiod", "1.24.0", "1.24.0", "istiod"},
+	}
+	query, versions := "", strings.Contains(line, "--versions")
+	f := strings.Fields(line)
+	for i, a := range f {
+		if a == "repo" && i+1 < len(f) && !strings.HasPrefix(f[i+1], "-") {
+			query = f[i+1]
+			break
+		}
+	}
+	var rows []hit
+	seen := map[string]bool{}
+	for _, h := range all {
+		if query != "" && h.Name != query && !strings.Contains(h.Name, query) && !strings.HasSuffix(h.Name, "/"+query) {
+			continue
+		}
+		if !versions && seen[h.Name] {
+			continue
+		}
+		seen[h.Name] = true
+		rows = append(rows, h)
+	}
+	var b strings.Builder
+	b.WriteByte('[')
+	for i, h := range rows {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(`{"name":"` + h.Name + `","version":"` + h.Version + `","app_version":"` + h.App + `","description":"` + h.Desc + `"}`)
+	}
+	b.WriteByte(']')
+	return b.String()
+}
+
+func helmSearchReply(line string) string {
+	if strings.Contains(line, "-o json") || strings.Contains(line, "-o=json") {
+		return helmSearchJSON(line)
+	}
+	if strings.Contains(line, "--versions") && strings.Contains(line, "kafbat-ui/kafka-ui") {
+		return searchVers
+	}
+	return searchOut
+}
+
 const kafkaManifest = `---
 apiVersion: v1
 kind: Service
@@ -54,10 +119,12 @@ func helmInstallFake(t *testing.T, secrets string) *shell.Fake {
 		if r.Name == "helm" {
 			line := strings.Join(r.Args, " ")
 			switch {
-			case strings.HasPrefix(line, "search repo kafbat-ui/kafka-ui") && strings.Contains(line, "--versions"):
-				return shell.OK(searchVers)
 			case strings.HasPrefix(line, "search repo"):
-				return shell.OK(searchOut)
+				return shell.OK(helmSearchReply(line))
+			case strings.HasPrefix(line, "show chart"):
+				return shell.OK("apiVersion: v2\nname: kafka-ui\nversion: 1.4.0\n")
+			case strings.HasPrefix(line, "repo update"):
+				return shell.OK("Hang tight while we grab the latest from your chart repositories...\nUpdate Complete.\n")
 			case strings.HasPrefix(line, "show values"):
 				return shell.OK("replicaCount: 1\nservice:\n  type: ClusterIP\n")
 			case strings.HasPrefix(line, "template "):
@@ -343,8 +410,8 @@ func TestHelmUpgradeValuesPathEllipsis(t *testing.T) {
 	if !strings.Contains(view, "…") || !strings.Contains(view, "values.yaml") {
 		t.Fatalf("expected mid ellipsis:\n%s", view)
 	}
-	if strings.Count(view, "enter preview") != 1 {
-		t.Fatalf("hint should appear once:\n%s", view)
+	if strings.Count(view, "enter versions") != 1 {
+		t.Fatalf("version hint should appear once:\n%s", view)
 	}
 }
 
@@ -723,5 +790,154 @@ func TestParseHelmApplyOut(t *testing.T) {
 	notes, status, rev = parseHelmApplyOut("Error: UPGRADE FAILED: values don't exist")
 	if notes != "" || status != "" || rev != 0 {
 		t.Fatalf("error parse notes=%q status=%q rev=%d", notes, status, rev)
+	}
+}
+
+func helmReleaseList(rels ...string) string {
+	return `{"kind":"List","items":[` + strings.Join(rels, ",") + `]}`
+}
+
+func helmReleaseItem(name, ns, chart, version string, rev int) string {
+	r := map[string]any{
+		"name": name, "namespace": ns, "version": rev,
+		"info":     map[string]any{"status": "deployed", "last_deployed": "2026-11-01T08:00:00Z", "notes": "ok"},
+		"chart":    map[string]any{"metadata": map[string]any{"name": chart, "version": version, "appVersion": version}, "values": map[string]any{}},
+		"config":   map[string]any{},
+		"manifest": "---\nkind: Deployment\nmetadata:\n  name: " + name + "\n",
+	}
+	return fmt.Sprintf(`{"kind":"Secret","type":"helm.sh/release.v1","metadata":{"name":"sh.helm.release.v1.%s.v%d","namespace":%q,"labels":{"owner":"helm","name":%q,"version":"%d","status":"deployed"}},"data":{"release":%q}}`,
+		name, rev, ns, name, rev, helmPayload(r))
+}
+
+func TestHelmUpgradeResolvesCertManagerChart(t *testing.T) {
+	withHelmCLI(t)
+	f := helmInstallFake(t, helmReleaseList(helmReleaseItem("cert-manager", "cert-manager", "cert-manager", "v1.21.3", 1)))
+	m := appModel(t, f)
+	m.namespace = "cert-manager"
+	m = open(t, m, "helm")
+	m = selectRow(t, m, "cert-manager")
+	m = pressSettle(t, m, "u")
+	if m.dlg == nil || m.dlg.act != "helminstall" {
+		t.Fatalf("form %+v", m.dlg)
+	}
+	if helmFieldValue(m.dlg, "chart") == "cert-manager-v1.21.3" {
+		t.Fatalf("chart still name-version %q", helmFieldValue(m.dlg, "chart"))
+	}
+	if helmFieldValue(m.dlg, "chart") != "jetstack/cert-manager" {
+		t.Fatalf("chart %q", helmFieldValue(m.dlg, "chart"))
+	}
+	if helmFieldValue(m.dlg, "version") != "v1.21.3" {
+		t.Fatalf("version %q", helmFieldValue(m.dlg, "version"))
+	}
+	var locked bool
+	for _, f := range m.dlg.hfields {
+		if f.key == "chart" {
+			locked = f.locked
+		}
+	}
+	if !locked {
+		t.Fatal("resolved chart should be locked")
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "newest v1.22.0 available") {
+		t.Fatalf("missing newest status:\n%s", view)
+	}
+	if strings.Contains(view, "up to date") {
+		t.Fatalf("should not be up to date:\n%s", view)
+	}
+	next, cmd := m.submitHelmForm()
+	m = settle(t, next.(model), cmd)
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || m.dlg.ask == "" {
+		t.Fatalf("confirm %+v", m.dlg)
+	}
+	details := strings.Join(m.dlg.details, "\n")
+	if !strings.Contains(details, "v1.21.3 → v1.21.3") {
+		t.Fatalf("confirm version: %q", details)
+	}
+	if strings.Contains(details, "cert-manager-v1.21.3") || strings.Contains(m.dlg.ask, "cert-manager-v1.21.3") {
+		t.Fatalf("name-version leaked into confirm: %q %q", m.dlg.ask, details)
+	}
+	m = pressSettle(t, m, "y")
+	got := helmVerbCalls(f, "upgrade")
+	if len(got) != 1 || !strings.Contains(got[0], "upgrade cert-manager jetstack/cert-manager") || strings.Contains(got[0], "cert-manager-v1.21.3") {
+		t.Fatalf("upgrade args %v", got)
+	}
+}
+
+func TestHelmUpgradeUnresolvedChartRefused(t *testing.T) {
+	withHelmCLI(t)
+	f := helmInstallFake(t, helmReleaseList(helmReleaseItem("orphan", "shop", "mystery", "v0.1.0", 1)))
+	m := appModel(t, f)
+	m = open(t, m, "helm")
+	m = selectRow(t, m, "orphan")
+	m = pressSettle(t, m, "u")
+	if helmFieldValue(m.dlg, "chart") != "mystery" {
+		t.Fatalf("chart %q, want mystery (not name-version)", helmFieldValue(m.dlg, "chart"))
+	}
+	var locked bool
+	for _, f := range m.dlg.hfields {
+		if f.key == "chart" {
+			locked = f.locked
+		}
+	}
+	if locked {
+		t.Fatal("unresolved chart should be editable")
+	}
+	next, cmd := m.submitHelmForm()
+	m = settle(t, next.(model), cmd)
+	if m.dlg == nil || !strings.Contains(m.dlg.msg, "repo/chart or oci://") {
+		t.Fatalf("want inline chart error, got %+v", m.dlg)
+	}
+	if len(helmVerbCalls(f, "upgrade")) != 0 {
+		t.Fatalf("upgrade ran: %v", helmVerbCalls(f, "upgrade"))
+	}
+}
+
+func TestHelmUpgradeVersionPickerAndConfirm(t *testing.T) {
+	withHelmCLI(t)
+	f := helmInstallFake(t, "")
+	m := appModel(t, f)
+	m = open(t, m, "helm")
+	m = selectRow(t, m, "web")
+	m = pressSettle(t, m, "u")
+	if helmFieldValue(m.dlg, "chart") != "bitnami/nginx" {
+		t.Fatalf("chart %q", helmFieldValue(m.dlg, "chart"))
+	}
+	if helmFieldValue(m.dlg, "version") != "1.2.0" {
+		t.Fatalf("version changed on open: %q", helmFieldValue(m.dlg, "version"))
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "newest 18.2.0 available") {
+		t.Fatalf("missing newest status:\n%s", view)
+	}
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || len(m.dlg.pickVers) == 0 || m.dlg.pickAt != 0 || m.dlg.pickVers[0] != "18.2.0" {
+		t.Fatalf("picker %+v", m.dlg)
+	}
+	view = ansi.Strip(m.View())
+	if !strings.Contains(view, "newest") || m.stage != "helm" {
+		t.Fatalf("picker view stage %s:\n%s", m.stage, view)
+	}
+	if helmFieldValue(m.dlg, "version") != "1.2.0" {
+		t.Fatalf("enter opened list but changed version to %q", helmFieldValue(m.dlg, "version"))
+	}
+	m = pressSettle(t, m, "enter")
+	if helmFieldValue(m.dlg, "version") != "18.2.0" {
+		t.Fatalf("pick newest %q", helmFieldValue(m.dlg, "version"))
+	}
+	next, cmd := m.submitHelmForm()
+	m = settle(t, next.(model), cmd)
+	m = pressSettle(t, m, "enter")
+	view = ansi.Strip(m.View())
+	if !strings.Contains(view, "1.2.0 → 18.2.0") {
+		t.Fatalf("confirm version:\n%s", view)
+	}
+}
+
+func TestSplitReleaseChartAcceptsVPrefix(t *testing.T) {
+	name, ver := splitReleaseChart("cert-manager-v1.21.3")
+	if name != "cert-manager" || ver != "v1.21.3" {
+		t.Fatalf("%s %s", name, ver)
 	}
 }

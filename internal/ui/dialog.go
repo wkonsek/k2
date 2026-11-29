@@ -46,6 +46,8 @@ type dialog struct {
 	hfields   []helmField
 	formFocus int
 	hcreate   bool
+	pickVers  []string
+	pickAt    int
 	pool      []string
 	dest      string
 	loginKC   string
@@ -139,6 +141,9 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case km.Cancel.Has(key):
+		if d.act == "helminstall" && d.ask == "" && len(d.pickVers) > 0 {
+			return m.closeHelmVersionPicker()
+		}
 		if d.act == "fpath" && d.onBack != nil {
 			return d.onBack(m)
 		}
@@ -151,6 +156,12 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case km.Submit.Has(key):
 		if d.act == "helminstall" && d.ask == "" {
+			if len(d.pickVers) > 0 {
+				return m.applyHelmVersionPick()
+			}
+			if d.idx >= 0 && d.idx < len(d.hfields) && d.hfields[d.idx].key == "version" {
+				return m.openHelmVersionPicker()
+			}
 			return m.submitHelmForm()
 		}
 		if (d.act == "kindcreate" || d.act == "kindcharts") && d.ask == "" {
@@ -524,6 +535,13 @@ func (m model) dialogBox(width int) string {
 		if d.idx >= 0 && d.idx < len(d.hfields) && d.hfields[d.idx].key == "values" {
 			foot = keyStyle.Render("ctrl+e") + dimStyle.Render(" edit  ") + keyStyle.Render("tab") + dimStyle.Render(" complete  ") + keyStyle.Render("↑↓") + dimStyle.Render(" move  ") +
 				keyStyle.Render(k.Submit.Short()) + dimStyle.Render(" preview  ") + keyStyle.Render(k.Cancel.Short()) + dimStyle.Render(" cancel")
+		}
+		if d.idx >= 0 && d.idx < len(d.hfields) && d.hfields[d.idx].key == "version" {
+			foot = keyStyle.Render(k.Submit.Short()) + dimStyle.Render(" versions  ") + keyStyle.Render("tab") + dimStyle.Render(" cycle  ") + keyStyle.Render("↑↓") + dimStyle.Render(" move  ") +
+				keyStyle.Render(k.Cancel.Short()) + dimStyle.Render(" cancel")
+			if len(d.pickVers) > 0 {
+				foot = keyStyle.Render("↑↓") + dimStyle.Render(" move  ") + keyStyle.Render(k.Submit.Short()) + dimStyle.Render(" pick  ") + keyStyle.Render(k.Cancel.Short()) + dimStyle.Render(" close list")
+			}
 		}
 		lines = append(lines, strings.Split(ansi.Wordwrap(foot, inner, ""), "\n")...)
 	case len(d.images) > 0:

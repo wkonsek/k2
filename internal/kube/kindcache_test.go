@@ -342,3 +342,47 @@ func TestRegistryProxyCleanArgs(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestParseNodeProxyDropIn(t *testing.T) {
+	text := RegistryProxyDropInText("k2-registry-proxy", "localhost,127.0.0.1")
+	if ParseNodeProxyDropIn(text) != KindProxyWired {
+		t.Fatalf("wired %q", ParseNodeProxyDropIn(text))
+	}
+	if ParseNodeProxyDropIn(NodeProxyAbsent) != KindProxyDirect {
+		t.Fatal("absent")
+	}
+	if ParseNodeProxyDropIn("cat: "+RegistryProxyDropIn+": No such file or directory") != KindProxyDirect {
+		t.Fatal("missing file")
+	}
+	if ParseNodeProxyDropIn("") != KindProxyUnknown || ParseNodeProxyDropIn("unexpected") != KindProxyUnknown {
+		t.Fatal("unknown")
+	}
+}
+
+func TestDetectKindClusterProxy(t *testing.T) {
+	var got []string
+	f := &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		got = append(got, strings.Join(r.Args, " "))
+		if strings.Contains(strings.Join(r.Args, " "), RegistryProxyDropIn) {
+			return shell.OK(RegistryProxyDropInText("k2-registry-proxy", "localhost"))
+		}
+		return shell.Fail(1, "boom")
+	}}
+	if DetectKindClusterProxy(f, "docker", "dev-control-plane") != KindProxyWired {
+		t.Fatal("wired")
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[0], "exec dev-control-plane sh -c ") {
+		t.Fatalf("args %v", got)
+	}
+	f.Handler = func(shell.Request) shell.Result { return shell.OK(NodeProxyAbsent + "\n") }
+	if DetectKindClusterProxy(f, "docker", "lab-control-plane") != KindProxyDirect {
+		t.Fatal("direct")
+	}
+	f.Handler = func(shell.Request) shell.Result { return shell.Fail(1, "Error: No such container") }
+	if DetectKindClusterProxy(f, "docker", "gone-control-plane") != KindProxyUnknown {
+		t.Fatal("error should be unknown")
+	}
+	if DetectKindClusterProxy(f, "", "dev-control-plane") != KindProxyUnknown || DetectKindClusterProxy(nil, "docker", "dev") != KindProxyUnknown {
+		t.Fatal("empty args")
+	}
+}

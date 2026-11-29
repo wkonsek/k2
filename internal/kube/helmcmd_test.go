@@ -71,3 +71,62 @@ func TestUpgradeDiffUsesManifest(t *testing.T) {
 		t.Fatalf("%s", d)
 	}
 }
+
+func TestParseHelmSearchJSON(t *testing.T) {
+	out := `[{"name":"jetstack/cert-manager","version":"v1.22.0","app_version":"v1.22.0","description":"cm"},
+{"name":"jetstack/cert-manager","version":"v1.21.3","app_version":"v1.21.3","description":"cm"},
+{"name":"jetstack/cert-manager","version":"v1.22.0-devel","app_version":"v1.22.0","description":"dev"},
+{"name":"other/cert-manager","version":"v1.20.0","app_version":"v1.20.0","description":"other"}]`
+	cs := ParseHelmSearchJSON(out)
+	if len(cs) != 4 || cs[0].Name != "jetstack/cert-manager" || cs[0].Version != "v1.22.0" {
+		t.Fatalf("%+v", cs)
+	}
+	vers := StableChartVersions(cs, "jetstack/cert-manager")
+	if strings.Join(vers, " ") != "v1.22.0 v1.21.3" {
+		t.Fatalf("%v", vers)
+	}
+	ref, ok := PickChartRef(cs, "cert-manager", "v1.21.3")
+	if !ok || ref != "jetstack/cert-manager" {
+		t.Fatalf("prefer installed %q %v", ref, ok)
+	}
+	ref, ok = PickChartRef(cs, "cert-manager", "v9.9.9")
+	if !ok || ref != "jetstack/cert-manager" {
+		t.Fatalf("fallback %q %v", ref, ok)
+	}
+	if _, ok := PickChartRef(cs, "nginx", ""); ok {
+		t.Fatal("no nginx")
+	}
+	if table := ParseHelmSearchJSON("NAME\tCHART VERSION\nbitnami/nginx\t18.2.0\n"); len(table) != 1 || table[0].Name != "bitnami/nginx" {
+		t.Fatalf("table fallback %+v", table)
+	}
+}
+
+func TestSplitChartRevAndCompare(t *testing.T) {
+	name, ver := SplitChartRev("cert-manager-v1.21.3")
+	if name != "cert-manager" || ver != "v1.21.3" {
+		t.Fatalf("%s %s", name, ver)
+	}
+	name, ver = SplitChartRev("nginx-1.4.0")
+	if name != "nginx" || ver != "1.4.0" {
+		t.Fatalf("%s %s", name, ver)
+	}
+	name, ver = SplitChartRev("cert-manager")
+	if name != "cert-manager" || ver != "" {
+		t.Fatalf("%s %s", name, ver)
+	}
+	if !LooksLikeChartRev("cert-manager-v1.21.3") || LooksLikeChartRev("jetstack/cert-manager") || LooksLikeChartRev("cert-manager") {
+		t.Fatal("LooksLikeChartRev")
+	}
+	if !IsChartRef("jetstack/cert-manager") || !IsChartRef("oci://ghcr.io/foo/bar") || IsChartRef("cert-manager-v1.21.3") || IsChartRef("cert-manager") {
+		t.Fatal("IsChartRef")
+	}
+	if CompareChartVersion("v1.22.0", "v1.21.3") <= 0 || CompareChartVersion("1.4.0", "1.4.0") != 0 || CompareChartVersion("1.2.0", "v1.10.0") >= 0 {
+		t.Fatal("compare")
+	}
+	if NewestChartVersion([]string{"v1.21.3", "v1.22.0-devel", "v1.22.0", "v1.20.0"}) != "v1.22.0" {
+		t.Fatal("newest")
+	}
+	if ParseHelmChartVersion("apiVersion: v2\nname: cm\nversion: v1.22.0\n") != "v1.22.0" {
+		t.Fatal("show chart")
+	}
+}

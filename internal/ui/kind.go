@@ -32,9 +32,11 @@ type kindOp struct {
 	installed                                          []string
 	deployed                                           map[string]string
 	releases                                           map[string]kindRelease
+	chartVer, newestVer, currentVer                    map[string]string
+	bump, verOpen                                      map[string]bool
 }
 
-type kindRelease struct{ name, namespace string }
+type kindRelease struct{ name, namespace, version string }
 
 var fetchKindNodeImages = func() ([]string, error) {
 	return kube.FetchKindNodeImages(nil, "")
@@ -439,7 +441,7 @@ func (m model) openKindCreate(op kindOp) (tea.Model, tea.Cmd) {
 	m.vs.kop = &op
 	m.dlg = d
 	images := m.kindNodeImagesCmd()
-	return m, images
+	return m, tea.Batch(images, m.startKindChartVersions(&op, d.seq))
 }
 
 func (m *model) kindNodeImagesCmd() tea.Cmd {
@@ -511,9 +513,15 @@ func (m model) kindChartFields(op *kindOp) []helmField {
 		if op.values != nil && op.values[c.Name] != "" && (!op.isInstalled(c.Name) || upgrading) {
 			label += " (values)"
 		}
-		note := ""
+		note, tag := "", kindChartTag(op, c.Name, upgrading)
 		if path := strings.TrimSpace(m.chartMasterKey(c.Name, op.masterKeys)); path != "" {
 			note = config.HomePath(path)
+		}
+		if ver := kindChartNote(op, c.Name, op.form == "kindcreate"); ver != "" {
+			if note != "" {
+				note += " · "
+			}
+			note += ver
 		}
 		fields = append(fields, helmField{
 			key:    "c:" + c.Name,
@@ -522,8 +530,11 @@ func (m model) kindChartFields(op *kindOp) []helmField {
 			toggle: true,
 			on:     selected[c.Name],
 			note:   note,
-			tag:    kindUpgradeTag(upgrading),
+			tag:    tag,
 		})
+		if selected[c.Name] && op.form == "kindcreate" && op.verOpen != nil && op.verOpen[c.Name] {
+			fields = append(fields, m.kindChartVerField(op, c.Name))
+		}
 		if selected[c.Name] {
 			fields = append(fields, m.kindNsField(op, c, op.isInstalled(c.Name)))
 		}
@@ -572,6 +583,11 @@ func (m model) kindFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return next, cmd
 			}
 		}
+		if key == "tab" && strings.HasPrefix(d.hfields[d.idx].key, "v:") {
+			if next, cmd, done := m.completeHelmField(); done {
+				return next, cmd
+			}
+		}
 		return m.moveHelmField(1), nil
 	case key == "shift+tab" || key == "up":
 		if key == "shift+tab" && d.hfields[d.idx].key == "image" {
@@ -582,6 +598,10 @@ func (m model) kindFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.editKindConfig()
 	case km.HelmValues.Has(key) && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
 		return m.editKindChartValues()
+	case km.KindChartUpgrade.Has(key) && d.act == "kindcharts" && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
+		return m.toggleKindChartBump()
+	case km.KindChartVersion.Has(key) && d.act == "kindcreate" && strings.HasPrefix(d.hfields[d.idx].key, "c:"):
+		return m.openKindChartVersion()
 	case key == "m" && kindFieldIsSealedSecrets(d.hfields[d.idx].key):
 		return m.openKindMasterKeyPicker()
 	case (key == " " || key == "c") && d.hfields[d.idx].toggle:
@@ -616,6 +636,17 @@ func (m model) kindFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "name", "planes", "workers":
 		m.refreshKindGeneratedConfig()
+	}
+	if strings.HasPrefix(d.hfields[d.idx].key, "v:") && m.vs.kop != nil {
+		if m.vs.kop.chartVer == nil {
+			m.vs.kop.chartVer = map[string]string{}
+		}
+		name := strings.TrimPrefix(d.hfields[d.idx].key, "v:")
+		if v := strings.TrimSpace(d.hfields[d.idx].input.Value()); v != "" {
+			m.vs.kop.chartVer[name] = v
+		} else {
+			delete(m.vs.kop.chartVer, name)
+		}
 	}
 	d.cands, d.candBase, d.candAt = nil, "", -1
 	return m, cmd
@@ -808,9 +839,17 @@ func (m model) kindFormFooter(d *dialog) string {
 		foot += keyStyle.Render("space") + dimStyle.Render(" toggle  ")
 	case strings.HasPrefix(key, "c:"):
 		foot += keyStyle.Render("space") + dimStyle.Render(" toggle  ") + keyStyle.Render(k.HelmValues.Short()) + dimStyle.Render(" values  ")
+		if d.act == "kindcreate" {
+			foot += keyStyle.Render(k.KindChartVersion.Short()) + dimStyle.Render(" version  ")
+		}
+		if d.act == "kindcharts" {
+			foot += keyStyle.Render(k.KindChartUpgrade.Short()) + dimStyle.Render(" upgrade  ")
+		}
 		if kindFieldIsSealedSecrets(key) {
 			foot += keyStyle.Render("m") + dimStyle.Render(" master key  ")
 		}
+	case strings.HasPrefix(key, "v:"):
+		foot = keyStyle.Render("tab") + dimStyle.Render(" cycle versions  ") + foot
 	default:
 		foot = keyStyle.Render("tab/↑↓") + dimStyle.Render(" move  ")
 	}
@@ -845,6 +884,17 @@ func (m *model) stashKindForm() {
 		default:
 			if strings.HasPrefix(f.key, "c:") && f.on {
 				charts = append(charts, strings.TrimPrefix(f.key, "c:"))
+			}
+			if strings.HasPrefix(f.key, "v:") {
+				if op.chartVer == nil {
+					op.chartVer = map[string]string{}
+				}
+				name := strings.TrimPrefix(f.key, "v:")
+				if v := strings.TrimSpace(f.input.Value()); v != "" {
+					op.chartVer[name] = v
+				} else {
+					delete(op.chartVer, name)
+				}
 			}
 		}
 	}
@@ -948,7 +998,7 @@ func (m model) askKindCreate(op kindOp) (tea.Model, tea.Cmd) {
 		details = append(details, kindDetail("image", op.image))
 	}
 	if len(op.charts) > 0 {
-		details = append(details, kindDetail("charts", kindChartsWithNS(op.charts, op, m.cfg.Charts())))
+		details = append(details, kindDetail("charts", kindChartsCreateConfirm(op.charts, op, m.cfg.Charts())))
 	}
 	if kindSelectsSealedSecrets(op.charts) {
 		if path := m.kindSealedMasterKey(&op); path != "" {
@@ -1726,6 +1776,12 @@ func (m model) openKindCharts(name string) (tea.Model, tea.Cmd) {
 	if err == nil {
 		op.namespaces = kindInstalledNamespaces(secrets, m.cfg.Charts(), selected)
 		op.releases = kindInstalledReleases(secrets, m.cfg.Charts(), selected)
+		op.currentVer = map[string]string{}
+		for name, rel := range op.releases {
+			if rel.version != "" {
+				op.currentVer[name] = rel.version
+			}
+		}
 	}
 	d := m.newDialog("kindcharts", kindIconCharts+" charts · "+name, "kind", "", name)
 	m.dlgSeq++
@@ -1740,7 +1796,7 @@ func (m model) openKindCharts(name string) (tea.Model, tea.Cmd) {
 	}
 	m.vs.kop = &op
 	m.dlg = d
-	return m, nil
+	return m, m.startKindChartVersions(&op, d.seq)
 }
 
 func (m model) submitKindCharts() (tea.Model, tea.Cmd) {
@@ -1802,7 +1858,7 @@ func (m model) submitKindCharts() (tea.Model, tea.Cmd) {
 		details = append(details, kindDetail("install", kindChartsWithNS(install, op, m.cfg.Charts())))
 	}
 	if len(upgrade) > 0 {
-		details = append(details, kindDetail("upgrade", kindChartsWithNS(upgrade, op, m.cfg.Charts())+" (values)"))
+		details = append(details, kindDetail("upgrade", kindUpgradeConfirm(upgrade, op, m.cfg.Charts())))
 	}
 	if len(uninstall) > 0 {
 		details = append(details, kindDetail("uninstall", kindChartsWithNS(uninstall, op, m.cfg.Charts())))
@@ -2051,7 +2107,14 @@ func kindValuesDiffer(a, b string) bool {
 	return !reflect.DeepEqual(va, vb)
 }
 
+func (op kindOp) wantsBump(name string) bool {
+	return op.bump != nil && op.bump[name]
+}
+
 func (op kindOp) chartUpgrade(name string) bool {
+	if op.wantsBump(name) {
+		return true
+	}
 	path := ""
 	if op.values != nil {
 		path = op.values[name]
@@ -2094,4 +2157,192 @@ func (m *model) reopenKindForm() {
 	m.fillKindForm(d, &op)
 	m.vs.kop = &op
 	m.dlg = d
+}
+
+func kindChartNote(op *kindOp, name string, create bool) string {
+	if !create {
+		return ""
+	}
+	if op.chartVer != nil {
+		if ver := strings.TrimSpace(op.chartVer[name]); ver != "" {
+			if op.newestVer != nil {
+				if newest := op.newestVer[name]; newest != "" && newest != ver {
+					return ver + " · latest " + newest
+				}
+			}
+			return ver
+		}
+	}
+	if op.newestVer != nil {
+		if newest := op.newestVer[name]; newest != "" {
+			return newest + " (latest from repo)"
+		}
+		if _, ok := op.newestVer[name]; ok {
+			return "latest: unknown"
+		}
+	}
+	return ""
+}
+
+func kindChartTag(op *kindOp, name string, upgrading bool) string {
+	newest := ""
+	if op.newestVer != nil {
+		newest = op.newestVer[name]
+	}
+	cur := ""
+	if op.currentVer != nil {
+		cur = op.currentVer[name]
+	}
+	arrow := ""
+	if newest != "" && cur != "" && kube.CompareChartVersion(newest, cur) > 0 {
+		arrow = "↑ " + newest
+	}
+	if upgrading && arrow != "" {
+		return "upgrade " + arrow
+	}
+	if upgrading {
+		return kindUpgradeTag(true)
+	}
+	return arrow
+}
+
+func (m model) kindChartVerField(op *kindOp, name string) helmField {
+	ver := ""
+	if op.chartVer != nil {
+		ver = op.chartVer[name]
+	}
+	if ver == "" && op.newestVer != nil {
+		ver = op.newestVer[name]
+	}
+	return helmField{key: "v:" + name, label: "  version", input: helmFieldInput(ver, "latest")}
+}
+
+func (m model) kindChartVersionList(name string) []string {
+	if m.vs.kop != nil && m.helmRepo != nil {
+		if c, ok := config.LookupChart(m.cfg.Charts(), name); ok {
+			ref := c.HelmChart()
+			if vers, ok := m.helmRepo.cachedVersions(ref); ok {
+				return vers
+			}
+		}
+	}
+	return nil
+}
+
+func (m model) startKindChartVersions(op *kindOp, seq int) tea.Cmd {
+	var names []string
+	if op.form == "kindcharts" {
+		names = append([]string{}, op.installed...)
+	} else {
+		for _, c := range m.cfg.Charts() {
+			names = append(names, c.Name)
+		}
+	}
+	return m.fetchKindChartVersions(seq, names)
+}
+
+func (m *model) applyKindChartVers(msg kindChartVersMsg) {
+	if m.dlg == nil || m.vs.kop == nil || m.dlg.seq != msg.seq {
+		return
+	}
+	if m.dlg.act != "kindcreate" && m.dlg.act != "kindcharts" {
+		return
+	}
+	if m.vs.kop.newestVer == nil {
+		m.vs.kop.newestVer = map[string]string{}
+	}
+	for name, ver := range msg.newest {
+		m.vs.kop.newestVer[name] = ver
+	}
+	m.rebuildKindForm("")
+}
+
+func (m model) toggleKindChartBump() (tea.Model, tea.Cmd) {
+	if m.dlg == nil || m.vs.kop == nil {
+		return m, nil
+	}
+	key := m.dlg.hfields[m.dlg.idx].key
+	name := strings.TrimPrefix(key, "c:")
+	if !m.vs.kop.isInstalled(name) {
+		return m, nil
+	}
+	newest := ""
+	if m.vs.kop.newestVer != nil {
+		newest = m.vs.kop.newestVer[name]
+	}
+	cur := ""
+	if m.vs.kop.currentVer != nil {
+		cur = m.vs.kop.currentVer[name]
+	}
+	if newest == "" || (cur != "" && kube.CompareChartVersion(newest, cur) <= 0) {
+		m.dlg.msg = "no newer version"
+		return m, nil
+	}
+	if m.vs.kop.bump == nil {
+		m.vs.kop.bump = map[string]bool{}
+	}
+	m.vs.kop.bump[name] = !m.vs.kop.bump[name]
+	if m.vs.kop.bump[name] {
+		m.dlg.hfields[m.dlg.idx].on = true
+	}
+	m.rebuildKindForm("c:" + name)
+	return m, nil
+}
+
+func (m model) openKindChartVersion() (tea.Model, tea.Cmd) {
+	if m.dlg == nil || m.vs.kop == nil {
+		return m, nil
+	}
+	name := strings.TrimPrefix(m.dlg.hfields[m.dlg.idx].key, "c:")
+	m.dlg.hfields[m.dlg.idx].on = true
+	if m.vs.kop.verOpen == nil {
+		m.vs.kop.verOpen = map[string]bool{}
+	}
+	m.vs.kop.verOpen[name] = true
+	m.rebuildKindForm("v:" + name)
+	return m, nil
+}
+
+func kindUpgradeConfirm(names []string, op kindOp, charts []config.Chart) string {
+	parts := make([]string, 0, len(names))
+	for _, n := range names {
+		cur, newest := "", ""
+		if op.currentVer != nil {
+			cur = op.currentVer[n]
+		}
+		if op.newestVer != nil && op.wantsBump(n) {
+			newest = op.newestVer[n]
+		}
+		label := n
+		if c, ok := config.LookupChart(charts, n); ok {
+			label = n + " → " + op.chartNS(c)
+		}
+		if cur != "" && newest != "" {
+			label += " " + cur + " → " + newest
+		} else if op.chartUpgrade(n) && !op.wantsBump(n) {
+			label += " (values)"
+		}
+		if op.wantsBump(n) && op.values != nil && op.values[n] != "" {
+			label += " (values)"
+		}
+		parts = append(parts, label)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func kindChartsCreateConfirm(names []string, op kindOp, charts []config.Chart) string {
+	parts := make([]string, 0, len(names))
+	for _, n := range names {
+		label := n
+		if c, ok := config.LookupChart(charts, n); ok {
+			label = n + " → " + op.chartNS(c)
+		}
+		if op.chartVer != nil {
+			if ver := strings.TrimSpace(op.chartVer[n]); ver != "" {
+				label += " @" + ver
+			}
+		}
+		parts = append(parts, label)
+	}
+	return strings.Join(parts, ", ")
 }

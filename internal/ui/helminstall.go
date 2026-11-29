@@ -26,6 +26,7 @@ type helmOp struct {
 	autoName, autoNS, autoValues, autoVersion, autoCreate bool
 	manualCreate                                          bool
 	current                                               kube.HelmRelease
+	fromVer, newest                                       string
 	charts                                                []kube.HelmChart
 	versions                                              []string
 	preview, summary                                      string
@@ -107,19 +108,24 @@ func (m model) openHelmInstall(op helmOp) (tea.Model, tea.Cmd) {
 	m.vs.hop = &op
 	m.dlg = d
 	m.maybeFillCatalog()
+	m.syncHelmVersionStatus()
 	k, bin, seq := m.k, m.cfg.Helm.Binary, d.seq
-	return m, func() tea.Msg {
-		out, err := k.HelmOut(bin, kube.HelmSearchArgs("", false)...)
+	search := func() tea.Msg {
+		out, err := k.HelmOut(bin, kube.HelmSearchJSONArgs("", false)...)
 		if err != nil {
 			return helmSearchMsg{seq: seq, err: err}
 		}
-		return helmSearchMsg{seq: seq, charts: kube.ParseHelmSearch(out)}
+		return helmSearchMsg{seq: seq, charts: kube.ParseHelmSearchJSON(out)}
 	}
+	return m, tea.Batch(search, m.fetchHelmChartInfo(op.chart, op.fromVer, d.seq))
 }
 
 func (m model) openHelmUpgrade(r kube.HelmRelease) (tea.Model, tea.Cmd) {
-	op := helmOp{act: "upgrade", name: r.Name, ns: r.Namespace, current: r}
-	op.chart, op.version = splitReleaseChart(r.Chart)
+	name, ver := releaseChartParts(r)
+	op := helmOp{act: "upgrade", name: r.Name, ns: r.Namespace, current: r, chart: name, version: ver, fromVer: ver}
+	if ref, ok := catalogChartRef(m.cfg.Charts(), name); ok {
+		op.chart = ref
+	}
 	if dir, err := os.MkdirTemp("", "k2-helm-"); err == nil {
 		path := filepath.Join(dir, r.Name+"-values.yaml")
 		if os.WriteFile(path, []byte(m.releaseValuesYAML(r)), 0o600) == nil {
@@ -130,14 +136,7 @@ func (m model) openHelmUpgrade(r kube.HelmRelease) (tea.Model, tea.Cmd) {
 }
 
 func splitReleaseChart(chart string) (name, version string) {
-	name = chart
-	if i := strings.LastIndex(chart, "-"); i > 0 {
-		v := chart[i+1:]
-		if v != "" && (v[0] >= '0' && v[0] <= '9') {
-			return chart[:i], v
-		}
-	}
-	return chart, ""
+	return kube.SplitChartRev(chart)
 }
 
 func helmFieldInput(value, placeholder string) textinput.Model {
@@ -152,9 +151,14 @@ func helmFieldInput(value, placeholder string) textinput.Model {
 
 func (m *model) fillHelmForm(d *dialog, op *helmOp) {
 	locked := op.act == "upgrade"
+	chartLocked := locked && kube.IsChartRef(op.chart)
+	chartHint := "repo/chart"
+	if locked && !chartLocked {
+		chartHint = "repo/chart or oci://..."
+	}
 	fields := []helmField{
 		{key: "name", label: "release", input: helmFieldInput(op.name, "kafbat-ui"), locked: locked},
-		{key: "chart", label: "chart", input: helmFieldInput(op.chart, "repo/chart"), locked: locked},
+		{key: "chart", label: "chart", input: helmFieldInput(op.chart, chartHint), locked: chartLocked},
 		{key: "version", label: "version", input: helmFieldInput(op.version, "latest")},
 		{key: "ns", label: "namespace", input: helmFieldInput(op.ns, "default"), locked: locked},
 	}
@@ -188,6 +192,9 @@ func (m model) helmFormHint(act string) string {
 	}
 	if m.dlg != nil && m.dlg.idx >= 0 && m.dlg.idx < len(m.dlg.hfields) && m.dlg.hfields[m.dlg.idx].key == "values" {
 		return "ctrl+e edits · tab completes · enter previews · " + k.Cancel.Short() + " cancel"
+	}
+	if m.dlg != nil && m.dlg.idx >= 0 && m.dlg.idx < len(m.dlg.hfields) && m.dlg.hfields[m.dlg.idx].key == "version" {
+		return "enter lists versions · tab cycles · " + k.Cancel.Short() + " cancel"
 	}
 	return "tab moves · " + k.Complete.Short() + " completes · enter previews · " + k.Cancel.Short() + " cancel"
 }
@@ -277,18 +284,14 @@ func helmFieldValue(d *dialog, key string) string {
 }
 
 func (m model) fetchHelmVersions(chart string, seq int) tea.Cmd {
-	chart = strings.TrimSpace(chart)
-	if chart == "" {
-		return nil
-	}
-	k, bin := m.k, m.cfg.Helm.Binary
-	return func() tea.Msg {
-		out, err := k.HelmOut(bin, kube.HelmSearchArgs(chart, true)...)
-		if err != nil {
-			return helmVersMsg{seq: seq, chart: chart, err: err}
+	ver := ""
+	if m.vs.hop != nil {
+		ver = m.vs.hop.fromVer
+		if ver == "" {
+			ver = m.vs.hop.version
 		}
-		return helmVersMsg{seq: seq, chart: chart, versions: kube.ChartVersions(kube.ParseHelmSearch(out), chart)}
 	}
+	return m.fetchHelmChartInfo(chart, ver, seq)
 }
 
 func (m model) applyHelmVers(msg helmVersMsg) (tea.Model, tea.Cmd) {
@@ -298,14 +301,141 @@ func (m model) applyHelmVers(msg helmVersMsg) (tea.Model, tea.Cmd) {
 	if m.vs.hop == nil || helmFieldValue(m.dlg, "chart") != msg.chart {
 		return m, nil
 	}
+	return m.applyHelmVersionList(msg.versions, msg.err != nil)
+}
+
+func (m model) applyHelmResolve(msg helmResolveMsg) (tea.Model, tea.Cmd) {
+	if m.dlg == nil || m.dlg.act != "helminstall" || m.dlg.seq != msg.seq || m.vs.hop == nil {
+		return m, nil
+	}
+	cur := helmFieldValue(m.dlg, "chart")
+	if cur != "" && cur != msg.chart && cur != msg.ref && !kube.LooksLikeChartRev(cur) {
+		return m, nil
+	}
 	op := *m.vs.hop
-	op.versions = msg.versions
+	if msg.ok && msg.ref != "" {
+		if cur == "" || kube.LooksLikeChartRev(cur) || (op.act == "upgrade" && !kube.IsChartRef(cur)) {
+			setHelmField(m.dlg, "chart", msg.ref)
+			op.chart = msg.ref
+		}
+		if op.act == "upgrade" {
+			for i := range m.dlg.hfields {
+				if m.dlg.hfields[i].key == "chart" {
+					m.dlg.hfields[i].locked = true
+					m.dlg.hfields[i].input.Placeholder = ""
+				}
+			}
+		}
+	} else if op.act == "upgrade" && !kube.IsChartRef(helmFieldValue(m.dlg, "chart")) {
+		for i := range m.dlg.hfields {
+			if m.dlg.hfields[i].key == "chart" {
+				m.dlg.hfields[i].locked = false
+				m.dlg.hfields[i].input.Placeholder = "repo/chart or oci://..."
+			}
+		}
+		if kube.LooksLikeChartRev(cur) {
+			name, _ := kube.SplitChartRev(cur)
+			setHelmField(m.dlg, "chart", name)
+			op.chart = name
+		}
+	}
 	m.vs.hop = &op
+	return m.applyHelmVersionList(msg.versions, msg.unknown)
+}
+
+func (m model) applyHelmVersionList(vers []string, unknown bool) (tea.Model, tea.Cmd) {
+	if m.vs.hop == nil || m.dlg == nil {
+		return m, nil
+	}
+	op := *m.vs.hop
+	op.versions = vers
+	op.newest = kube.NewestChartVersion(vers)
+	if unknown && op.newest == "" {
+		op.newest = ""
+	}
+	m.vs.hop = &op
+	m.syncHelmVersionStatus()
+	return m, nil
+}
+
+func (m *model) syncHelmVersionStatus() {
+	if m.dlg == nil || m.vs.hop == nil {
+		return
+	}
+	op := m.vs.hop
 	cur := helmFieldValue(m.dlg, "version")
-	if (cur == "" || op.autoVersion) && len(msg.versions) > 0 {
-		setHelmField(m.dlg, "version", msg.versions[0])
-		op.autoVersion = true
-		m.vs.hop = &op
+	note, tag := "latest: unknown", "unknown"
+	switch {
+	case op.newest != "" && (cur == "" || kube.CompareChartVersion(cur, op.newest) == 0):
+		if cur == "" && op.act != "upgrade" {
+			note, tag = "newest "+op.newest, "ok"
+		} else {
+			note, tag = "up to date", "ok"
+		}
+	case op.newest != "" && kube.CompareChartVersion(op.newest, cur) > 0:
+		note, tag = "newest "+op.newest+" available", "newer"
+	case op.newest != "":
+		note, tag = "latest "+op.newest, "ok"
+	}
+	for i := range m.dlg.hfields {
+		if m.dlg.hfields[i].key == "version" {
+			m.dlg.hfields[i].note, m.dlg.hfields[i].tag = note, tag
+		}
+	}
+}
+
+func (m model) helmVersionPickerOpen() bool {
+	return m.dlg != nil && len(m.dlg.pickVers) > 0
+}
+
+func (m model) openHelmVersionPicker() (tea.Model, tea.Cmd) {
+	d := m.dlg
+	if d == nil || m.vs.hop == nil {
+		return m, nil
+	}
+	vers := append([]string{}, m.vs.hop.versions...)
+	if len(vers) == 0 && m.vs.hop.newest != "" {
+		vers = []string{m.vs.hop.newest}
+	}
+	if len(vers) == 0 {
+		d.msg = "latest: unknown"
+		return m, nil
+	}
+	d.pickVers, d.pickAt, d.msg = vers, 0, ""
+	return m, nil
+}
+
+func (m model) applyHelmVersionPick() (tea.Model, tea.Cmd) {
+	d := m.dlg
+	if d == nil || len(d.pickVers) == 0 {
+		return m, nil
+	}
+	if d.pickAt < 0 || d.pickAt >= len(d.pickVers) {
+		d.pickAt = 0
+	}
+	setHelmField(d, "version", d.pickVers[d.pickAt])
+	if m.vs.hop != nil {
+		m.vs.hop.autoVersion = false
+		m.vs.hop.version = d.pickVers[d.pickAt]
+	}
+	d.pickVers, d.pickAt = nil, 0
+	m.syncHelmVersionStatus()
+	return m, nil
+}
+
+func (m model) moveHelmVersionPick(delta int) (tea.Model, tea.Cmd) {
+	d := m.dlg
+	if d == nil || len(d.pickVers) == 0 {
+		return m, nil
+	}
+	n := len(d.pickVers)
+	d.pickAt = (d.pickAt + delta%n + n) % n
+	return m, nil
+}
+
+func (m model) closeHelmVersionPicker() (tea.Model, tea.Cmd) {
+	if m.dlg != nil {
+		m.dlg.pickVers, m.dlg.pickAt = nil, 0
 	}
 	return m, nil
 }
@@ -334,6 +464,15 @@ func (m model) helmFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if d.idx < 0 || d.idx >= len(d.hfields) {
 		d.idx = 0
+	}
+	if len(d.pickVers) > 0 {
+		switch key {
+		case "tab", "down", "j":
+			return m.moveHelmVersionPick(1)
+		case "shift+tab", "up", "k":
+			return m.moveHelmVersionPick(-1)
+		}
+		d.pickVers, d.pickAt = nil, 0
 	}
 	switch {
 	case key == "tab" || key == "down":
@@ -382,11 +521,19 @@ func (m model) helmFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.vs.hop.autoNS = false
 		case "version":
 			m.vs.hop.autoVersion = false
+			m.syncHelmVersionStatus()
 		case "values":
 			m.vs.hop.autoValues = false
 		}
 	}
 	return m, cmd
+}
+
+func (m model) helmCompleteFollowup() tea.Cmd {
+	if m.dlg != nil && m.dlg.act == "helminstall" {
+		return m.liveHelmVersions()
+	}
+	return nil
 }
 
 func (m model) liveHelmVersions() tea.Cmd {
@@ -434,17 +581,19 @@ func (m model) moveHelmField(delta int) model {
 func (m model) completeHelmField() (tea.Model, tea.Cmd, bool) {
 	d := m.dlg
 	f := d.hfields[d.idx]
-	switch f.key {
-	case "chart":
+	switch {
+	case f.key == "chart":
 		next, cmd := m.cycleHelmChart(1)
 		return next, cmd, true
-	case "version":
+	case f.key == "version":
 		vers := []string{}
 		if m.vs.hop != nil {
 			vers = m.vs.hop.versions
 		}
 		return m.completeHelmList(vers, false)
-	case "values", "masterkey":
+	case strings.HasPrefix(f.key, "v:") && m.vs.kop != nil:
+		return m.completeHelmList(m.kindChartVersionList(strings.TrimPrefix(f.key, "v:")), false)
+	case f.key == "values" || f.key == "masterkey":
 		return m.completeHelmPath()
 	}
 	return m, nil, false
@@ -457,7 +606,11 @@ func (m model) completeHelmList(cands []string, _ bool) (tea.Model, tea.Cmd, boo
 		d.candAt = (d.candAt + 1) % len(d.cands)
 		d.hfields[d.idx].input.SetValue(d.cands[d.candAt])
 		d.hfields[d.idx].input.CursorEnd()
-		return m, m.liveHelmVersions(), true
+		cmd := tea.Cmd(nil)
+		if d.act == "helminstall" {
+			cmd = m.liveHelmVersions()
+		}
+		return m, cmd, true
 	}
 	var hit []string
 	for _, c := range cands {
@@ -475,7 +628,7 @@ func (m model) completeHelmList(cands []string, _ bool) (tea.Model, tea.Cmd, boo
 				d.cands = nil
 				d.hfields[d.idx].input.SetValue(c)
 				d.hfields[d.idx].input.CursorEnd()
-				return m, m.liveHelmVersions(), true
+				return m, m.helmCompleteFollowup(), true
 			}
 		}
 	}
@@ -483,7 +636,7 @@ func (m model) completeHelmList(cands []string, _ bool) (tea.Model, tea.Cmd, boo
 		d.cands = nil
 		d.hfields[d.idx].input.SetValue(hit[0])
 		d.hfields[d.idx].input.CursorEnd()
-		return m, m.liveHelmVersions(), true
+		return m, m.helmCompleteFollowup(), true
 	}
 	d.cands, d.candAt, d.candBase = hit, -1, typed
 	return m, nil, true
@@ -697,7 +850,7 @@ func (m model) applyHelmReleaseValuesEdit(msg helmReleaseValuesDoneMsg) (tea.Mod
 	}
 	m.vs.hop = &helmOp{
 		act: "upgrade", name: msg.release.Name, ns: msg.release.Namespace,
-		current: msg.release, chart: msg.chart, version: msg.version, values: path,
+		current: msg.release, chart: msg.chart, version: msg.version, fromVer: msg.version, values: path,
 	}
 	return m.askHelmApply()
 }
@@ -722,8 +875,8 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 	case op.name == "":
 		m.dlg.msg = "release name is empty"
 		return m, nil
-	case op.chart == "":
-		m.dlg.msg = "chart is empty"
+	case op.chart == "" || kube.LooksLikeChartRev(op.chart) || !m.helmChartOK(op.chart):
+		m.dlg.msg = "set the chart as repo/chart or oci://..."
 		return m, nil
 	case op.ns == "":
 		m.dlg.msg = "namespace is empty"
@@ -882,6 +1035,7 @@ func (m *model) reopenHelmForm() {
 	m.fillHelmForm(d, &op)
 	m.dlg = d
 	m.syncHelmMasterKeyField()
+	m.syncHelmVersionStatus()
 	m.stage = "helm"
 }
 
@@ -908,6 +1062,14 @@ func (m model) askHelmApply() (tea.Model, tea.Cmd) {
 		"release " + op.ns + "/" + op.name,
 		"chart " + kube.ChartAt(op.chart, op.version),
 		m.contextLine(),
+	}
+	if op.act == "upgrade" {
+		after := op.version
+		if after == "" {
+			after = or(op.newest, "latest")
+		}
+		from := or(op.fromVer, or(op.current.ChartVersion, "current"))
+		details = append(details, "version "+from+" → "+after)
 	}
 	if len(steps) > 1 {
 		var names []string
@@ -1163,15 +1325,18 @@ func (d *dialog) helmFormRows(inner int) []string {
 				val = "yes"
 				if f.tag != "" {
 					val, valStyle = f.tag, warnStyle
+					if strings.HasPrefix(f.tag, "↑") && !strings.Contains(f.tag, "upgrade") {
+						valStyle = okStyle
+					}
 				}
 			}
 			if f.note != "" {
 				val += " · " + f.note
 			}
-			if i == d.idx && f.note == "" {
-				out = append(out, label+valStyle.Render(val)+dimStyle.Render("  space toggles"))
+			if i == d.idx && f.note == "" && f.tag == "" {
+				out = append(out, clipLine(label+valStyle.Render(val)+dimStyle.Render("  space toggles"), inner))
 			} else {
-				out = append(out, label+valStyle.Render(val))
+				out = append(out, clipLine(label+valStyle.Render(val), inner))
 			}
 			continue
 		}
@@ -1189,7 +1354,14 @@ func (d *dialog) helmFormRows(inner int) []string {
 			}
 			continue
 		}
-		avail := max(8, inner-ansi.StringWidth(ansi.Strip(label)))
+		suffix, suffixStyle := "", dimStyle
+		if f.note != "" {
+			suffix = "  " + f.note
+			if f.tag == "newer" {
+				suffixStyle = okStyle
+			}
+		}
+		avail := max(8, inner-ansi.StringWidth(ansi.Strip(label))-ansi.StringWidth(suffix))
 		valW := max(1, avail-ansi.StringWidth(f.input.Prompt)-1)
 		d.hfields[i].input.Width = valW
 		in := d.hfields[i].input
@@ -1199,17 +1371,42 @@ func (d *dialog) helmFormRows(inner int) []string {
 		} else if ansi.StringWidth(shown) > avail {
 			shown = fitMiddle(shown, avail)
 		}
+		extra := ""
+		if suffix != "" {
+			extra = suffixStyle.Render(suffix)
+		}
 		if f.locked {
-			out = append(out, label+dimStyle.Render(shown))
+			out = append(out, label+dimStyle.Render(shown)+extra)
 			continue
 		}
 		if i != d.idx && shown != in.Value() {
-			out = append(out, label+itemStyle.Render(in.Prompt+shown))
+			out = append(out, label+itemStyle.Render(in.Prompt+shown)+extra)
 			continue
 		}
-		out = append(out, clipLine(label+in.View(), inner))
+		if i != d.idx {
+			out = append(out, label+itemStyle.Render(in.Prompt+shown)+extra)
+		} else {
+			out = append(out, clipLine(label+in.View()+extra, inner))
+		}
 		if (f.key == "chart" || f.key == "image") && i == d.idx {
 			out = append(out, d.helmChartSuggestRows(inner, ansi.StringWidth(ansi.Strip(label)))...)
+		}
+		if f.key == "version" && i == d.idx && len(d.pickVers) > 0 {
+			cur := strings.TrimSpace(in.Value())
+			for j, v := range d.pickVers {
+				mark, st := "    ", itemStyle
+				if j == d.pickAt {
+					mark, st = "    ▸ ", keyStyle
+				}
+				lab := v
+				if j == 0 {
+					lab += "  newest"
+				}
+				if v == cur {
+					lab += "  current"
+				}
+				out = append(out, st.Render(mark+lab))
+			}
 		}
 	}
 	if len(d.cands) > 0 && !(d.idx >= 0 && d.idx < len(d.hfields) && (d.hfields[d.idx].key == "chart" || d.hfields[d.idx].key == "image")) {

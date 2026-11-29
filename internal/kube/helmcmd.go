@@ -1,6 +1,8 @@
 package kube
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -154,6 +156,249 @@ func HelmSearchArgs(query string, versions bool) []string {
 	return args
 }
 
+func HelmSearchJSONArgs(query string, versions bool) []string {
+	return append(HelmSearchArgs(query, versions), "-o", "json")
+}
+
+func HelmShowChartArgs(chart, version string) []string {
+	args := []string{"show", "chart", chart}
+	if version != "" {
+		args = append(args, "--version", version)
+	}
+	return args
+}
+
+func ParseHelmSearchJSON(out string) []HelmChart {
+	out = strings.TrimSpace(out)
+	if out == "" {
+		return nil
+	}
+	if !strings.HasPrefix(out, "[") {
+		return ParseHelmSearch(out)
+	}
+	var rows []struct {
+		Name        string `json:"name"`
+		Version     string `json:"version"`
+		AppVersion  string `json:"app_version"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal([]byte(out), &rows); err != nil {
+		return nil
+	}
+	var charts []HelmChart
+	for _, r := range rows {
+		if r.Name == "" {
+			continue
+		}
+		charts = append(charts, HelmChart{Name: r.Name, Version: r.Version, AppVersion: r.AppVersion, Description: r.Description})
+	}
+	return charts
+}
+
+func ParseHelmChartVersion(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		key, val, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "version" {
+			continue
+		}
+		val = strings.Trim(strings.TrimSpace(val), `"'`)
+		if val != "" {
+			return val
+		}
+	}
+	return ""
+}
+
+func ChartBase(chart string) string {
+	return chartName(chart)
+}
+
+func SplitChartRev(chart string) (name, version string) {
+	chart = strings.TrimSpace(chart)
+	if chart == "" {
+		return "", ""
+	}
+	i := strings.LastIndex(chart, "-")
+	if i <= 0 {
+		return chart, ""
+	}
+	suf := chart[i+1:]
+	if !isChartVersionSuffix(suf) {
+		return chart, ""
+	}
+	return chart[:i], suf
+}
+
+func isChartVersionSuffix(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	if s[0] == 'v' || s[0] == 'V' {
+		if len(s) < 2 {
+			return false
+		}
+		s = s[1:]
+	}
+	return s[0] >= '0' && s[0] <= '9'
+}
+
+func IsDevelVersion(v string) bool {
+	v = strings.TrimSpace(v)
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		return i > 0 && v[i] == '-'
+	}
+	return false
+}
+
+func StableChartVersions(charts []HelmChart, name string) []string {
+	var out []string
+	for _, v := range ChartVersions(charts, name) {
+		if IsDevelVersion(v) {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+func CompareChartVersion(a, b string) int {
+	pa, sa := chartVersionParts(a)
+	pb, sb := chartVersionParts(b)
+	n := len(pa)
+	if len(pb) > n {
+		n = len(pb)
+	}
+	for i := 0; i < n; i++ {
+		var x, y int
+		if i < len(pa) {
+			x = pa[i]
+		}
+		if i < len(pb) {
+			y = pb[i]
+		}
+		if x < y {
+			return -1
+		}
+		if x > y {
+			return 1
+		}
+	}
+	if sa == sb {
+		return 0
+	}
+	if sa == "" {
+		return 1
+	}
+	if sb == "" {
+		return -1
+	}
+	if sa < sb {
+		return -1
+	}
+	if sa > sb {
+		return 1
+	}
+	return 0
+}
+
+func chartVersionParts(v string) ([]int, string) {
+	v = strings.TrimSpace(v)
+	v = strings.TrimPrefix(v, "v")
+	v = strings.TrimPrefix(v, "V")
+	pre := ""
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		pre = v[i+1:]
+		v = v[:i]
+	}
+	if v == "" {
+		return nil, pre
+	}
+	var parts []int
+	for _, p := range strings.Split(v, ".") {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			n = 0
+		}
+		parts = append(parts, n)
+	}
+	return parts, pre
+}
+
+func NewestChartVersion(vers []string) string {
+	var best string
+	for _, v := range vers {
+		if v == "" || IsDevelVersion(v) {
+			continue
+		}
+		if best == "" || CompareChartVersion(v, best) > 0 {
+			best = v
+		}
+	}
+	return best
+}
+
+func ChartNameEquals(ref, name string) bool {
+	ref, name = strings.TrimSpace(ref), strings.TrimSpace(name)
+	if ref == "" || name == "" {
+		return false
+	}
+	return ref == name || ChartBase(ref) == name
+}
+
+func PickChartRef(hits []HelmChart, name, version string) (string, bool) {
+	var refs []string
+	hasVer := map[string]bool{}
+	seen := map[string]bool{}
+	for _, h := range hits {
+		if !ChartNameEquals(h.Name, name) {
+			continue
+		}
+		if !seen[h.Name] {
+			seen[h.Name] = true
+			refs = append(refs, h.Name)
+		}
+		if version != "" && h.Version == version {
+			hasVer[h.Name] = true
+		}
+	}
+	if len(refs) == 0 {
+		return "", false
+	}
+	if version != "" {
+		for _, r := range refs {
+			if hasVer[r] {
+				return r, true
+			}
+		}
+	}
+	return refs[0], true
+}
+
+func IsChartRef(chart string) bool {
+	chart = strings.TrimSpace(chart)
+	if chart == "" {
+		return false
+	}
+	if strings.HasPrefix(chart, "oci://") {
+		return true
+	}
+	if strings.Contains(chart, "/") || strings.HasPrefix(chart, ".") {
+		return true
+	}
+	return strings.HasSuffix(chart, ".tgz") || strings.HasSuffix(chart, ".tar.gz")
+}
+
+func LooksLikeChartRev(chart string) bool {
+	chart = strings.TrimSpace(chart)
+	if chart == "" || strings.Contains(chart, "/") || strings.HasPrefix(chart, "oci://") || strings.HasPrefix(chart, ".") {
+		return false
+	}
+	_, ver := SplitChartRev(chart)
+	return ver != ""
+}
+
 func HelmShowValuesArgs(chart, version string) []string {
 	args := []string{"show", "values", chart}
 	if version != "" {
@@ -200,4 +445,16 @@ func (c Client) HelmOut(bin string, args ...string) (string, error) {
 		return "", fmt.Errorf("%s", text)
 	}
 	return string(out), nil
+}
+
+func (c Client) HelmOutCtx(ctx context.Context, bin string, args ...string) (string, error) {
+	res := c.Run.Run(shell.Request{Name: bin, Args: args, Combined: true, Ctx: ctx})
+	if res.Err != nil {
+		text := strings.TrimSpace(string(res.Stdout) + "\n" + string(res.Stderr))
+		if text == "" {
+			text = res.Err.Error()
+		}
+		return "", fmt.Errorf("%s", text)
+	}
+	return string(res.Stdout), nil
 }

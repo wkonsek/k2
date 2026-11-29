@@ -170,8 +170,10 @@ func TestKindMasterKeyMissingFileBlocksConfirm(t *testing.T) {
 			return m.dlg.msg
 		}())
 	}
-	if len(helmCalls(f)) != 0 {
-		t.Fatalf("helm should not run: %v", helmCalls(f))
+	for _, c := range helmCalls(f) {
+		if strings.HasPrefix(c, "install ") || strings.HasPrefix(c, "upgrade ") || strings.HasPrefix(c, "uninstall ") {
+			t.Fatalf("helm should not install: %v", helmCalls(f))
+		}
 	}
 }
 

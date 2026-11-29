@@ -80,6 +80,12 @@ func (m model) screenMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case helmVersMsg:
 		next, cmd := m.applyHelmVers(msg)
 		return next, cmd, true
+	case helmResolveMsg:
+		next, cmd := m.applyHelmResolve(msg)
+		return next, cmd, true
+	case kindChartVersMsg:
+		m.applyKindChartVers(msg)
+		return m, nil, true
 	case helmTplMsg:
 		cmd := m.applyHelmTpl(msg)
 		return m, cmd, true
@@ -143,6 +149,9 @@ func (m model) screenMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return m, nil, true
 	case kindProxyMsg:
 		m.applyKindProxy(msg)
+		return m, nil, true
+	case kindClusterProxyMsg:
+		m.applyKindClusterProxy(msg)
 		return m, nil, true
 	case kindNodesMsg:
 		m.applyKindNodes(msg)

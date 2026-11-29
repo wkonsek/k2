@@ -177,6 +177,7 @@ type helmFlags struct {
 	ns, kubeconfig, ctx string
 	pos                 []string
 	version, values     string
+	output              string
 	createNS            bool
 }
 
@@ -207,6 +208,8 @@ func parseHelm(args []string) helmFlags {
 			f.values = val()
 		case a == "--create-namespace":
 			f.createNS = true
+		case a == "-o" || a == "--output" || strings.HasPrefix(a, "--output="):
+			f.output = val()
 		case a == "--versions":
 			f.pos = append(f.pos, a)
 		case strings.HasPrefix(a, "-"):
@@ -239,6 +242,10 @@ func helmMain(args []string) int {
 		}
 		time.Sleep(900 * time.Millisecond)
 		return mutate(func(w *world) int { return helmRollback(newCl(w, f.ctx), f) })
+	case "repo":
+		fmt.Println("Hang tight while we grab the latest from your chart repositories...")
+		fmt.Println("Update Complete. ⎈Happy Helming!⎈")
+		return 0
 	case "search":
 		return helmSearch(f)
 	case "show":
@@ -379,6 +386,16 @@ func repoCharts() []repoChart {
 		{"kafbat-ui/kafka-ui", "1.3.1", "v1.1.0", "A UI for Apache Kafka", map[string]any{"replicaCount": 1, "service": map[string]any{"type": "ClusterIP", "port": 8080}, "image": map[string]any{"repository": "ghcr.io/kafbat/kafka-ui", "tag": "v1.1.0"}}},
 		{"bitnami/nginx", "18.2.0", "1.27.0", "nginx", map[string]any{"replicaCount": 1, "image": map[string]any{"registry": "docker.io", "repository": "bitnami/nginx", "tag": "1.27.0"}}},
 		{"bitnami/nginx", "18.1.0", "1.26.0", "nginx", map[string]any{"replicaCount": 1, "image": map[string]any{"registry": "docker.io", "repository": "bitnami/nginx", "tag": "1.26.0"}}},
+		{"jetstack/cert-manager", "v1.17.1", "v1.17.1", "cert-manager", map[string]any{"crds": map[string]any{"enabled": true}}},
+		{"jetstack/cert-manager", "v1.16.2", "v1.16.2", "cert-manager", map[string]any{"crds": map[string]any{"enabled": true}}},
+		{"metrics-server/metrics-server", "3.12.2", "0.7.2", "metrics-server", map[string]any{}},
+		{"metallb/metallb", "0.14.9", "v0.14.9", "metallb", map[string]any{}},
+		{"sealed-secrets/sealed-secrets", "2.17.2", "0.28.0", "sealed-secrets", map[string]any{}},
+		{"argo/argo-cd", "7.8.0", "v2.14.0", "argo-cd", map[string]any{}},
+		{"prometheus-community/kube-prometheus-stack", "70.4.1", "v0.80.0", "kube-prometheus-stack", map[string]any{}},
+		{"prometheus-community/kube-prometheus-stack", "65.1.0", "v0.77.1", "kube-prometheus-stack", map[string]any{}},
+		{"istio/base", "1.24.2", "1.24.2", "istio base", map[string]any{}},
+		{"istio/istiod", "1.24.2", "1.24.2", "istiod", map[string]any{}},
 	}
 }
 
@@ -397,7 +414,13 @@ func helmSearch(f helmFlags) int {
 			query = a
 		}
 	}
-	fmt.Println("NAME                   \tCHART VERSION\tAPP VERSION\tDESCRIPTION")
+	type row struct {
+		Name        string `json:"name"`
+		Version     string `json:"version"`
+		AppVersion  string `json:"app_version"`
+		Description string `json:"description"`
+	}
+	var rows []row
 	seen := map[string]bool{}
 	for _, c := range repoCharts() {
 		if query != "" && !strings.Contains(c.name, query) {
@@ -407,7 +430,17 @@ func helmSearch(f helmFlags) int {
 			continue
 		}
 		seen[c.name] = true
-		fmt.Printf("%-22s\t%-13s\t%-11s\t%s\n", c.name, c.version, c.app, c.desc)
+		rows = append(rows, row{Name: c.name, Version: c.version, AppVersion: c.app, Description: c.desc})
+	}
+	if f.output == "json" {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(rows)
+		return 0
+	}
+	fmt.Println("NAME                   \tCHART VERSION\tAPP VERSION\tDESCRIPTION")
+	for _, r := range rows {
+		fmt.Printf("%-22s\t%-13s\t%-11s\t%s\n", r.Name, r.Version, r.AppVersion, r.Description)
 	}
 	return 0
 }
@@ -444,14 +477,18 @@ func findChart(name, version string) (repoChart, bool) {
 }
 
 func helmShow(f helmFlags) int {
-	if len(f.pos) < 2 || f.pos[0] != "values" {
-		fmt.Fprintln(os.Stderr, "Error: helm show values CHART")
+	if len(f.pos) < 2 || (f.pos[0] != "values" && f.pos[0] != "chart") {
+		fmt.Fprintln(os.Stderr, "Error: helm show values|chart CHART")
 		return 1
 	}
 	c, ok := findChart(f.pos[1], f.version)
 	if !ok {
 		fmt.Fprintf(os.Stderr, "Error: chart %q not found\n", f.pos[1])
 		return 1
+	}
+	if f.pos[0] == "chart" {
+		fmt.Printf("apiVersion: v2\nname: %s\nversion: %s\nappVersion: %s\n", chartBase(c.name), c.version, c.app)
+		return 0
 	}
 	fmt.Print(yamlText(c.values))
 	return 0

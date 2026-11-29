@@ -105,7 +105,7 @@ func kindFake(t *testing.T, clusters []string) *shell.Fake {
 			case strings.HasPrefix(line, "repo add") || strings.HasPrefix(line, "repo update"):
 				return shell.OK("ok")
 			case strings.HasPrefix(line, "search repo"):
-				return shell.OK(searchOut)
+				return shell.OK(helmSearchReply(line))
 			case strings.HasPrefix(line, "install ") || strings.HasPrefix(line, "upgrade ") || strings.HasPrefix(line, "template "):
 				return shell.OK("NAME: " + line + "\nSTATUS: deployed\nNOTES:\ninstalled\n")
 			default:
@@ -2131,4 +2131,157 @@ func kindDialogValueCol(row, value string) int {
 		return i
 	}
 	return i - left
+}
+
+func TestKindChartsUpgradeMarkerAndConfirm(t *testing.T) {
+	withKindCLIs(t)
+	withHelmCLI(t)
+	f := kindFake(t, []string{"lab"})
+	m := appModel(t, f)
+	op := kindOp{
+		name: "lab", kubeconfig: "/kc", form: "kindcharts",
+		charts:     []string{"cert-manager"},
+		installed:  []string{"cert-manager"},
+		currentVer: map[string]string{"cert-manager": "v1.21.3"},
+		releases:   map[string]kindRelease{"cert-manager": {name: "cert-manager", namespace: "cert-manager", version: "v1.21.3"}},
+	}
+	d := m.newDialog("kindcharts", "▦ charts · lab", "kind", "", "lab")
+	m.dlgSeq++
+	d.seq = m.dlgSeq
+	m.fillKindChartsForm(d, &op)
+	m.vs.kop = &op
+	m.dlg = d
+	m.applyKindChartVers(kindChartVersMsg{seq: d.seq, newest: map[string]string{"cert-manager": "v1.22.0"}})
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "↑ v1.22.0") {
+		t.Fatalf("missing upgrade marker:\n%s", view)
+	}
+	m.dlg.idx = kindFocusField(m.dlg.hfields, "c:cert-manager")
+	m = pressSettle(t, m, "u")
+	if m.vs.kop == nil || !m.vs.kop.wantsBump("cert-manager") {
+		t.Fatalf("not marked: %+v", m.vs.kop)
+	}
+	next, cmd := m.submitKindCharts()
+	m = settle(t, next.(model), cmd)
+	if m.dlg == nil || !m.dlg.danger {
+		t.Fatalf("confirm %+v", m.dlg)
+	}
+	view = ansi.Strip(m.View())
+	if !strings.Contains(view, "v1.21.3 → v1.22.0") {
+		t.Fatalf("confirm lacks version move:\n%s", view)
+	}
+	m = pressSettle(t, m, "y")
+	var upgraded bool
+	for _, c := range helmCalls(f) {
+		if strings.Contains(c, "upgrade") && strings.Contains(c, "cert-manager") && strings.Contains(c, "--version v1.22.0") {
+			upgraded = true
+		}
+	}
+	if !upgraded {
+		t.Fatalf("helm calls %v", helmCalls(f))
+	}
+}
+
+func TestKindCreateChartVersionPin(t *testing.T) {
+	withKindCLIs(t)
+	withHelmCLI(t)
+	f := kindFake(t, nil)
+	m := appModel(t, f)
+	m = pressSettle(t, open(t, m, "kind"), "A")
+	if m.dlg == nil || m.dlg.act != "kindcreate" {
+		t.Fatalf("form %+v", m.dlg)
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "(latest from repo)") {
+		t.Fatalf("missing latest label:\n%s", view)
+	}
+	m.dlg.idx = kindFocusField(m.dlg.hfields, "c:cert-manager")
+	m.dlg.hfields[m.dlg.idx].on = true
+	m = pressSettle(t, m, "ctrl+y")
+	if helmFieldValue(m.dlg, "v:cert-manager") == "" && kindFocusField(m.dlg.hfields, "v:cert-manager") < 0 {
+		t.Fatalf("version field missing: keys %v", func() []string {
+			var k []string
+			for _, f := range m.dlg.hfields {
+				k = append(k, f.key)
+			}
+			return k
+		}())
+	}
+	setHelmField(m.dlg, "v:cert-manager", "v1.21.3")
+	if m.vs.kop.chartVer == nil {
+		m.vs.kop.chartVer = map[string]string{}
+	}
+	m.vs.kop.chartVer["cert-manager"] = "v1.21.3"
+	m.dlg.hfields[kindFocusField(m.dlg.hfields, "c:cert-manager")].on = true
+	next, cmd := m.submitKindForm()
+	m = settle(t, next.(model), cmd)
+	if m.dlg == nil || !m.dlg.danger {
+		t.Fatalf("confirm %+v status %q", m.dlg, m.status)
+	}
+	view = ansi.Strip(m.View())
+	if !strings.Contains(view, "cert-manager") || !strings.Contains(view, "@v1.21.3") {
+		t.Fatalf("confirm lacks pinned version:\n%s", view)
+	}
+	m = pressSettle(t, m, "y")
+	var pinned bool
+	for _, c := range helmCalls(f) {
+		if strings.Contains(c, "install") && strings.Contains(c, "cert-manager") && strings.Contains(c, "--version v1.21.3") {
+			pinned = true
+		}
+	}
+	if !pinned {
+		t.Fatalf("helm calls %v", helmCalls(f))
+	}
+}
+
+func TestKindTileShowsRegistryProxy(t *testing.T) {
+	m := appModel(t, kindFake(t, nil))
+	nodes := kube.KindNodes{Planes: 1, Running: 1, Total: 1, Version: "v1.33.1", Uptime: "up 2h"}
+	m.vs.kindNames = []string{"dev", "lab"}
+	m.vs.kindNodes = map[string]kube.KindNodes{"dev": nodes, "lab": nodes}
+	m.kindProxyUse = map[string]kube.KindProxyUse{"dev": kube.KindProxyWired, "lab": kube.KindProxyDirect}
+	dev := ansi.Strip(strings.Join(m.kindTileContent(m.kindTileFor("dev"), false, 80), "\n"))
+	lab := ansi.Strip(strings.Join(m.kindTileContent(m.kindTileFor("lab"), false, 80), "\n"))
+	plain := ansi.Strip(strings.Join(m.kindTileContent(m.kindTileFor("plain"), false, 80), "\n"))
+	if !strings.Contains(dev, kindIconProxy+"  registry proxy") && !strings.Contains(dev, kindIconProxy+" registry proxy") {
+		t.Fatalf("wired tile:\n%s", dev)
+	}
+	if !strings.Contains(lab, "direct") || !strings.Contains(lab, kindIconProxy) {
+		t.Fatalf("direct tile:\n%s", lab)
+	}
+	if strings.Contains(plain, "registry proxy") || strings.Contains(plain, "direct") {
+		t.Fatalf("unknown should omit the row:\n%s", plain)
+	}
+}
+
+func TestKindClusterProxyProbe(t *testing.T) {
+	withKindCLIs(t)
+	base := kindFake(t, []string{"dev"})
+	parent := base.Handler
+	base.Handler = func(r shell.Request) shell.Result {
+		if r.Name == "docker" && len(r.Args) > 0 && r.Args[0] == "exec" {
+			return shell.OK(kube.RegistryProxyDropInText("k2-registry-proxy", "localhost"))
+		}
+		return parent(r)
+	}
+	m := appModel(t, base)
+	home := os.Getenv("HOME")
+	if err := os.MkdirAll(filepath.Join(home, ".kube"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := kube.KindKubeconfig("dev", home)
+	if err := os.WriteFile(path, []byte("apiVersion: v1\nkind: Config\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m = open(t, m, "kind")
+	m.kindExtrasForce = true
+	m.kindUsageBusy, m.kindCatalogBusy, m.kindPodsBusy, m.kindProxyUseBusy = false, false, false, false
+	m = settle(t, m, m.kindExtrasCmds())
+	if m.kindProxyUse["dev"] != kube.KindProxyWired {
+		t.Fatalf("use %v", m.kindProxyUse)
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "registry proxy") {
+		t.Fatalf("view:\n%s", view)
+	}
 }

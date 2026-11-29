@@ -380,8 +380,11 @@ func TestHelmCatalogCycleClearsVersion(t *testing.T) {
 	chart := helmFieldValue(m.dlg, "chart")
 	next, cmd := m.applyHelmVers(helmVersMsg{seq: m.dlg.seq, chart: chart, versions: []string{"2.22.0", "2.21.0"}})
 	m = settle(t, next.(model), cmd)
-	if helmFieldValue(m.dlg, "version") != "2.22.0" {
-		t.Fatalf("sealed-secrets version=%s", helmFieldValue(m.dlg, "version"))
+	if m.vs.hop.newest != "2.22.0" {
+		t.Fatalf("sealed-secrets newest=%s version=%s", m.vs.hop.newest, helmFieldValue(m.dlg, "version"))
+	}
+	if helmFieldValue(m.dlg, "version") != "" {
+		t.Fatalf("unpinned sealed-secrets should stay unpinned, got %s", helmFieldValue(m.dlg, "version"))
 	}
 	m = pressSettle(t, m, "tab")
 	if m.vs.hop == nil || m.vs.hop.catalog != "metallb" {

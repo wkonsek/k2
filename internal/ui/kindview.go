@@ -110,14 +110,15 @@ func kindJoinCols(left, right string, leftW, inner int) string {
 }
 
 type kindTile struct {
-	name, status, step, last, kubeconfig string
-	active, kcOK, usageOK, chartsOK      bool
-	nodes                                kube.KindNodes
-	usage                                kube.KindUsage
-	pods                                 kube.KindPods
-	charts                               []string
-	started                              time.Time
-	err                                  error
+	name, status, step, last, kubeconfig     string
+	active, kcOK, usageOK, chartsOK, proxyOK bool
+	nodes                                    kube.KindNodes
+	usage                                    kube.KindUsage
+	pods                                     kube.KindPods
+	charts                                   []string
+	proxyUse                                 kube.KindProxyUse
+	started                                  time.Time
+	err                                      error
 }
 
 type kindLineMsg struct {
@@ -250,6 +251,9 @@ func (m model) kindTileFor(name string) kindTile {
 	}
 	if p, ok := m.kindPods[name]; ok {
 		t.pods = p
+	}
+	if use, ok := m.kindProxyUse[name]; ok && use != kube.KindProxyUnknown {
+		t.proxyUse, t.proxyOK = use, true
 	}
 	if j := m.kindJobs[name]; j != nil && (j.status == "deploying" || j.status == "deleting" || j.status == "failed") && !m.kindJobHidden(name, j) {
 		t.status, t.step, t.last, t.started, t.err = j.status, j.step, j.last, j.started, j.err
@@ -438,7 +442,11 @@ func (m model) kindExtraLines(t kindTile, width int) []string {
 	case t.status == "failed" && t.last != "" && t.err != nil:
 		return []string{clipLine(errStyle.Render(kindLabel(kindIconCharts, t.last)), width)}
 	default:
-		return m.kindChartsLines(t, width)
+		lines := m.kindChartsLines(t, width)
+		if row := m.kindProxyUseLine(t, width); row != "" {
+			lines = append(lines, row)
+		}
+		return lines
 	}
 }
 
@@ -656,6 +664,16 @@ func (m model) kindUsageLines(t kindTile, width int) []string {
 	cpu := "CPU  " + kube.FormatCores(t.usage.CPU, cpus) + "  " + kindMetricStyle(m, hostPct).Render(cpuBar)
 	ram := "RAM  " + kube.FormatBytes(t.usage.MemUsed) + " (" + kube.FormatCPU(t.usage.MemPct) + ")  " + kindMetricStyle(m, t.usage.MemPct).Render(ramBar)
 	return []string{clipLine(cpu, width), clipLine(ram, width)}
+}
+
+func (m model) kindProxyUseLine(t kindTile, inner int) string {
+	if !t.proxyOK || t.proxyUse == kube.KindProxyUnknown {
+		return ""
+	}
+	if t.proxyUse == kube.KindProxyWired {
+		return clipLine(okStyle.Render(kindLabel(kindIconProxy, kindProxyBadge)), inner)
+	}
+	return clipLine(dimStyle.Render(kindLabel(kindIconProxy, "direct")), inner)
 }
 
 func (m model) kindChartsLines(t kindTile, inner int) []string {

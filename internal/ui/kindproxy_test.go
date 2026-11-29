@@ -295,7 +295,7 @@ func TestKindCreateWithCacheStartsProxyAndWiresNodes(t *testing.T) {
 	}
 	var stdin string
 	for _, c := range f.Calls() {
-		if c.Name == "docker" && strings.Contains(strings.Join(c.Args, " "), "http-proxy.conf") {
+		if c.Name == "docker" && strings.Contains(strings.Join(c.Args, " "), "http-proxy.conf") && strings.TrimSpace(c.Stdin) != "" {
 			stdin = c.Stdin
 		}
 	}
@@ -321,7 +321,7 @@ func TestKindCreateWithoutCacheSkipsProxy(t *testing.T) {
 		t.Fatalf("confirm should not mention the cache:\n%s", ansi.Strip(m.View()))
 	}
 	pressSettle(t, m, "y")
-	if len(proxyCalls(f.Fake, "run -d")) != 0 || len(proxyCalls(f.Fake, "http-proxy.conf")) != 0 {
+	if len(proxyCalls(f.Fake, "run -d")) != 0 || len(proxyCalls(f.Fake, "mkdir -p /etc/systemd/system/containerd.service.d")) != 0 {
 		t.Fatalf("calls %v", f.Calls())
 	}
 }

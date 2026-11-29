@@ -20,6 +20,8 @@ type HelmRelease struct {
 	Revision        int
 	Status          string
 	Chart           string
+	ChartName       string
+	ChartVersion    string
 	AppVersion      string
 	Updated         time.Time
 	Description     string
@@ -82,6 +84,7 @@ func DecodeHelmRelease(data string) (HelmRelease, error) {
 		AppVersion: r.Chart.Metadata.AppVersion, Description: r.Info.Description, Notes: r.Info.Notes,
 		Manifest: r.Manifest, Config: r.Config, Defaults: r.Chart.Values,
 	}
+	out.ChartName, out.ChartVersion = r.Chart.Metadata.Name, r.Chart.Metadata.Version
 	if r.Chart.Metadata.Name != "" {
 		out.Chart = r.Chart.Metadata.Name + "-" + r.Chart.Metadata.Version
 	}

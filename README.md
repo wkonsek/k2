@@ -460,9 +460,13 @@ metrics-server, kube-prometheus-stack, kafbat) is overridable under
 pinned: before install, k2 runs `helm repo add … --force-update` and
 `helm repo update`, so an install without a version gets the newest
 stable chart at that moment. Installed releases are not auto-upgraded.
-Pin a chart with `version` under `helm.charts`. `:helm u` prefills
-version from the current release and leaves it unless you change it
-(empty means newest); it still refreshes the chart's repo. For `sealed-secrets`, the form shows a master-key path (from `helm.charts.sealed-secrets.master_key_path`, or pick one with `ctrl+p`; the last picked path is remembered in `~/.k2/state.json` and prefilled next time, the config path still wins, and clearing the field forgets it); k2 runs `kubectl apply -f` on that Secret YAML before `helm install`. Preview with `helm template` (for an
+Pin a chart with `version` under `helm.charts`. `:helm u` fills the chart
+from the catalog or a repo search (never a name-version string); if it
+cannot, the chart row is required and editable. Version stays at the
+current release (never auto-changed). A status next to it says `up to date`
+or `newest … available`; `enter` on the version row lists repo versions
+(newest first). The confirm shows current → chosen version. OCI charts
+use `helm show chart`; a failed lookup shows `latest: unknown`. For `sealed-secrets`, the form shows a master-key path (from `helm.charts.sealed-secrets.master_key_path`, or pick one with `ctrl+p`; the last picked path is remembered in `~/.k2/state.json` and prefilled next time, the config path still wins, and clearing the field forgets it); k2 runs `kubectl apply -f` on that Secret YAML before `helm install`. Preview with `helm template` (for an
 upgrade, a per-resource diff against the current manifest). A red popup
 names the context, release, chart and namespace. On success k2 stays on
 the helm list and shows a popup with the revision, status and notes
@@ -490,7 +494,9 @@ host CPUs (`1.4c (7%)`; docker counts 100% per core, so the bar and its
 color follow the host share), plus RAM usage,
 percent and bar come from `docker stats` (cluster `MemPerc` is the sum of
 the node containers), plus installed catalog charts (wrapped onto extra
-lines) and the kubeconfig path. Status uses square icons (`■` running, `□`
+lines). A `⇄ registry proxy` or `⇄ direct` row shows whether that cluster's
+containerd drop-in points at the registry proxy (probed from a running node;
+omitted if unknown). Then the kubeconfig path. Status uses square icons (`■` running, `□`
 stopped). The active cluster shows `⬢ active` next to its name on the left
 of the name line, and a filled hexagon (`⬢`) in the top-right corner, one
 space from the border; other cards show just the name on the left and an
@@ -498,7 +504,8 @@ empty hexagon (`⬡`) on the right. `space` uses a ready cluster in the pane;
 `enter` opens live control-plane logs (`docker logs --tail 200 -f
 <name>-control-plane`; `esc` returns to the tiles), or the job log of a
 deploying / failed / deleting cluster. Re-opening this view shows the last
-snapshot at once; stats, pod counts and catalog charts refresh about every
+snapshot at once; stats, pod counts, catalog charts and the registry-proxy
+row refresh about every
 15 seconds while the view is open, and `r` refreshes immediately. `A` opens the
 create form (defaults: name `k2`, one control-plane, no workers). The config field is prefilled with a generated Kind YAML the cluster will
 use and stays in sync with the form; `ctrl+e` opens it in `$EDITOR` and
@@ -511,7 +518,11 @@ New clusters only. The image field defaults to the newest
 of the five latest stable `kindest/node` tags fetched from Docker Hub, and
 a list of those tags sits under the input (`tab` / `shift+tab` cycle, or
 type a custom image; offline, the field stays blank and kind uses its own
-default). Checkboxes pick starter charts from the Helm catalog; a checked
+default). Checkboxes pick starter charts from the Helm catalog; once the
+repo is queried each row shows the latest chart version. `ctrl+y`
+(`keys.kind_chart_version`) on a highlighted chart opens a version field
+(`tab` completes from the repo); that version is passed as `--version` and
+shown in the confirm. A checked
 chart gets an indented `namespace` row under it, prefilled from the
 catalog, so you can type another one (k2 installs there with
 `--create-namespace` and shows it in the red popup). `v` on a chart row
@@ -537,13 +548,16 @@ finishes. The create form refuses a name that is already a kind cluster
 and a failed create never covers a live cluster's card.
 `e` opens a checklist of catalog charts
 (already-installed ones are checked, their `namespace` row shows where they
-live and is read-only); `v` edits values the same way. On an installed chart
+live and is read-only). Installed catalog charts with a newer repo version
+get an `↑` marker; `u` (`keys.kind_chart_upgrade`) marks them to upgrade to
+that newest version (the red confirm lists current → newest). There is no
+version typing on an existing cluster. `v` edits values the same way. On an installed chart
 it opens the deployed values (`helm get values`) in vim; if they really
 change (compared as YAML), the row says `upgrade` instead of `yes`, and
-reverting clears it. That upgrade runs `helm upgrade` without
+reverting clears it. A values-only upgrade still runs `helm upgrade` without
 `--version`, so the chart also moves to the newest in the repo unless
 you pin `version` under `helm.charts`. `m` on `sealed-secrets` picks a master key the same way as create, and
-a red popup confirms installs, value upgrades of already-installed
+a red popup confirms installs, value or version upgrades of already-installed
 charts, and uninstalls, with the same live tile and log (istio
 uninstalls istiod first, then istio-base). `ctrl+d` deletes the cluster
 and the k2-managed kubeconfig only; it is blocked while that cluster is

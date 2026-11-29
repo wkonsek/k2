@@ -377,6 +377,9 @@ type model struct {
 	kindProxyOp        string
 	kindProxyOpAt      time.Time
 	kindToggle         map[string]kindToggleState
+	kindProxyUse       map[string]kube.KindProxyUse
+	kindProxyUseBusy   bool
+	helmRepo           *helmRepoIndex
 }
 
 type Options struct {
@@ -580,6 +583,7 @@ func initialModel(opts Options) model {
 	if !opts.Fresh {
 		m.restorePanes(st)
 	}
+	m.helmRepo = newHelmRepoIndex()
 	return m
 }
 

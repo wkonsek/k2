@@ -28,14 +28,25 @@ func (op kindOp) chartNS(c config.Chart) string {
 func (op kindOp) chartSteps(c config.Chart) []config.Chart {
 	steps := c.InstallSteps()
 	def, ns := kindChartDefaultNS(c), op.chartNS(c)
-	if ns == def {
-		return steps
+	if ns != def {
+		on := true
+		for i := range steps {
+			if steps[i].Namespace == "" || steps[i].Namespace == def {
+				steps[i].Namespace = ns
+				steps[i].CreateNamespace = &on
+			}
+		}
 	}
-	on := true
-	for i := range steps {
-		if steps[i].Namespace == "" || steps[i].Namespace == def {
-			steps[i].Namespace = ns
-			steps[i].CreateNamespace = &on
+	ver := ""
+	if op.chartVer != nil {
+		ver = strings.TrimSpace(op.chartVer[c.Name])
+	}
+	if ver == "" && op.wantsBump(c.Name) && op.newestVer != nil {
+		ver = strings.TrimSpace(op.newestVer[c.Name])
+	}
+	if ver != "" {
+		for i := range steps {
+			steps[i].Version = ver
 		}
 	}
 	return steps
@@ -80,41 +91,30 @@ func (m *model) readKindNamespaces(op *kindOp) {
 }
 
 func (m *model) syncKindNsRows() {
+	m.rebuildKindForm("")
+}
+
+func (m *model) rebuildKindForm(focus string) {
 	d := m.dlg
 	if d == nil || m.vs.kop == nil {
 		return
 	}
-	m.readKindNamespaces(m.vs.kop)
-	cur := ""
-	if d.idx >= 0 && d.idx < len(d.hfields) {
-		cur = d.hfields[d.idx].key
+	if focus == "" && d.idx >= 0 && d.idx < len(d.hfields) {
+		focus = d.hfields[d.idx].key
 	}
-	old := map[string]helmField{}
-	for _, f := range d.hfields {
-		if strings.HasPrefix(f.key, "n:") {
-			old[f.key] = f
-		}
+	m.stashKindForm()
+	if d.act == "kindcharts" {
+		m.fillKindChartsForm(d, m.vs.kop)
+	} else {
+		m.fillKindForm(d, m.vs.kop)
 	}
-	var out []helmField
-	for _, f := range d.hfields {
-		if strings.HasPrefix(f.key, "n:") {
-			continue
+	if i := kindFocusField(d.hfields, focus); focus != "" && i < len(d.hfields) {
+		if d.idx >= 0 && d.idx < len(d.hfields) {
+			helmBlur(&d.hfields[d.idx])
 		}
-		out = append(out, f)
-		if !strings.HasPrefix(f.key, "c:") || !f.on {
-			continue
-		}
-		name := strings.TrimPrefix(f.key, "c:")
-		if keep, ok := old["n:"+name]; ok {
-			out = append(out, keep)
-			continue
-		}
-		if c, ok := config.LookupChart(m.cfg.Charts(), name); ok {
-			out = append(out, m.kindNsField(m.vs.kop, c, m.vs.kop.isInstalled(name)))
-		}
+		d.idx = i
+		helmFocus(&d.hfields[d.idx])
 	}
-	d.hfields = out
-	d.idx = kindFocusField(out, cur)
 }
 
 func kindChartsWithNS(names []string, op kindOp, charts []config.Chart) string {
@@ -155,10 +155,10 @@ func kindInstalledNamespaces(secrets []kube.Object, charts []config.Chart, selec
 }
 
 func kindInstalledReleases(secrets []kube.Object, charts []config.Chart, selected []string) map[string]kindRelease {
-	at := map[string]string{}
+	at := map[string]kube.HelmRelease{}
 	for _, r := range kube.HelmLatest(secrets) {
 		if r.Name != "" {
-			at[r.Name] = r.Namespace
+			at[r.Name] = r
 		}
 	}
 	out := map[string]kindRelease{}
@@ -168,10 +168,16 @@ func kindInstalledReleases(secrets []kube.Object, charts []config.Chart, selecte
 			continue
 		}
 		for _, s := range c.InstallSteps() {
-			if ns, ok := at[s.HelmRelease()]; ok {
-				out[name] = kindRelease{name: s.HelmRelease(), namespace: ns}
-				break
+			r, ok := at[s.HelmRelease()]
+			if !ok {
+				continue
 			}
+			ver := r.ChartVersion
+			if ver == "" {
+				_, ver = kube.SplitChartRev(r.Chart)
+			}
+			out[name] = kindRelease{name: s.HelmRelease(), namespace: r.Namespace, version: ver}
+			break
 		}
 	}
 	return out

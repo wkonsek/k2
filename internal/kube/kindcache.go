@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,17 @@ const (
 	RegistryProxyNodeCA = "/usr/local/share/ca-certificates/docker_registry_proxy.crt"
 	RegistryProxyDropIn = "/etc/systemd/system/containerd.service.d/http-proxy.conf"
 	KindNetwork         = "kind"
+	NodeProxyAbsent     = "k2-proxy-absent"
+)
+
+const KindProxyProbeTimeout = 4 * time.Second
+
+type KindProxyUse string
+
+const (
+	KindProxyUnknown KindProxyUse = ""
+	KindProxyWired   KindProxyUse = "proxy"
+	KindProxyDirect  KindProxyUse = "direct"
 )
 
 var RegistryProxyCAWait = 500 * time.Millisecond
@@ -456,4 +468,36 @@ func WireKindClusterProxy(run shell.Runner, docker, kind, cluster string, p Regi
 		emit("registry cache wired on " + strings.Join(nodes, ", ") + " via " + p.Container)
 	}
 	return nil
+}
+
+func NodeProxyProbeArgs(node string) []string {
+	return []string{"exec", node, "sh", "-c",
+		"if [ -f " + RegistryProxyDropIn + " ]; then cat " + RegistryProxyDropIn + "; else echo " + NodeProxyAbsent + "; fi"}
+}
+
+func ParseNodeProxyDropIn(out string) KindProxyUse {
+	out = strings.TrimSpace(out)
+	if out == "" {
+		return KindProxyUnknown
+	}
+	if strings.Contains(out, "HTTP_PROXY=") || strings.Contains(out, "HTTPS_PROXY=") {
+		return KindProxyWired
+	}
+	if strings.Contains(out, NodeProxyAbsent) || strings.Contains(strings.ToLower(out), "no such file") {
+		return KindProxyDirect
+	}
+	return KindProxyUnknown
+}
+
+func DetectKindClusterProxy(run shell.Runner, docker, node string) KindProxyUse {
+	if run == nil || docker == "" || node == "" {
+		return KindProxyUnknown
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), KindProxyProbeTimeout)
+	defer cancel()
+	res := run.Run(shell.Request{Name: docker, Args: NodeProxyProbeArgs(node), Combined: true, Ctx: ctx})
+	if res.Err != nil {
+		return KindProxyUnknown
+	}
+	return ParseNodeProxyDropIn(string(res.Stdout) + "\n" + string(res.Stderr))
 }

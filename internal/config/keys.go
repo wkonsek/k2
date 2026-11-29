@@ -136,43 +136,45 @@ type Keys struct {
 	Yes                                                          Binding
 	No                                                           Binding
 
-	Xray          Binding
-	MultiLogs     Binding
-	Favorites     Binding
-	Theme         Binding
-	Login         Binding
-	Mark          Binding
-	Profile       Binding
-	XrayToggle    Binding
-	Search        Binding
-	HelmMark      Binding
-	HelmDiff      Binding
-	XrayExpand    Binding
-	XrayCollapse  Binding
-	XrayFilter    Binding
-	Yaml          Binding
-	HelmValues    Binding
-	HelmComputed  Binding
-	HelmManifest  Binding
-	HelmNotes     Binding
-	HelmHistory   Binding
-	HelmRollback  Binding
-	HelmInstall   Binding
-	HelmUpgrade   Binding
-	AllNamespaces Binding
-	LogFilter     Binding
-	FavAdd        Binding
-	FavRemove     Binding
-	FavUp         Binding
-	FavDown       Binding
-	CmdFavorites  Binding
-	CmdSave       Binding
-	CmdEdit       Binding
-	CmdRename     Binding
-	CmdClone      Binding
-	PodLogs       Binding
-	KindProxy     Binding
-	KindToggle    Binding
+	Xray             Binding
+	MultiLogs        Binding
+	Favorites        Binding
+	Theme            Binding
+	Login            Binding
+	Mark             Binding
+	Profile          Binding
+	XrayToggle       Binding
+	Search           Binding
+	HelmMark         Binding
+	HelmDiff         Binding
+	XrayExpand       Binding
+	XrayCollapse     Binding
+	XrayFilter       Binding
+	Yaml             Binding
+	HelmValues       Binding
+	HelmComputed     Binding
+	HelmManifest     Binding
+	HelmNotes        Binding
+	HelmHistory      Binding
+	HelmRollback     Binding
+	HelmInstall      Binding
+	HelmUpgrade      Binding
+	AllNamespaces    Binding
+	LogFilter        Binding
+	FavAdd           Binding
+	FavRemove        Binding
+	FavUp            Binding
+	FavDown          Binding
+	CmdFavorites     Binding
+	CmdSave          Binding
+	CmdEdit          Binding
+	CmdRename        Binding
+	CmdClone         Binding
+	PodLogs          Binding
+	KindProxy        Binding
+	KindToggle       Binding
+	KindChartUpgrade Binding
+	KindChartVersion Binding
 
 	KubeconfigRefresh Binding
 }
@@ -221,6 +223,7 @@ func DefaultKeys() Keys {
 		FavAdd:    Binding{"a"}, FavRemove: Binding{"x"}, FavUp: Binding{"K"}, FavDown: Binding{"J"},
 		CmdFavorites: Binding{"B"}, CmdSave: Binding{"ctrl+s"}, CmdEdit: Binding{"e"}, CmdRename: Binding{"n"}, CmdClone: Binding{"c"},
 		PodLogs: Binding{"l"}, KindProxy: Binding{"p"}, KindToggle: Binding{"s"},
+		KindChartUpgrade: Binding{"u"}, KindChartVersion: Binding{"ctrl+y"},
 		KubeconfigRefresh: Binding{"r"},
 	}
 }
@@ -365,6 +368,8 @@ var keyFields = []keyField{
 	{"pod_logs", func(k *Keys) *Binding { return &k.PodLogs }},
 	{"kind_proxy", func(k *Keys) *Binding { return &k.KindProxy }},
 	{"kind_toggle", func(k *Keys) *Binding { return &k.KindToggle }},
+	{"kind_chart_upgrade", func(k *Keys) *Binding { return &k.KindChartUpgrade }},
+	{"kind_chart_version", func(k *Keys) *Binding { return &k.KindChartVersion }},
 	{"kubeconfig_refresh", func(k *Keys) *Binding { return &k.KubeconfigRefresh }},
 }
 

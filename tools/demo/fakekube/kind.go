@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -26,6 +27,7 @@ type kindClusterRec struct {
 	Image   string        `json:"image"`
 	Created time.Time     `json:"created"`
 	Nodes   []kindNodeRec `json:"nodes"`
+	Proxy   bool          `json:"proxy,omitempty"`
 }
 
 type kindState struct {
@@ -261,6 +263,7 @@ func initKindDemo(w *world, now time.Time) error {
 	dev := kindClusterRec{
 		Name: "dev", Image: "kindest/node:v1.31.2", Created: now.Add(-3 * time.Hour),
 		Nodes: makeKindNodes("dev", "kindest/node:v1.31.2", 1, 0, "18.40%", "3.200GiB / 16.00GiB", "20.00%"),
+		Proxy: true,
 	}
 	lab := kindClusterRec{
 		Name: "lab", Image: "kindest/node:v1.32.2", Created: now.Add(-40 * time.Minute),
@@ -497,6 +500,8 @@ func dockerMain(args []string) int {
 		return dockerInspect(args[1:])
 	case "logs":
 		return dockerLogs(args[1:])
+	case "exec":
+		return dockerExec(args[1:])
 	case "network":
 		if len(args) > 1 && args[1] == "inspect" {
 			fmt.Print("172.18.0.0/16 ")
@@ -577,6 +582,65 @@ func dockerLogs(args []string) int {
 		case <-ch:
 		case <-time.After(30 * time.Minute):
 		}
+	}
+	return 0
+}
+
+func dockerExec(args []string) int {
+	container, script := "", ""
+	var cmd []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-i" || a == "--interactive" || a == "-t" || a == "--tty":
+		case a == "-c" && i+1 < len(args):
+			i++
+			cmd = append(cmd, a, args[i])
+		case strings.HasPrefix(a, "-"):
+		case container == "":
+			container = a
+		default:
+			cmd = append(cmd, a)
+		}
+	}
+	script = strings.Join(cmd, " ")
+	unlock := lockKind()
+	defer unlock()
+	s := loadKind()
+	idx := -1
+	for i, c := range s.Clusters {
+		if container == c.Name+"-control-plane" {
+			idx = i
+			break
+		}
+		for _, n := range c.Nodes {
+			if n.ID == container || container == c.Name+"-"+n.Role {
+				idx = i
+				break
+			}
+		}
+		if idx >= 0 {
+			break
+		}
+	}
+	if idx < 0 {
+		fmt.Fprintf(os.Stderr, "Error: No such container: %s\n", container)
+		return 1
+	}
+	dropIn := "/etc/systemd/system/containerd.service.d/http-proxy.conf"
+	if strings.Contains(script, dropIn) && strings.Contains(script, "cat >") {
+		body, _ := io.ReadAll(os.Stdin)
+		s.Clusters[idx].Proxy = strings.Contains(string(body), "HTTP_PROXY=")
+		_ = s.save()
+		return 0
+	}
+	if strings.Contains(script, dropIn) || strings.Contains(script, "k2-proxy-absent") {
+		if s.Clusters[idx].Proxy {
+			fmt.Print("[Service]\nEnvironment=\"HTTP_PROXY=http://k2-registry-proxy:3128/\"\nEnvironment=\"HTTPS_PROXY=http://k2-registry-proxy:3128/\"\n")
+			return 0
+		}
+		fmt.Println("k2-proxy-absent")
+		return 0
 	}
 	return 0
 }

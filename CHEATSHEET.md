@@ -266,17 +266,20 @@ picker). k2 applies that Secret YAML with `kubectl apply -f` before
 and updates the chart's Helm repo before install.
 Built-in catalog charts are not pinned: without `version` under
 `helm.charts`, install gets the newest stable chart at that moment.
-Installed releases are not auto-upgraded. `u` prefills version from the
-current release; change or clear it to pick another (empty is newest).
+Installed releases are not auto-upgraded. `u` resolves the chart from the
+catalog or a repo search (never a name-version string) and prefills
+version from the current release; a status shows when a newer chart is
+in the repo (`enter` on the version row lists versions). The confirm
+shows current → chosen version.
 Preview with `helm template` shows kinds and a scrollable manifest; a red
 popup names the context, release, chart and namespace. On success k2 stays
 on the helm list and shows a popup with the revision, status and notes
 (`esc`, `q` or `enter` closes it). A failed install or upgrade shows the
 helm error in a red popup. `N` still opens a release's notes full-screen.
 `u` (or `:helm upgrade …`) opens the
-same form on the selected release: name, chart and namespace stay fixed,
-version and values can change, and the preview is a per-resource diff
-against the current manifest.
+same form on the selected release: name, chart and namespace stay fixed
+once the chart ref is resolved, version and values can change, and the
+preview is a per-resource diff against the current manifest.
 
 | Key | Config | What it does |
 |---|---|---|
@@ -340,7 +343,9 @@ Clusters show as full-width cards stacked in one column (name, square
 status, uptime, a Kubernetes version line, control-plane and worker
 counts, a background pod count, CPU as cores + share of host CPUs
 (`1.4c (7%)`, bar and color follow that share), RAM usage + percent
-+ bar, installed catalog charts wrapped across lines, kubeconfig). On a
++ bar, installed catalog charts wrapped across lines, a `⇄ registry proxy`
+or `⇄ direct` row when the node's containerd drop-in can be read (omitted if
+unknown), kubeconfig). On a
 wide pane, k8s / nodes / pods sit on the left and CPU / RAM on the right;
 a narrow pane stacks those rows. The list scrolls if more cards are open
 than fit. The active cluster shows `⬢ active` next to its name on the left of
@@ -369,7 +374,10 @@ change it in `ctrl+e` and it stays that way. The image field lists the five late
 tags under the input (`tab` / `shift+tab` cycle, or type a custom
 image). A checked chart opens an indented `namespace` row under it
 (catalog default, type to change; installs there with
-`--create-namespace`, shown in the red popup). `v` on a catalog chart edits its values in `$EDITOR` and
+`--create-namespace`, shown in the red popup). Each starter chart shows the
+latest repo version once fetched; `ctrl+y` (`keys.kind_chart_version`) opens
+a version field (`tab` completes) that is passed as `--version` and shown in
+the confirm. `v` on a catalog chart edits its values in `$EDITOR` and
 passes them to Helm. On `sealed-secrets`, `m` picks a master-key YAML
 (the same file browser as Kustomize `p`; default
 `helm.charts.sealed-secrets.master_key_path`, else the last picked path, remembered in the state file) that k2 applies before
@@ -377,11 +385,13 @@ passes them to Helm. On `sealed-secrets`, `m` picks a master-key YAML
 form, `n` cancels), then streams `kind
 create cluster`. On a running tile, `e` opens a checklist of the catalog
 charts (already-installed ones are checked, their `namespace` row is
-read-only); `v` edits values the same
+read-only). A newer repo version gets an `↑` marker; `u`
+(`keys.kind_chart_upgrade`) marks it to upgrade (confirm lists current →
+newest). `v` edits values the same
 way (on an installed chart it opens the deployed `helm get values`; the row
-shows `upgrade` instead of `yes` only if they really differ, and enter runs
-`helm upgrade` without `--version`, so the chart also moves to the
-newest unless pinned under `helm.charts`), `m` on `sealed-secrets` picks a master key, and enter confirms installs, value upgrades, and uninstalls (istio
+shows `upgrade` instead of `yes` only if they really differ, and a values-only
+upgrade runs `helm upgrade` without `--version`, so the chart also moves to the
+newest unless pinned under `helm.charts`), `m` on `sealed-secrets` picks a master key, and enter confirms installs, value or version upgrades, and uninstalls (istio
 in reverse: istiod, then istio-base) with the same live tile and log.
 
 | Key | Config | What it does |
@@ -392,6 +402,8 @@ in reverse: istiod, then istio-base) with the same live tile and log.
 | `enter` | `keys.select` | use a running cluster and open its `:pods`; live control-plane logs of a stopped one, or the job log of a deploying / failed / deleting one |
 | `A` | `keys.helm_install` / `keys.apply` | create a cluster (form, red popup) |
 | `e` | `keys.edit` | manage catalog charts on the selected cluster |
+| `u` | `keys.kind_chart_upgrade` | charts popup of an existing cluster: mark an installed catalog chart that has a newer repo version to upgrade |
+| `ctrl+y` | `keys.kind_chart_version` | create form: set the chart version of the highlighted starter chart (`tab` completes) |
 | `ctrl+d` | `keys.delete` | delete the cluster and its k2 kubeconfig (red popup); blocked while that cluster is still deploying or deleting |
 | `r` | `keys.watch` | refresh the grid and node states (in-flight jobs stay, finished and failed job overlays are cleared) |
 | `p` | `keys.kind_proxy` | start the registry proxy (works with no clusters too) |

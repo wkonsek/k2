@@ -101,6 +101,10 @@ func (m *model) kindExtrasCmds() tea.Cmd {
 		m.kindPodsBusy = true
 		cmds = append(cmds, m.kindPodsCmd())
 	}
+	if !m.kindProxyUseBusy {
+		m.kindProxyUseBusy = true
+		cmds = append(cmds, m.kindClusterProxyCmd())
+	}
 	if nodes := m.kindNodesCmd(); nodes != nil {
 		cmds = append(cmds, nodes)
 	}
@@ -278,5 +282,50 @@ func (m *model) applyKindPods(msg kindPodsMsg) {
 		if t.status != "running" || !t.kcOK || !keep[name] {
 			delete(m.kindPods, name)
 		}
+	}
+}
+
+type kindClusterProxyMsg struct {
+	use map[string]kube.KindProxyUse
+}
+
+func (m model) kindClusterProxyCmd() tea.Cmd {
+	docker := m.dockerCLI()
+	run := m.run
+	type target struct{ name, node string }
+	var targets []target
+	for _, name := range m.vs.kindNames {
+		t := m.kindTileFor(name)
+		if t.status != "running" || t.nodes.Running == 0 {
+			continue
+		}
+		node := name + "-control-plane"
+		if len(t.nodes.Containers) > 0 {
+			node = t.nodes.Containers[0]
+		}
+		targets = append(targets, target{name: name, node: node})
+	}
+	return func() tea.Msg {
+		out := map[string]kube.KindProxyUse{}
+		for _, t := range targets {
+			out[t.name] = kube.DetectKindClusterProxy(run, docker, t.node)
+		}
+		return kindClusterProxyMsg{use: out}
+	}
+}
+
+func (m *model) applyKindClusterProxy(msg kindClusterProxyMsg) {
+	m.kindProxyUseBusy = false
+	if msg.use == nil {
+		return
+	}
+	if m.kindProxyUse == nil {
+		m.kindProxyUse = map[string]kube.KindProxyUse{}
+	}
+	for name, use := range msg.use {
+		if use == kube.KindProxyUnknown {
+			continue
+		}
+		m.kindProxyUse[name] = use
 	}
 }
