@@ -2325,3 +2325,115 @@ func TestKindFormModalQAndEsc(t *testing.T) {
 		t.Fatalf("q in nav should cancel: %+v", m.dlg)
 	}
 }
+
+func TestKindCreateShowsIstioAndPrometheusVersions(t *testing.T) {
+	withKindCLIs(t)
+	withHelmCLI(t)
+	f := kindFake(t, nil)
+	m := appModel(t, f)
+	m = pressSettle(t, open(t, m, "kind"), "A")
+	if m.dlg == nil || m.dlg.act != "kindcreate" {
+		t.Fatalf("form %+v", m.dlg)
+	}
+	m = focusKindField(t, m, "c:istio")
+	m = pressSettle(t, m, " ")
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "1.24.0") || !strings.Contains(view, "latest from repo") {
+		t.Fatalf("istio should show istiod version:\n%s", view)
+	}
+	m = focusKindField(t, m, "c:kube-prometheus-stack")
+	m = pressSettle(t, m, " ")
+	view = ansi.Strip(m.View())
+	if !strings.Contains(view, "70.0.0") || strings.Contains(view, "latest: unknown") {
+		t.Fatalf("kube-prometheus-stack should show repo version:\n%s", view)
+	}
+}
+
+func TestKindCreatePinsIstioVersionToBothSteps(t *testing.T) {
+	withKindCLIs(t)
+	withHelmCLI(t)
+	f := kindFake(t, nil)
+	m := appModel(t, f)
+	m = pressSettle(t, open(t, m, "kind"), "A")
+	m = focusKindField(t, m, "c:istio")
+	m = pressSettle(t, m, " ")
+	m = pressSettle(t, m, "V")
+	if kindFocusField(m.dlg.hfields, "v:istio") < 0 {
+		t.Fatal("istio version field missing")
+	}
+	setHelmField(m.dlg, "v:istio", "1.23.0")
+	if m.vs.kop.chartVer == nil {
+		m.vs.kop.chartVer = map[string]string{}
+	}
+	m.vs.kop.chartVer["istio"] = "1.23.0"
+	next, cmd := m.submitKindForm()
+	m = settle(t, next.(model), cmd)
+	view := ansi.Strip(m.View())
+	if m.dlg == nil || !m.dlg.danger || !strings.Contains(view, "istio") || !strings.Contains(view, "@1.23.0") {
+		t.Fatalf("confirm lacks istio pin:\n%s", view)
+	}
+	m = pressSettle(t, m, "y")
+	var base, istiod, baseAt, istiodAt int
+	baseAt, istiodAt = -1, -1
+	for i, c := range helmCalls(f) {
+		if strings.Contains(c, "install") && strings.Contains(c, "istio-base") && strings.Contains(c, "istio/base") && strings.Contains(c, "--version 1.23.0") {
+			base, baseAt = base+1, i
+		}
+		if strings.Contains(c, "install") && strings.Contains(c, "istiod") && strings.Contains(c, "istio/istiod") && strings.Contains(c, "--version 1.23.0") {
+			istiod, istiodAt = istiod+1, i
+		}
+	}
+	if base == 0 || istiod == 0 || baseAt > istiodAt {
+		t.Fatalf("pinned steps base=%d@%d istiod=%d@%d calls %v", base, baseAt, istiod, istiodAt, helmCalls(f))
+	}
+}
+
+func TestKindChartsIstioUpgradeBothSteps(t *testing.T) {
+	withKindCLIs(t)
+	withHelmCLI(t)
+	f := kindFake(t, []string{"lab"})
+	m := appModel(t, f)
+	op := kindOp{
+		name: "lab", kubeconfig: "/kc", form: "kindcharts",
+		charts:     []string{"istio"},
+		installed:  []string{"istio"},
+		currentVer: map[string]string{"istio": "1.23.0"},
+		releases:   map[string]kindRelease{"istio": {name: "istiod", namespace: "istio-system", version: "1.23.0"}},
+	}
+	d := m.newDialog("kindcharts", "▦ charts · lab", "kind", "", "lab")
+	m.dlgSeq++
+	d.seq = m.dlgSeq
+	m.fillKindChartsForm(d, &op)
+	m.vs.kop = &op
+	m.dlg = d
+	m.applyKindChartVers(kindChartVersMsg{seq: d.seq, newest: map[string]string{"istio": "1.24.0"}})
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "↑ 1.24.0") {
+		t.Fatalf("missing istio upgrade marker:\n%s", view)
+	}
+	m.dlg.idx = kindFocusField(m.dlg.hfields, "c:istio")
+	m = pressSettle(t, m, "u")
+	if m.vs.kop == nil || !m.vs.kop.wantsBump("istio") {
+		t.Fatalf("not marked: %+v", m.vs.kop)
+	}
+	next, cmd := m.submitKindCharts()
+	m = settle(t, next.(model), cmd)
+	view = ansi.Strip(m.View())
+	if m.dlg == nil || !m.dlg.danger || !strings.Contains(view, "1.23.0 → 1.24.0") {
+		t.Fatalf("confirm lacks istio version move:\n%s", view)
+	}
+	m = pressSettle(t, m, "y")
+	var base, istiod, baseAt, istiodAt int
+	baseAt, istiodAt = -1, -1
+	for i, c := range helmCalls(f) {
+		if strings.Contains(c, "upgrade") && strings.Contains(c, "istio-base") && strings.Contains(c, "--version 1.24.0") {
+			base, baseAt = base+1, i
+		}
+		if strings.Contains(c, "upgrade") && strings.Contains(c, "istiod") && strings.Contains(c, "istio/istiod") && strings.Contains(c, "--version 1.24.0") {
+			istiod, istiodAt = istiod+1, i
+		}
+	}
+	if base == 0 || istiod == 0 || baseAt > istiodAt {
+		t.Fatalf("upgrade steps base=%d@%d istiod=%d@%d calls %v", base, baseAt, istiod, istiodAt, helmCalls(f))
+	}
+}

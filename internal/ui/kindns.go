@@ -173,8 +173,20 @@ func kindInstalledReleases(secrets []kube.Object, charts []config.Chart, selecte
 		if !ok {
 			continue
 		}
+		var rels []string
+		pick := c.VersionChart().HelmRelease()
+		if pick != "" {
+			rels = append(rels, pick)
+		}
 		for _, s := range c.InstallSteps() {
-			r, ok := at[s.HelmRelease()]
+			rel := s.HelmRelease()
+			if rel == "" || rel == pick {
+				continue
+			}
+			rels = append(rels, rel)
+		}
+		for _, rel := range rels {
+			r, ok := at[rel]
 			if !ok {
 				continue
 			}
@@ -182,7 +194,7 @@ func kindInstalledReleases(secrets []kube.Object, charts []config.Chart, selecte
 			if ver == "" {
 				_, ver = kube.SplitChartRev(r.Chart)
 			}
-			out[name] = kindRelease{name: s.HelmRelease(), namespace: r.Namespace, version: ver}
+			out[name] = kindRelease{name: rel, namespace: r.Namespace, version: ver}
 			break
 		}
 	}

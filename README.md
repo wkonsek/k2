@@ -530,7 +530,8 @@ row shows the latest chart version once the repo is queried (unchecked
 rows stay `no`, except `sealed-secrets` still shows a master-key path). `V`
 (`keys.kind_chart_version`) on a highlighted chart opens a version field
 (`tab` completes from the repo); that version is passed as `--version` and
-shown in the confirm. A checked
+shown in the confirm. istio uses the istiod version for both `base` and
+`istiod`. A checked
 chart gets an indented `namespace` row under it, prefilled from the
 catalog, so you can type another one (k2 installs there with
 `--create-namespace` and shows it in the red popup). `v` on a chart row

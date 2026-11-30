@@ -29,6 +29,15 @@ func TestDefaultCatalog(t *testing.T) {
 	if steps[1].HelmChart() != "istio/istiod" || steps[1].HelmRelease() != "istiod" {
 		t.Fatalf("istiod %+v", steps[1])
 	}
+	if istio.HelmChart() != "" {
+		t.Fatalf("istio group chart %q", istio.HelmChart())
+	}
+	if vc := istio.VersionChart(); vc.HelmChart() != "istio/istiod" || vc.HelmRelease() != "istiod" {
+		t.Fatalf("istio version chart %+v", vc)
+	}
+	if m["metallb"].VersionChart().HelmChart() != "metallb/metallb" {
+		t.Fatalf("metallb version chart %+v", m["metallb"].VersionChart())
+	}
 	kafbat := m["kafbat"]
 	if kafbat.HelmChart() != "kafbat/kafka-ui" || kafbat.HelmRelease() != "kafbat-ui" || kafbat.Namespace != "kafbat" || !kafbat.CreatesNamespace() {
 		t.Fatalf("kafbat %+v", kafbat)

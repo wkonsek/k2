@@ -382,7 +382,8 @@ image). A checked chart opens an indented `namespace` row under it
 `--create-namespace`, shown in the red popup). A checked starter chart shows the
 latest repo version once fetched (unchecked rows do not); `V` (`keys.kind_chart_version`) opens
 a version field (`tab` completes) that is passed as `--version` and shown in
-the confirm. `v` on a catalog chart edits its values in `$EDITOR` and
+the confirm. istio uses the istiod version for both `base` and `istiod`.
+`v` on a catalog chart edits its values in `$EDITOR` and
 passes them to Helm. On `sealed-secrets`, `m` picks a master-key YAML
 (the same file browser as Kustomize `p`; default
 `helm.charts.sealed-secrets.master_key_path`, else the last picked path, remembered in the state file) that k2 applies before

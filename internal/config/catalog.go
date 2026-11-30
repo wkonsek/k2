@@ -106,6 +106,16 @@ func (c Chart) InstallSteps() []Chart {
 	return out
 }
 
+func (c Chart) VersionChart() Chart {
+	steps := c.InstallSteps()
+	for i := len(steps) - 1; i >= 0; i-- {
+		if steps[i].HelmChart() != "" {
+			return steps[i]
+		}
+	}
+	return c
+}
+
 func DefaultChartOrder() []string {
 	return []string{
 		"istio", "sealed-secrets", "metallb", "argocd",

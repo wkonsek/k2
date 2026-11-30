@@ -2257,7 +2257,7 @@ func (m model) kindChartVerField(op *kindOp, name string) helmField {
 func (m model) kindChartVersionList(name string) []string {
 	if m.vs.kop != nil && m.helmRepo != nil {
 		if c, ok := config.LookupChart(m.cfg.Charts(), name); ok {
-			ref := c.HelmChart()
+			ref := catalogVersionRef(c)
 			if vers, ok := m.helmRepo.cachedVersions(ref); ok {
 				return vers
 			}

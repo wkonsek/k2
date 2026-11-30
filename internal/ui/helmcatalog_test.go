@@ -406,3 +406,42 @@ func TestHelmCatalogCycleClearsVersion(t *testing.T) {
 		t.Fatalf("manual version was overwritten: %s", helmFieldValue(m.dlg, "version"))
 	}
 }
+
+func TestHelmUpgradeIstiodIsSingleRelease(t *testing.T) {
+	withHelmCLI(t)
+	f := helmInstallFake(t, "")
+	m := appModel(t, f)
+	r := kube.HelmRelease{Name: "istiod", Namespace: "istio-system", Chart: "istiod-1.23.0", ChartName: "istiod", ChartVersion: "1.23.0"}
+	next, cmd := m.openHelmUpgrade(r)
+	m = settle(t, next.(model), cmd)
+	if m.dlg == nil || m.dlg.act != "helminstall" || !strings.Contains(m.dlg.title, "upgrade") {
+		t.Fatalf("upgrade form %+v", m.dlg)
+	}
+	if helmFieldValue(m.dlg, "name") != "istiod" || helmFieldValue(m.dlg, "ns") != "istio-system" {
+		t.Fatalf("fields name=%s ns=%s chart=%s", helmFieldValue(m.dlg, "name"), helmFieldValue(m.dlg, "ns"), helmFieldValue(m.dlg, "chart"))
+	}
+	if chart := helmFieldValue(m.dlg, "chart"); chart != "istio/istiod" {
+		t.Fatalf("chart %q", chart)
+	}
+	steps := m.helmSteps(m.vs.hop)
+	if len(steps) != 1 || steps[0].HelmRelease() != "istiod" || steps[0].HelmChart() != "istio/istiod" {
+		t.Fatalf("steps %+v", steps)
+	}
+	setHelmField(m.dlg, "version", "1.24.0")
+	next, cmd = m.submitHelmForm()
+	m = settle(t, next.(model), cmd)
+	m = pressSettle(t, m, "enter")
+	m = pressSettle(t, m, "y")
+	var istiod, base int
+	for _, c := range helmCalls(f) {
+		if strings.Contains(c, "upgrade") && strings.Contains(c, "istiod") && strings.Contains(c, "istio/istiod") {
+			istiod++
+		}
+		if strings.Contains(c, "upgrade") && strings.Contains(c, "istio-base") {
+			base++
+		}
+	}
+	if istiod == 0 || base != 0 {
+		t.Fatalf("helm u istiod should upgrade only istiod: istiod=%d base=%d calls %v", istiod, base, helmCalls(f))
+	}
+}

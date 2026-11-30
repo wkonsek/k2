@@ -12,7 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const helmRepoTimeout = 5 * time.Second
+var helmRepoTimeout = 20 * time.Second
 
 type helmRepoIndex struct {
 	mu         sync.Mutex
@@ -138,7 +138,12 @@ func (m model) updateHelmRepo(ctx context.Context, bin, repo string) {
 	if done {
 		return
 	}
-	_, _ = m.k.HelmOutCtx(ctx, bin, "repo", "update", repo)
+	ctx, cancel := context.WithTimeout(context.Background(), helmRepoTimeout)
+	defer cancel()
+	_, err := m.k.HelmOutCtx(ctx, bin, "repo", "update", repo)
+	if err != nil {
+		return
+	}
 	idx.mu.Lock()
 	idx.updated[repo] = true
 	idx.mu.Unlock()
@@ -159,7 +164,7 @@ func helmRepoName(ref string) string {
 	return repo
 }
 
-func (m model) queryHelmVersions(ctx context.Context, bin, ref string) ([]string, error) {
+func (m model) queryHelmVersions(_ context.Context, bin, ref string) ([]string, error) {
 	if bin == "" || ref == "" {
 		return nil, nil
 	}
@@ -167,10 +172,11 @@ func (m model) queryHelmVersions(ctx context.Context, bin, ref string) ([]string
 	if vers, ok := idx.cachedVersions(ref); ok {
 		return vers, nil
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), helmRepoTimeout)
+	defer cancel()
 	if strings.HasPrefix(ref, "oci://") {
 		out, err := m.k.HelmOutCtx(ctx, bin, kube.HelmShowChartArgs(ref, "")...)
 		if err != nil {
-			idx.storeVersions(ref, nil, true)
 			return nil, err
 		}
 		ver := kube.ParseHelmChartVersion(out)
@@ -187,9 +193,10 @@ func (m model) queryHelmVersions(ctx context.Context, bin, ref string) ([]string
 	if repo := helmRepoName(ref); repo != "" {
 		m.updateHelmRepo(ctx, bin, repo)
 	}
+	ctx, cancel = context.WithTimeout(context.Background(), helmRepoTimeout)
+	defer cancel()
 	out, err := m.k.HelmOutCtx(ctx, bin, kube.HelmSearchJSONArgs(ref, true)...)
 	if err != nil {
-		idx.storeVersions(ref, nil, true)
 		return nil, err
 	}
 	vers := kube.StableChartVersions(kube.ParseHelmSearchJSON(out), ref)
@@ -281,6 +288,10 @@ func (m model) fetchHelmChartInfo(chart, version string, seq int) tea.Cmd {
 	}
 }
 
+func catalogVersionRef(c config.Chart) string {
+	return c.VersionChart().HelmChart()
+}
+
 func (m model) fetchKindChartVersions(seq int, names []string) tea.Cmd {
 	bin := m.helmCLI()
 	if bin == "" || len(names) == 0 {
@@ -288,24 +299,34 @@ func (m model) fetchKindChartVersions(seq int, names []string) tea.Cmd {
 	}
 	charts := m.cfg.Charts()
 	return func() tea.Msg {
-		ctx, cancel := m.helmRepoCtx()
-		defer cancel()
-		newest := map[string]string{}
+		type result struct {
+			name, ver string
+		}
+		ch := make(chan result, len(names))
+		var n int
 		for _, name := range names {
 			c, ok := config.LookupChart(charts, name)
 			if !ok {
 				continue
 			}
-			ref := c.HelmChart()
+			ref := catalogVersionRef(c)
 			if !kube.IsChartRef(ref) {
 				continue
 			}
-			vers, err := m.queryHelmVersions(ctx, bin, ref)
-			if err != nil || len(vers) == 0 {
-				newest[name] = ""
-				continue
-			}
-			newest[name] = kube.NewestChartVersion(vers)
+			n++
+			go func(name, ref string) {
+				vers, err := m.queryHelmVersions(context.Background(), bin, ref)
+				if err != nil || len(vers) == 0 {
+					ch <- result{name: name}
+					return
+				}
+				ch <- result{name: name, ver: kube.NewestChartVersion(vers)}
+			}(name, ref)
+		}
+		newest := map[string]string{}
+		for i := 0; i < n; i++ {
+			r := <-ch
+			newest[r.name] = r.ver
 		}
 		return kindChartVersMsg{seq: seq, newest: newest}
 	}
