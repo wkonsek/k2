@@ -469,6 +469,7 @@ func initialModel(opts Options) model {
 		navItem{id: "ctx", icon: "◉", title: "Context", key: cfg.Keys.Context.Short()},
 		navItem{id: "proj", icon: "+", title: "Namespace", key: cfg.Keys.Namespace.Short()},
 		navItem{id: "kust", icon: "k", title: "Kustomize", key: cfg.Keys.Kustomize.Short()},
+		navItem{id: "helm", icon: "⎈", title: "Helm", key: cfg.Keys.Helm.Short()},
 		navItem{id: "sh", icon: ">", title: "Kubectl", key: cfg.Keys.Kubectl.Short()},
 		navItem{id: "fwds", icon: "=", title: "Forwards", key: cfg.Keys.Forwards.Short()},
 		navItem{id: "kind", icon: "◆", title: "Kind", key: cfg.Keys.Kind.Short()},
