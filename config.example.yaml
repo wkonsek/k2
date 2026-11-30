@@ -124,7 +124,7 @@
 #   describe: d
 #   edit: e
 #   decode: x                 # secrets: decode; in the viewer x cycles encoded, decoded and certificates
-#   delete: ctrl+d
+#   delete: ctrl+d            # also kubeconfig picker: delete the highlighted file (not ~/.kube/config or a file used by an open pane)
 #   shell: s
 #   scale: S
 #   set_image: i

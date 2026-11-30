@@ -399,3 +399,159 @@ func TestKubeconfigContextRowsAreSeparateAndAligned(t *testing.T) {
 		}
 	}
 }
+
+func (f *kcFixture) selectFile(t *testing.T, path string) {
+	t.Helper()
+	idx := -1
+	for i, raw := range f.m.content.Items() {
+		if raw.(item).title == path {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		t.Fatalf("no file %s", path)
+	}
+	for f.m.content.Index() < idx {
+		f.m = pressSettle(t, f.m, "down")
+	}
+	for f.m.content.Index() > idx {
+		f.m = pressSettle(t, f.m, "up")
+	}
+	if f.m.kcSelected() != path {
+		t.Fatalf("selected %q", f.m.kcSelected())
+	}
+}
+
+func kcTitles(m model) []string {
+	var out []string
+	for _, raw := range m.content.Items() {
+		out = append(out, raw.(item).title)
+	}
+	return out
+}
+
+func TestKubeconfigDeleteShowsConfirmAndRemovesFile(t *testing.T) {
+	f := newKCFixture(t, 160)
+	f.open(t)
+	view := f.screen()
+	for _, want := range []string{"^l login", "r recheck", "^d delete"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("missing %q in hints:\n%s", want, view)
+		}
+	}
+	f.selectFile(t, f.kindDev)
+	f.m = press(t, f.m, "ctrl+d")
+	view = ansi.Strip(f.m.View())
+	if f.m.asking() != "✗ delete kubeconfig" {
+		t.Fatalf("ask %q", f.m.asking())
+	}
+	for _, want := range []string{"delete ~/.kube/kind-dev?", "y / n", "default no", "~/.kube/kind-dev", "context kind-dev"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("missing %q:\n%s", want, view)
+		}
+	}
+	f.m = press(t, f.m, "enter")
+	if f.m.dlg == nil {
+		t.Fatal("enter should not confirm")
+	}
+	if _, err := os.Stat(f.kindDev); err != nil {
+		t.Fatalf("file removed without yes: %v", err)
+	}
+	f.m = press(t, f.m, "n")
+	if f.m.dlg != nil {
+		t.Fatal("n should cancel")
+	}
+	if _, err := os.Stat(f.kindDev); err != nil {
+		t.Fatalf("file removed on cancel: %v", err)
+	}
+
+	f.m = press(t, f.m, "ctrl+d", "y")
+	if f.m.dlg != nil {
+		t.Fatal("dialog still open")
+	}
+	if _, err := os.Stat(f.kindDev); !os.IsNotExist(err) {
+		t.Fatalf("file still there: %v", err)
+	}
+	if !strings.Contains(f.m.status, "removed ~/.kube/kind-dev") {
+		t.Fatalf("status %q", f.m.status)
+	}
+	got := kcTitles(f.m)
+	for _, path := range []string{f.config, f.k2} {
+		found := false
+		for _, p := range got {
+			if p == path {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("list missing %s: %v", path, got)
+		}
+	}
+	for _, p := range got {
+		if p == f.kindDev {
+			t.Fatalf("list still has deleted file: %v", got)
+		}
+	}
+	if strings.Contains(ansi.Strip(f.m.View()), "kind-dev") && f.m.kcSelected() == f.kindDev {
+		t.Fatalf("selection still on deleted file")
+	}
+}
+
+func TestKubeconfigDeleteRefusesDefaultInUseAndReadOnly(t *testing.T) {
+	f := newKCFixture(t, 160)
+	f.open(t)
+	f.selectFile(t, f.config)
+	f.m = press(t, f.m, "ctrl+d")
+	if f.m.dlg != nil || f.m.status != "won't delete ~/.kube/config" {
+		t.Fatalf("default: dlg=%v status %q", f.m.dlg != nil, f.m.status)
+	}
+	if _, err := os.Stat(f.config); err != nil {
+		t.Fatalf("default file: %v", err)
+	}
+
+	f.selectFile(t, f.k2)
+	f.m.kubeconfig = f.k2
+	f.m = press(t, f.m, "ctrl+d")
+	if f.m.dlg != nil || f.m.status != "kubeconfig is used by an open pane" {
+		t.Fatalf("current pane: dlg=%v status %q", f.m.dlg != nil, f.m.status)
+	}
+	f.m.kubeconfig = ""
+
+	f.m.commit()
+	other := freshPane(f.m.cfg.Keys)
+	other.kubeconfig = f.kindDev
+	f.m.panes = append(f.m.panes, other)
+	f.selectFile(t, f.kindDev)
+	f.m = press(t, f.m, "ctrl+d")
+	if f.m.dlg != nil || f.m.status != "kubeconfig is used by an open pane" {
+		t.Fatalf("other pane: dlg=%v status %q", f.m.dlg != nil, f.m.status)
+	}
+
+	f.selectFile(t, f.k2)
+	f.m.readOnly = true
+	f.m = press(t, f.m, "ctrl+d")
+	if f.m.dlg != nil || f.m.status != "read-only: delete blocked" {
+		t.Fatalf("read-only: dlg=%v status %q", f.m.dlg != nil, f.m.status)
+	}
+	if _, err := os.Stat(f.k2); err != nil {
+		t.Fatalf("k2 removed: %v", err)
+	}
+
+	g := newKCFixture(t, 160)
+	g.m.cfg.Keys.Delete = config.Binding{"ctrl+y"}
+	g.open(t)
+	g.selectFile(t, g.kindDev)
+	g.m = press(t, g.m, "ctrl+d")
+	if g.m.dlg != nil {
+		t.Fatal("old delete key still worked")
+	}
+	g.m = press(t, g.m, "ctrl+y")
+	if g.m.asking() != "✗ delete kubeconfig" {
+		t.Fatalf("rebound ask %q", g.m.asking())
+	}
+	view := ansi.Strip(g.m.View())
+	if !strings.Contains(view, "^y delete") && !strings.Contains(ansi.Strip(g.m.legend()), "^y delete") {
+		t.Fatalf("rebound hint missing:\n%s", view)
+	}
+}

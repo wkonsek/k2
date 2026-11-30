@@ -395,7 +395,7 @@ func (m model) legend() string {
 	} else if m.stage == "fwds" {
 		parts = append(parts, pair(k.Delete.Short(), "delete"), pair(k.DeleteAll.Short(), "delete all"))
 	} else if m.stage == "files" {
-		parts = append(parts, pair(k.Login.Short(), "login"), pair(k.KubeconfigRefresh.Short(), "recheck"), pair("/", "filter"))
+		parts = append(parts, pair(k.Login.Short(), "login"), pair(k.KubeconfigRefresh.Short(), "recheck"), pair(k.Delete.Short(), "delete"), pair("/", "filter"))
 	} else if m.stage != "nav" && m.stage != "logs" && m.stage != "yaml" {
 		parts = append(parts, pair("/", "filter"))
 	}

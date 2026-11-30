@@ -965,6 +965,10 @@ Checks run in the background with a 3 s timeout per request, start about a
 quarter second after the cursor stops, run at most four at a time, and are
 cached per file and context for `ui.kubeconfig_ttl` seconds (60). Scrolling
 never waits for them. `r` rechecks the highlighted file (`keys.kubeconfig_refresh`).
+`ctrl+d` (`keys.delete`) deletes the highlighted file after a red confirm
+(path and contexts; default no), then the list refreshes. `~/.kube/config`
+and a kubeconfig used by any open pane cannot be deleted (a status message
+says so). Read-only mode (`R`) blocks it.
 Exec plugins are run with no stdin and a 3 s timeout, the way kubectl would;
 `ui.kubeconfig_live: false` turns every live check (and so the plugin runs)
 off and keeps the local details. `ui.kubeconfig_pane: false` brings back the

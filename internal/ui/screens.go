@@ -188,6 +188,12 @@ func (m model) screenKey(key string) (tea.Model, tea.Cmd, bool) {
 	case m.stage == "files" && km.KubeconfigRefresh.Has(key):
 		next, cmd := m.kcRefreshKey()
 		return next, cmd, true
+	case m.stage == "files" && km.Delete.Has(key):
+		if next, cmd, blocked := m.readOnlyBlock("delete"); blocked {
+			return next, cmd, true
+		}
+		next, cmd := m.askDeleteKubeconfig()
+		return next, cmd, true
 	case km.Theme.Has(key):
 		next, cmd := m.openTheme()
 		return next, cmd, true

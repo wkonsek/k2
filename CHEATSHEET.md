@@ -330,6 +330,7 @@ the history, back again to the releases.
 | `↑` `↓` | `keys.scroll_up` / `keys.scroll_down` | move; the card follows, live checks start when you stop |
 | `r` | `keys.kubeconfig_refresh` | recheck the highlighted file now, ignoring the cache (`ui.kubeconfig_ttl` seconds) |
 | `ctrl+l` | `keys.login` | the context login (paste a token) for the highlighted file; then the cache is dropped and the checks rerun |
+| `ctrl+d` | `keys.delete` | delete the highlighted file (red popup with the path and contexts, default no); refused for `~/.kube/config` and for a kubeconfig used by any open pane; blocked in read-only mode |
 | `enter` | `keys.select` | use the file |
 
 `ui.kubeconfig_live: false` turns the live checks off (no network, no exec plugin runs). `ui.kubeconfig_pane: false` brings back the plain list.

@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -194,6 +196,164 @@ func (m model) kcRefreshKey() (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+func defaultKubeconfigPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".kube", "config")
+}
+
+func sameKubePath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if a == b {
+		return true
+	}
+	ra, err1 := filepath.EvalSymlinks(a)
+	rb, err2 := filepath.EvalSymlinks(b)
+	if err1 == nil && err2 == nil {
+		return ra == rb
+	}
+	return false
+}
+
+func (m model) kubeconfigInUse(path string) bool {
+	if sameKubePath(m.kubeconfig, path) {
+		return true
+	}
+	for i, p := range m.panes {
+		if i == m.focus {
+			continue
+		}
+		if sameKubePath(p.kubeconfig, path) {
+			return true
+		}
+	}
+	return false
+}
+
+func kubeconfigDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".kube")
+}
+
+func kubeconfigListedFile(path string) bool {
+	if path == "" {
+		return false
+	}
+	dir := kubeconfigDir()
+	if dir == "" || filepath.Dir(filepath.Clean(path)) != filepath.Clean(dir) {
+		return false
+	}
+	st, err := os.Lstat(path)
+	return err == nil && st.Mode().IsRegular()
+}
+
+func (m model) denyDeleteKubeconfig(path string) string {
+	if path == "" || !kubeconfigListedFile(path) {
+		return "won't delete this file"
+	}
+	if sameKubePath(path, defaultKubeconfigPath()) {
+		return "won't delete ~/.kube/config"
+	}
+	if m.kubeconfigInUse(path) {
+		return "kubeconfig is used by an open pane"
+	}
+	return ""
+}
+
+func (m model) kcContextNames(path string) []string {
+	var ctxs []kube.KubeconfigContext
+	if m.kcp != nil {
+		if e, ok := m.kcp.info[path]; ok && e.err == nil {
+			ctxs = e.info.Contexts
+		}
+	}
+	if ctxs == nil {
+		info, err := kube.InspectKubeconfig(path)
+		if err != nil {
+			return nil
+		}
+		ctxs = info.Contexts
+	}
+	var names []string
+	for _, c := range kcOrder(ctxs) {
+		names = append(names, c.Name)
+	}
+	return names
+}
+
+func (m model) askDeleteKubeconfig() (tea.Model, tea.Cmd) {
+	path := m.kcSelected()
+	if path == "" {
+		return m, nil
+	}
+	if msg := m.denyDeleteKubeconfig(path); msg != "" {
+		m.status = msg
+		return m, m.notify(toneWarn, msg)
+	}
+	details := []string{config.HomePath(path)}
+	if names := m.kcContextNames(path); len(names) > 0 {
+		label := "context"
+		if len(names) != 1 {
+			label = "contexts"
+		}
+		details = append(details, label+" "+strings.Join(names, ", "))
+	}
+	return m.ask(askSpec{
+		title:    "✗ delete kubeconfig",
+		question: "delete " + config.HomePath(path) + "?",
+		details:  details,
+		danger:   true,
+		name:     filepath.Base(path),
+		onYes:    func(m model) (tea.Model, tea.Cmd) { return m.confirmDeleteKubeconfig(path) },
+	}), nil
+}
+
+func (m model) confirmDeleteKubeconfig(path string) (tea.Model, tea.Cmd) {
+	if msg := m.denyDeleteKubeconfig(path); msg != "" {
+		m.status = msg
+		return m, m.notify(toneWarn, msg)
+	}
+	if err := os.Remove(path); err != nil {
+		m.status = m.errLine(err)
+		return m, m.notify(toneErr, "delete failed")
+	}
+	if m.kcp != nil {
+		delete(m.kcp.info, path)
+		for key := range m.kcp.live {
+			if strings.HasPrefix(key, path+"\x00") {
+				delete(m.kcp.live, key)
+			}
+		}
+		if m.kcp.sel == path {
+			m.kcp.sel = ""
+		}
+	}
+	idx := m.content.Index()
+	var cmd tea.Cmd
+	if files, err := getKubeFiles(); err == nil {
+		cmd = m.content.SetItems(files)
+		if idx >= len(files) {
+			idx = len(files) - 1
+		}
+		if idx < 0 {
+			idx = 0
+		}
+		m.content.Select(idx)
+	} else {
+		cmd = m.content.SetItems(nil)
+	}
+	m.status = "removed " + config.HomePath(path)
+	return m, tea.Batch(cmd, m.kcSync(), m.notify(toneOK, m.status))
+}
+
 func (m model) kcLoginContext(path string) string {
 	if m.kcp != nil {
 		if e, ok := m.kcp.info[path]; ok && e.err == nil {
@@ -328,6 +488,11 @@ func (m model) kcFooter(path string, entry kcInfoEntry, inner int) string {
 		if s := k.KubeconfigRefresh.Short(); s != "" {
 			parts = append(parts, keyStyle.Render(s)+" "+dimStyle.Render("recheck"))
 		}
+	}
+	if s := k.Delete.Short(); s != "" {
+		parts = append(parts, keyStyle.Render(s)+" "+dimStyle.Render("delete"))
+	}
+	if m.cfg.UI.KubeconfigLive {
 		var at time.Time
 		for _, c := range entry.info.Contexts {
 			if e, ok := m.kcp.live[kcLiveKey(path, c.Name)]; ok && e.done && e.live.At.After(at) {

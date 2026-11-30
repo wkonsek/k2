@@ -416,7 +416,11 @@ func (m model) viewSection() []helpSection {
 	case "files", "contexts", "projects":
 		var extra []helpRow
 		if m.stage == "files" {
-			extra = []helpRow{r(k.Login, "paste a token for the selected kubeconfig"), r(k.KubeconfigRefresh, "recheck the selected kubeconfig")}
+			extra = []helpRow{
+				r(k.Login, "paste a token for the selected kubeconfig"),
+				r(k.KubeconfigRefresh, "recheck the selected kubeconfig"),
+				r(k.Delete, "delete the selected kubeconfig file"),
+			}
 		}
 		return []helpSection{{"Pick a " + m.paneView(), append([]helpRow{
 			r(k.Select, "choose"),
