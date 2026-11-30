@@ -437,8 +437,8 @@ current line. Across namespaces, lines are prefixed
 APP VERSION, UPDATED. `enter` previews the values read-only, `V` computed
 values, `M` manifest, `N` notes, `t` history as a table (`●` current
 revision). `v` (or `e`; also from the `enter` preview) opens the release's
-user-supplied values in vim; if you save a change, a red popup confirms
-`helm upgrade` with the edited file (no extra form). Values are written with 2-space indent; if a later edit still matches the cluster, k2 reopens the last file you saved (comments and key order included). Without the helm CLI
+user-supplied values in vim; if you save a change, k2 shows the upgrade preview
+(values and manifest diff), then a red popup confirms. Values are written with 2-space indent; if a later edit still matches the cluster, k2 reopens the last file you saved (comments and key order included). Without the helm CLI
 `v` just previews. In the history
 `space` marks a revision and `D` diffs it with another (or the selected
 one with the current one), per resource plus user values.
@@ -475,7 +475,8 @@ edit they only leave the field (`q` types).
 Locked upgrade fields (release, resolved chart, namespace) show in the
 theme warning color with a `locked` suffix. The confirm shows current → chosen version. OCI charts
 use `helm show chart`; a failed lookup shows `latest: unknown`. For `sealed-secrets`, the form shows a master-key path (from `helm.charts.sealed-secrets.master_key_path`, or pick one with `ctrl+p`; the last picked path is remembered in `~/.k2/state.json` and prefilled next time, the config path still wins, and clearing the field forgets it); k2 runs `kubectl apply -f` on that Secret YAML before `helm install`. Preview with `helm template` (for an
-upgrade, a per-resource diff against the current manifest). A red popup
+upgrade, a per-resource diff against the current manifest, plus a colored
+diff of the user-supplied values; for an install, those values are shown as added). A red popup
 names the context, release, chart and namespace. On success k2 stays on
 the helm list and shows a popup with the revision, status and notes
 (`esc`, `q` or `enter` closes it). A failed install or upgrade shows the

@@ -103,7 +103,10 @@ func TestHelmUpgradeSavesValuesCache(t *testing.T) {
 	msg := helmValuesEditResult(opened, string(orig), r, chart, version, nil)
 	next, cmd := m.Update(msg)
 	m = settle(t, next.(model), cmd)
-	m = pressSettle(t, m, "y")
+	if m.stage != "htpl" {
+		t.Fatalf("preview stage %s confirm %q", m.stage, m.asking())
+	}
+	m = pressSettle(t, m, "enter", "y")
 	if m.dlg == nil || m.dlg.act != "helmresult" || m.dlg.danger {
 		t.Fatalf("expected result popup, got %+v", m.dlg)
 	}

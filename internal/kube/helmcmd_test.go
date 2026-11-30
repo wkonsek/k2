@@ -89,6 +89,22 @@ func TestUpgradeDiffShowsValuesEdits(t *testing.T) {
 	}
 }
 
+func TestValuesSection(t *testing.T) {
+	added := ValuesSection(nil, map[string]any{"replicas": 2}, true)
+	if !strings.Contains(added, "=== + values (user-supplied) (added)") || !strings.Contains(added, "+replicas: 2") {
+		t.Fatalf("added:\n%s", added)
+	}
+	old := map[string]any{"replicas": 3}
+	same := ValuesSection(old, old, false)
+	if !strings.Contains(same, "# values (user-supplied): unchanged") {
+		t.Fatalf("same:\n%s", same)
+	}
+	changed := ValuesSection(old, map[string]any{"replicas": 9}, false)
+	if !strings.Contains(changed, "=== ~ values (user-supplied)") || !strings.Contains(changed, "-replicas: 3") || !strings.Contains(changed, "+replicas: 9") {
+		t.Fatalf("changed:\n%s", changed)
+	}
+}
+
 func TestParseHelmSearchJSON(t *testing.T) {
 	out := `[{"name":"jetstack/cert-manager","version":"v1.22.0","app_version":"v1.22.0","description":"cm"},
 {"name":"jetstack/cert-manager","version":"v1.21.3","app_version":"v1.21.3","description":"cm"},

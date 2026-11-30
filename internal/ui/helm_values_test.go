@@ -132,11 +132,12 @@ func TestHelmEditValues(t *testing.T) {
 	}
 	next, cmd = m.Update(msg)
 	m = settle(t, next.(model), cmd)
-	if m.dlg == nil || !strings.Contains(m.dlg.ask, "upgrade web in shop?") || m.stage == "htpl" {
-		t.Fatalf("confirm %+v stage %s", m.dlg, m.stage)
+	if m.stage != "htpl" || m.asking() != "" || !strings.Contains(m.logText, "=== ~ values (user-supplied)") || !strings.Contains(m.logText, "+replicas: 9") {
+		t.Fatalf("values preview stage %s confirm %q\n%s", m.stage, m.asking(), m.logText)
 	}
-	if strings.Contains(ansi.Strip(m.View()), "enter preview") {
-		t.Fatalf("landed on the upgrade form:\n%s", ansi.Strip(m.View()))
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || !strings.Contains(m.dlg.ask, "upgrade web in shop?") {
+		t.Fatalf("confirm %+v stage %s", m.dlg, m.stage)
 	}
 	m = pressSettle(t, m, "y")
 	got := helmVerbCalls(f, "upgrade")
@@ -167,6 +168,10 @@ func TestHelmEditValues(t *testing.T) {
 	msg = helmValuesEditResult(opened, string(orig), r, "nginx", "1.2.0", nil)
 	next, cmd = m.Update(msg)
 	m = settle(t, next.(model), cmd)
+	if m.stage != "htpl" || m.asking() != "" || !strings.Contains(m.logText, "+replicas: 11") {
+		t.Fatalf("values-view preview stage %s confirm %q\n%s", m.stage, m.asking(), m.logText)
+	}
+	m = pressSettle(t, m, "enter")
 	if m.dlg == nil || !strings.Contains(m.dlg.ask, "upgrade web in shop?") {
 		t.Fatalf("values-view confirm %+v", m.dlg)
 	}

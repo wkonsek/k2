@@ -24,7 +24,7 @@ type helmOp struct {
 	catalog                                               string
 	masterKey                                             string
 	autoName, autoNS, autoValues, autoVersion, autoCreate bool
-	manualCreate                                          bool
+	manualCreate, allowChart                              bool
 	current                                               kube.HelmRelease
 	fromVer, newest                                       string
 	charts                                                []kube.HelmChart
@@ -920,11 +920,25 @@ func (m model) applyHelmReleaseValuesEdit(msg helmReleaseValuesDoneMsg) (tea.Mod
 		m.status = m.errLine(err)
 		return m, m.notify(toneErr, "edit values failed")
 	}
+	chart := msg.chart
+	if ref, ok := catalogChartRef(m.cfg.Charts(), chart); ok {
+		chart = ref
+	}
 	m.vs.hop = &helmOp{
 		act: "upgrade", name: msg.release.Name, ns: msg.release.Namespace,
-		current: msg.release, chart: msg.chart, version: msg.version, fromVer: msg.version, values: path,
+		current: msg.release, chart: chart, version: msg.version, fromVer: msg.version, values: path,
+		allowChart: true,
 	}
-	return m.askHelmApply()
+	return m.submitHelmForm()
+}
+
+func (m model) helmFormErr(msg string) (tea.Model, tea.Cmd) {
+	if m.dlg != nil {
+		m.dlg.msg = msg
+		return m, nil
+	}
+	m.status = msg
+	return m, m.notify(toneWarn, msg)
 }
 
 func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
@@ -939,20 +953,16 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case op.name == "":
-		m.dlg.msg = "release name is empty"
-		return m, nil
-	case op.chart == "" || kube.LooksLikeChartRev(op.chart) || !m.helmChartOK(op.chart):
-		m.dlg.msg = "set the chart as repo/chart or oci://..."
-		return m, nil
+		return m.helmFormErr("release name is empty")
+	case op.chart == "" || kube.LooksLikeChartRev(op.chart) || (!op.allowChart && !m.helmChartOK(op.chart)):
+		return m.helmFormErr("set the chart as repo/chart or oci://...")
 	case op.ns == "":
-		m.dlg.msg = "namespace is empty"
-		return m, nil
+		return m.helmFormErr("namespace is empty")
 	}
 	if op.values != "" {
 		p := expandPath(op.values, "")
 		if st, err := os.Stat(p); err != nil || st.IsDir() {
-			m.dlg.msg = "values file not found: " + config.HomePath(p)
-			return m, nil
+			return m.helmFormErr("values file not found: " + config.HomePath(p))
 		}
 		op.values = p
 		m.vs.hop = op
@@ -968,8 +978,7 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 		m.rememberSealedKey(op.masterKey, configured)
 		p, msg := m.validateMasterKeyFile(op.masterKey)
 		if msg != "" {
-			m.dlg.msg = msg
-			return m, nil
+			return m.helmFormErr(msg)
 		}
 		if p != "" {
 			op.masterKey = p
@@ -978,7 +987,11 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 	}
 	steps := m.helmSteps(op)
 	if err := m.ensureHelmRepos(steps); err != nil {
-		m.dlg.msg = err.Error()
+		if m.dlg != nil {
+			m.dlg.msg = err.Error()
+		} else {
+			m.status = err.Error()
+		}
 		return m, m.notify(toneErr, "helm repo add failed")
 	}
 	bin := m.cfg.Helm.Binary
@@ -1002,10 +1015,16 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 			}
 			args := kube.HelmTemplateArgs(step.HelmRelease(), step.HelmChart(), step.Version, step.Namespace, values, kc, ctx)
 			out, err := k.HelmOut(bin, args...)
+			usedValues = values
 			if err != nil {
-				return helmTplMsg{pane: pane, token: token, err: err}
+				if act != "upgrade" || len(steps) != 1 || cur.Name == "" {
+					return helmTplMsg{pane: pane, token: token, err: err}
+				}
+				last = cur.Manifest
+				parts = append(parts, "# could not re-render "+step.HelmChart()+": "+err.Error())
+				continue
 			}
-			last, usedValues = out, values
+			last = out
 			parts = append(parts, "# "+step.HelmRelease()+" "+step.HelmChart()+"\n"+out)
 			summaries = append(summaries, step.HelmRelease()+": "+kube.ManifestKindCounts(out))
 		}
@@ -1014,16 +1033,22 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 		if len(summaries) > 1 {
 			summary = strings.Join(summaries, " · ")
 		}
-		if act == "upgrade" && len(steps) == 1 {
-			var nextValues map[string]any
-			if usedValues != "" {
-				if b, err := os.ReadFile(usedValues); err == nil {
-					if parsed, err := kube.ValuesFromYAML(string(b)); err == nil {
-						nextValues = parsed
-					}
+		var nextValues map[string]any
+		var haveValues bool
+		if usedValues != "" {
+			if b, err := os.ReadFile(usedValues); err == nil {
+				if parsed, err := kube.ValuesFromYAML(string(b)); err == nil {
+					nextValues, haveValues = parsed, true
 				}
 			}
+		}
+		if act == "upgrade" && len(steps) == 1 {
 			text = kube.UpgradeDiff(cur, last, steps[0].HelmChart(), steps[0].Version, nextValues)
+			if note := strings.Join(parts, "\n"); strings.Contains(note, "could not re-render") {
+				text = strings.TrimRight(note, "\n") + "\n" + text
+			}
+		} else if haveValues {
+			text = kube.ValuesSection(nil, nextValues, true) + text
 		}
 		return helmTplMsg{pane: pane, token: token, text: text, summary: summary}
 	})

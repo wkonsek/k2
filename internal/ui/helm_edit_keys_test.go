@@ -53,6 +53,10 @@ func TestHelmVEditsEnterPreviews(t *testing.T) {
 	msg := helmValuesEditResult(*opened, string(raw), r, "nginx", "1.2.0", nil)
 	next, cmd = m.Update(msg)
 	m = settle(t, next.(model), cmd)
+	if m.stage != "htpl" || m.asking() != "" || !strings.Contains(m.logText, "=== ~ values (user-supplied)") || !strings.Contains(m.logText, "+replicas: 8") {
+		t.Fatalf("preview stage %s confirm %q\n%s", m.stage, m.asking(), m.logText)
+	}
+	m = pressSettle(t, m, "enter")
 	if m.dlg == nil || !strings.Contains(m.dlg.ask, "upgrade web in shop?") {
 		t.Fatalf("confirm %+v", m.dlg)
 	}
@@ -62,7 +66,10 @@ func TestHelmVEditsEnterPreviews(t *testing.T) {
 	}
 	next, cmd = m.Update(msg)
 	m = settle(t, next.(model), cmd)
-	m = pressSettle(t, m, "y")
+	if m.stage != "htpl" {
+		t.Fatalf("replay preview stage %s", m.stage)
+	}
+	m = pressSettle(t, m, "enter", "y")
 	got := helmVerbCalls(f, "upgrade")
 	if len(got) != 1 || !strings.Contains(got[0], "upgrade web") || !strings.Contains(got[0], "-f ") {
 		t.Fatalf("upgrade %v", got)

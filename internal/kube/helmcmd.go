@@ -414,6 +414,20 @@ func ChartAt(chart, version string) string {
 	return chart + "@" + version
 }
 
+func ValuesSection(old, new map[string]any, added bool) string {
+	if added {
+		u := Unified("", ValuesYAML(new), 3)
+		if u == "" {
+			return "# values (user-supplied): none\n"
+		}
+		return "=== + values (user-supplied) (added)\n" + u
+	}
+	if u := Unified(ValuesYAML(old), ValuesYAML(new), 3); u != "" {
+		return "=== ~ values (user-supplied)\n" + u
+	}
+	return "# values (user-supplied): unchanged\n"
+}
+
 func UpgradeDiff(current HelmRelease, manifest, chart, version string, values map[string]any) string {
 	next := current
 	next.Revision = current.Revision + 1

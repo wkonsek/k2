@@ -304,6 +304,70 @@ func TestHelmUpgradePreviewAndConfirm(t *testing.T) {
 	}
 }
 
+func TestHelmValuesOnlyUpgradeShowsPreview(t *testing.T) {
+	withHelmCLI(t)
+	f := helmInstallFake(t, "")
+	m := appModel(t, f)
+	m = selectRow(t, open(t, m, "helm"), "web")
+	m = pressSettle(t, m, "u")
+	path := helmFieldValue(m.dlg, "values")
+	ver := helmFieldValue(m.dlg, "version")
+	if path == "" || ver != "1.2.0" {
+		t.Fatalf("prefill values %q version %q", path, ver)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(before), "replicas: 3") {
+		t.Fatalf("current values %q err %v", before, err)
+	}
+	if err := os.WriteFile(path, []byte("replicas: 9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next, cmd := m.submitHelmForm()
+	m = settle(t, next.(model), cmd)
+	if m.stage != "htpl" || m.asking() != "" {
+		t.Fatalf("preview stage %s confirm %q\n%s", m.stage, m.asking(), m.logText)
+	}
+	if !strings.Contains(m.logText, "upgrade web") || !strings.Contains(m.logText, "@1.2.0") && !strings.Contains(m.logText, "1.2.0") {
+		t.Fatalf("same version preview:\n%s", m.logText)
+	}
+	if !strings.Contains(m.logText, "=== ~ values (user-supplied)") || !strings.Contains(m.logText, "-replicas: 3") || !strings.Contains(m.logText, "+replicas: 9") {
+		t.Fatalf("missing values diff:\n%s", m.logText)
+	}
+	view := m.View()
+	if !strings.Contains(view, okStyle.Render("+replicas: 9")) || !strings.Contains(view, errStyle.Render("-replicas: 3")) {
+		t.Fatalf("values diff not colored like the manifest:\n%s", ansi.Strip(view))
+	}
+}
+
+func TestHelmInstallPreviewShowsAddedValues(t *testing.T) {
+	withHelmCLI(t)
+	dir := t.TempDir()
+	values := filepath.Join(dir, "values.yaml")
+	if err := os.WriteFile(values, []byte("replicaCount: 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := helmInstallFake(t, "")
+	m := appModel(t, f)
+	m = open(t, m, "helm")
+	m = pressSettle(t, m, "A")
+	setHelmField(m.dlg, "name", "kafbat-ui")
+	setHelmField(m.dlg, "chart", "kafbat-ui/kafka-ui")
+	setHelmField(m.dlg, "version", "1.4.0")
+	setHelmField(m.dlg, "ns", "kafka")
+	setHelmField(m.dlg, "values", values)
+	next, cmd := m.submitHelmForm()
+	m = settle(t, next.(model), cmd)
+	if m.stage != "htpl" || m.asking() != "" {
+		t.Fatalf("preview stage %s confirm %q\n%s", m.stage, m.asking(), m.logText)
+	}
+	if !strings.Contains(m.logText, "=== + values (user-supplied) (added)") || !strings.Contains(m.logText, "+replicaCount: 2") {
+		t.Fatalf("missing added values:\n%s", m.logText)
+	}
+	if !strings.Contains(m.View(), okStyle.Render("+replicaCount: 2")) {
+		t.Fatalf("added values not green:\n%s", ansi.Strip(m.View()))
+	}
+}
+
 func TestHelmInstallReadOnlyBlocks(t *testing.T) {
 	withHelmCLI(t)
 	f := helmInstallFake(t, "")

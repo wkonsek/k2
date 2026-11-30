@@ -543,13 +543,30 @@ func helmTemplate(f helmFlags) int {
 		return 1
 	}
 	c, ok := findChart(f.pos[1], f.version)
-	if !ok {
-		fmt.Fprintf(os.Stderr, "Error: chart %q not found\n", f.pos[1])
-		return 1
+	if ok {
+		vals := mergeValues(c.values, loadValuesFile(f.values))
+		fmt.Print(chartManifest(c, f.pos[0], f.ns, vals))
+		return 0
 	}
-	vals := mergeValues(c.values, loadValuesFile(f.values))
-	fmt.Print(chartManifest(c, f.pos[0], f.ns, vals))
-	return 0
+	for _, r := range demoReleases("dev") {
+		if r.chart != f.pos[1] && r.chart != chartBase(f.pos[1]) && r.name != f.pos[0] {
+			continue
+		}
+		ver, app := f.version, ""
+		if ver == "" && len(r.revs) > 0 {
+			ver = r.revs[len(r.revs)-1].chartVersion
+		}
+		for _, v := range r.revs {
+			if v.chartVersion == ver {
+				app = v.appVersion
+				break
+			}
+		}
+		fmt.Print(r.manifest(revision{chartVersion: ver, appVersion: app, values: loadValuesFile(f.values)}))
+		return 0
+	}
+	fmt.Fprintf(os.Stderr, "Error: chart %q not found\n", f.pos[1])
+	return 1
 }
 
 func ensureNS(c *cl, ns string) {

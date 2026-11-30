@@ -243,7 +243,7 @@ open; tab completes the kind and the name.
 Read with kubectl from Helm's release secrets (no helm CLI needed to
 browse). Install, upgrade, rollback and uninstall run the helm CLI
 (`helm.binary`) and are offered only when it is found. `v` (or `e`) edits
-the selected release's values in vim and, after a save, confirms an upgrade;
+the selected release's values in vim and, after a save, shows the upgrade preview;
 `enter` only previews them. Read-only mode (`R`) blocks those and `v` / `e`.
 
 `A` (or `:helm install NAME CHART [-n NS] [--create-namespace] [-f FILE] [--version V]`)
@@ -276,7 +276,8 @@ edit (it commits the field first); `enter` does not submit. `esc`/`q` in
 navigation cancel the form; in edit they only leave the field
 (`q` types).
 The confirm shows current → chosen version.
-Preview with `helm template` shows kinds and a scrollable manifest; a red
+Preview with `helm template` shows kinds, a scrollable manifest, and a colored
+diff of the user-supplied values (`+` green, `-` red; for an install the values are added); a red
 popup names the context, release, chart and namespace. On success k2 stays
 on the helm list and shows a popup with the revision, status and notes
 (`esc`, `q` or `enter` closes it). A failed install or upgrade shows the
@@ -284,7 +285,7 @@ helm error in a red popup. `N` still opens a release's notes full-screen.
 `u` (or `:helm upgrade …`) opens the
 same form on the selected release: name, chart and namespace stay fixed
 once the chart ref is resolved, version and values can change, and the
-preview is a per-resource diff against the current manifest.
+preview is a per-resource diff against the current manifest plus a colored diff of the user-supplied values (also when only the values change).
 
 | Key | Config | What it does |
 |---|---|---|
@@ -296,7 +297,7 @@ preview is a per-resource diff against the current manifest.
 | `0` | `keys.all_namespaces` | all namespaces / the pane's namespace (k9s `0`) |
 | `A` | `keys.helm_install` | install a chart (helm CLI; form, preview, red popup) |
 | `u` | `keys.helm_upgrade` | upgrade the selected release (helm CLI; form, diff preview, red popup) |
-| `v` | `keys.helm_values` | edit user-supplied values in vim, then confirm an upgrade (helm CLI; without it, preview; also from the `enter` preview). 2-space indent; the last saved file is reused when it still matches the cluster |
+| `v` | `keys.helm_values` | edit user-supplied values in vim, then preview the upgrade (values and manifest diff; helm CLI; without it, a read-only preview; also from the `enter` preview). 2-space indent; the last saved file is reused when it still matches the cluster |
 | `e` | `keys.edit` | same as `v` |
 | `r` | `keys.helm_rollback` | roll back to the previous revision (helm CLI; red popup) |
 | `ctrl+d` | `keys.delete` | uninstall the release (helm CLI; red popup), also with other panes or tabs open |
