@@ -22,7 +22,7 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 | `!` | `keys.last_error` | the last error in full, in a popup: `j/k` scroll, `enter` opens it as a log, `a` opens every error this session, `[` `]` step through them, `y` copies, `esc` closes (also `ctrl+a !`) |
 | `?` | `keys.help` | help popup for the current view: navigation first, then the keys of this screen (Kustomize, forwards, logs …); `j/k` `pgup/pgdown` scroll, `?`, `esc` or `q` close. In text inputs `?` is typed as usual; in vim / shell `ctrl+a ?` |
 | `R` | `keys.readonly` | toggle read-only for this session: browse, filter, describe, YAML, logs and context/namespace still work; apply, delete, edit (cluster and local Kustomize / folder open), shell, scale, restart, kubectl submit and other changes are blocked. Lock icon + READ-ONLY beside the logo. Running editors, shells and port-forwards are not killed |
-| `Q`, `ctrl+c` | `keys.quit` | quit k2 (exports the focused pane's kubeconfig) |
+| `Q`, `ctrl+c` | `keys.quit` | quit k2 (exports the focused pane's kubeconfig). `:q` or `:quit` does the same |
 | `:` | `keys.command` | open the command line |
 | `q`, `esc` | `keys.back` | back one screen (the previous `:` view or drill, or home), or clear a filter. With rows selected, the first press clears them (`cleared N selections`); another press does the usual back or filter clear |
 | `H` | `keys.helm` | helm releases (`:helm`); uses the pane's namespace, or all namespaces when the namespace is all. Not while typing in a filter, the `:` line, a form, vim or the shell |
@@ -39,7 +39,7 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 | `ctrl+a o` | `keys.next_pane` | next pane in the tab, round robin |
 | — (unbound) | `keys.prev_pane` | previous pane in the tab, round robin; no default key (use the arrows after the prefix) |
 | `ctrl+a ;` | `keys.last_pane` | back to the previously focused pane (toggles) |
-| `ctrl+a x` | `keys.close_pane` | close the focused pane (asks in a popup; red when vim / a shell runs there) |
+| `ctrl+a x` | `keys.close_pane` | close the focused pane (asks in a popup; red when vim / a shell runs there). `:x` does the same; the last pane stays open and k2 does not quit |
 | `ctrl+a t`, `ctrl+a c` | `keys.new_tab` | new tab on the focused pane's target |
 | `ctrl+a w`, `ctrl+a &` | `keys.close_tab` | close the tab (asks in a popup; red when vim / a shell runs there) |
 | `ctrl+a ,` | `keys.rename_tab` | rename the tab in a popup (`enter` saves, `esc` cancels, empty = automatic name) |
@@ -96,7 +96,7 @@ cuts them with `…`).
 | Key | Config | What it does |
 |---|---|---|
 | `C` | `keys.kubeconfig` | pick a kubeconfig (`:kubeconfig`, `:kube`, `:kc`, `:c`) |
-| `c` | `keys.context` | pick a context (`:context`, `:ctx`, `:x`). Returns to the previous view afterwards, like namespace |
+| `c` | `keys.context` | pick a context (`:context`, `:ctx`). Returns to the previous view afterwards, like namespace |
 | `n` | `keys.namespace` | pick a namespace / OpenShift project (`:namespace`, `:ns`, `:project`, `:projects`, `:proj`, `:o`). From a pod list, resource list, pulse, helm or stern, k2 returns to that view afterwards (back does too); from home it returns home |
 | `K` | `keys.kustomize` | kustomize browser (`:kustomize`, `:kust`, `:kustomization`, `:k`) |
 | `U` | `keys.kubectl` | kubectl view (`:kubectl`, `:shell`, `:sh`) |

@@ -263,6 +263,8 @@ func (m model) viewSection() []helpSection {
 			{k.Command.Label() + "pulse", "namespace health"},
 			{k.Command.Label() + "xray deploy", "owner trees"},
 			{k.Command.Label() + "logs app=x", "logs of many pods"},
+			{k.Command.Label() + "q", "quit"},
+			{k.Command.Label() + "x", "close the pane"},
 		}}}
 	case "workpods":
 		if m.inContainers() {

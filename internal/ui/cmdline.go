@@ -82,7 +82,7 @@ func (m model) runCommand(raw string) (tea.Model, tea.Cmd) {
 
 	case "kubeconfig", "kube", "kc", "c":
 		return m.openNamed("kube")
-	case "context", "ctx", "x":
+	case "context", "ctx":
 		return m.openNamed("ctx")
 	case "namespace", "ns", "project", "projects", "proj", "o":
 		return m.openNamed("proj")
@@ -240,6 +240,16 @@ func (m model) runViewCommand(raw string) (tea.Model, tea.Cmd, bool) {
 		}
 		next, cmd := m.openKind()
 		return next, cmd, true
+	case "q", "quit":
+		m.killEditors()
+		m.quitting = true
+		return m, tea.Quit, true
+	case "x":
+		if len(m.tabIDs()) <= 1 {
+			m.status = "last pane"
+			return m, nil, true
+		}
+		return m.askClosePane(), nil, true
 	}
 	return m, nil, false
 }
@@ -313,7 +323,7 @@ func cycleHint(cands []string, at int) string {
 
 func (m model) cmdCandidates(tok string) []string {
 	base := []string{"kubeconfig", "context", "namespace", "pods", "forward", "forwards", "kustomize", "kubectl",
-		"xray", "logs", "helm", "pulse", "kind", "fav", "cmds", "theme", "login", "profile", "fresh"}
+		"xray", "logs", "helm", "pulse", "kind", "fav", "cmds", "theme", "login", "profile", "fresh", "q", "quit", "x"}
 	seen := map[string]bool{}
 	var out []string
 	add := func(s string) {

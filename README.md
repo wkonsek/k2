@@ -102,7 +102,7 @@ First start writes a commented config to `~/.k2/config.yaml`. Then:
 | Key | |
 |---|---|
 | `c` / `C` / `n` | context / kubeconfig / namespace |
-| `:` | command line: `:pods`, `:deploy`, `:helm`, `:xray deploy`, `:logs app=web`, `:pulse` … (`tab` completes) |
+| `:` | command line: `:pods`, `:deploy`, `:helm`, `:xray deploy`, `:logs app=web`, `:pulse`, `:q` (quit), `:x` (close the pane) … (`tab` completes) |
 | `enter`, `d`, `e` | open (logs of a one-container pod, containers of a pod, YAML of most objects), describe, edit |
 | `ctrl+f`, `F`, `f` | port-forward the selected row (`F` on a pod too), list forwards |
 | `ctrl+t` | theme for this context (saved to the config) |
@@ -116,7 +116,7 @@ First start writes a commented config to `~/.k2/config.yaml`. Then:
 | `H` | helm releases (`:helm`); uses the pane's namespace |
 | `~` | kind clusters (`:kind`); `q` goes back to where you were |
 | `?` | help for the current view |
-| `Q` | quit; your shell switches to the focused pane's cluster |
+| `Q`, `:q` | quit; your shell switches to the focused pane's cluster |
 | `space` | select rows; `ctrl+d` deletes them, `M` tails those pods; `q` / `esc` clears the selection (press again to go back) |
 | `ctrl+p` | save this layout as a profile (`:profile save dev`, `k2 --profile dev`) |
 | `:fresh` | close every tab and pane, leave one home pane (`k2 --fresh` does it at start) |
@@ -310,8 +310,9 @@ what they mean in tmux. k2 also has `h` (split down), `v` (split right),
 - `]` / `[` switch tabs on their own (inside inputs and vim use
   `ctrl+a n` / `ctrl+a p`).
 - `ctrl+a ,` renames a tab (empty restores the automatic name).
-- `ctrl+a x` and `ctrl+a &` ask before closing a pane or a tab, in red
-  when vim or a shell runs there.
+- `ctrl+a x` (or `:x`) and `ctrl+a &` ask before closing a pane or a tab, in red
+  when vim or a shell runs there. `:x` on the last pane leaves it open (`last pane`);
+  it does not quit.
 - `ctrl+d` on the home screen closes a pane without asking; the last pane
   closes the tab, and the only tab quits, like `Q`. Off home, `ctrl+d`
   still deletes and still asks.
