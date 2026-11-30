@@ -414,10 +414,13 @@ func ChartAt(chart, version string) string {
 	return chart + "@" + version
 }
 
-func UpgradeDiff(current HelmRelease, manifest, chart, version string) string {
+func UpgradeDiff(current HelmRelease, manifest, chart, version string, values map[string]any) string {
 	next := current
 	next.Revision = current.Revision + 1
 	next.Manifest = manifest
+	if values != nil {
+		next.Config = values
+	}
 	if chart != "" {
 		if version != "" {
 			next.Chart = chartName(chart) + "-" + version

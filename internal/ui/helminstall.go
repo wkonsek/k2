@@ -990,7 +990,7 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 	act := op.act
 	return m, tea.Batch(spin, func() tea.Msg {
 		var parts, summaries []string
-		var last string
+		var last, usedValues string
 		for _, step := range steps {
 			values := formValues
 			if values == "" && len(step.Values) > 0 {
@@ -1005,7 +1005,7 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 			if err != nil {
 				return helmTplMsg{pane: pane, token: token, err: err}
 			}
-			last = out
+			last, usedValues = out, values
 			parts = append(parts, "# "+step.HelmRelease()+" "+step.HelmChart()+"\n"+out)
 			summaries = append(summaries, step.HelmRelease()+": "+kube.ManifestKindCounts(out))
 		}
@@ -1015,7 +1015,15 @@ func (m model) submitHelmForm() (tea.Model, tea.Cmd) {
 			summary = strings.Join(summaries, " · ")
 		}
 		if act == "upgrade" && len(steps) == 1 {
-			text = kube.UpgradeDiff(cur, last, steps[0].HelmChart(), steps[0].Version)
+			var nextValues map[string]any
+			if usedValues != "" {
+				if b, err := os.ReadFile(usedValues); err == nil {
+					if parsed, err := kube.ValuesFromYAML(string(b)); err == nil {
+						nextValues = parsed
+					}
+				}
+			}
+			text = kube.UpgradeDiff(cur, last, steps[0].HelmChart(), steps[0].Version, nextValues)
 		}
 		return helmTplMsg{pane: pane, token: token, text: text, summary: summary}
 	})

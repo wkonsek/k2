@@ -213,6 +213,21 @@ func MergeValues(defaults, user map[string]any) map[string]any {
 	return out
 }
 
+func ValuesFromYAML(text string) (map[string]any, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return map[string]any{}, nil
+	}
+	var v map[string]any
+	if err := yaml.Unmarshal([]byte(text), &v); err != nil {
+		return nil, err
+	}
+	if v == nil {
+		v = map[string]any{}
+	}
+	return v, nil
+}
+
 func ValuesYAML(v map[string]any) string {
 	if len(v) == 0 {
 		return "{}\n"

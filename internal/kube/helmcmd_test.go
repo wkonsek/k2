@@ -66,9 +66,26 @@ func TestHelmApplyArgs(t *testing.T) {
 
 func TestUpgradeDiffUsesManifest(t *testing.T) {
 	cur := HelmRelease{Name: "ui", Namespace: "kafka", Revision: 1, Chart: "kafka-ui-1.3.1", Manifest: "---\nkind: Service\nmetadata:\n  name: ui\n"}
-	d := UpgradeDiff(cur, "---\nkind: Service\nmetadata:\n  name: ui\n---\nkind: Deployment\nmetadata:\n  name: ui\n", "kafbat-ui/kafka-ui", "1.4.0")
+	d := UpgradeDiff(cur, "---\nkind: Service\nmetadata:\n  name: ui\n---\nkind: Deployment\nmetadata:\n  name: ui\n", "kafbat-ui/kafka-ui", "1.4.0", nil)
 	if !strings.Contains(d, "Deployment/ui") || !strings.Contains(d, "added") {
 		t.Fatalf("%s", d)
+	}
+}
+
+func TestUpgradeDiffShowsValuesEdits(t *testing.T) {
+	cur := HelmRelease{
+		Name: "ui", Namespace: "kafka", Revision: 1, Chart: "kafka-ui-1.6.6",
+		Config:   map[string]any{"yamlApplicationConfig": map[string]any{"auth": map[string]any{"type": "disabled"}}},
+		Manifest: "---\nkind: ConfigMap\nmetadata:\n  name: ui-fromvalues\n  labels:\n    helm.sh/chart: kafka-ui-1.6.6\ndata:\n  config.yml: |\n    auth:\n      type: disabled\n",
+	}
+	same := UpgradeDiff(cur, cur.Manifest, "kafbat-ui/kafka-ui", "1.6.5", cur.Config)
+	if !strings.Contains(same, "# values (user-supplied): unchanged") {
+		t.Fatalf("same values:\n%s", same)
+	}
+	next := map[string]any{"yamlApplicationConfig": map[string]any{"auth": map[string]any{"type": "login"}}}
+	changed := UpgradeDiff(cur, "---\nkind: ConfigMap\nmetadata:\n  name: ui-fromvalues\n  labels:\n    helm.sh/chart: kafka-ui-1.6.5\ndata:\n  config.yml: |\n    auth:\n      type: login\n", "kafbat-ui/kafka-ui", "1.6.5", next)
+	if strings.Contains(changed, "# values (user-supplied): unchanged") || !strings.Contains(changed, "=== ~ values (user-supplied)") || !strings.Contains(changed, "+    type: login") {
+		t.Fatalf("edited values:\n%s", changed)
 	}
 }
 
