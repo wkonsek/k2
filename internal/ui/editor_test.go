@@ -180,8 +180,11 @@ func TestInlineVimFromViewer(t *testing.T) {
 	}
 	path := h.m.ed.cleanup
 	view := ansi.Strip(h.m.View())
-	if !strings.Contains(view, "· vim · ctrl+a k2") || !strings.Contains(view, "vim · ctrl+a k2") {
-		t.Fatalf("no vim hint:\n%s", view)
+	if ew, eh := h.m.editorSize(h.m.logID); ew != h.m.width || eh != h.m.height {
+		t.Fatalf("alone vim size %dx%d, terminal %dx%d", ew, eh, h.m.width, h.m.height)
+	}
+	if strings.Contains(view, "╭") || strings.Contains(view, "ctrl+a k2") {
+		t.Fatalf("alone vim should have no frames:\n%s", view)
 	}
 
 	time.Sleep(50 * time.Millisecond)
@@ -355,12 +358,18 @@ func TestEditorPrefixRemapped(t *testing.T) {
 			t.Fatalf("%s: ctrl+a started a prefix", p)
 		}
 		h.keys(p, "z")
-		if !h.m.zoom || !strings.Contains(ansi.Strip(h.m.View()), "vim · "+p+" k2") {
+		if !h.m.zoom {
 			t.Fatalf("%s: zoom %v", p, h.m.zoom)
+		}
+		if !h.m.editorBare() || strings.Contains(ansi.Strip(h.m.View()), "╭") {
+			t.Fatalf("%s: zoomed vim should be frameless:\n%s", p, ansi.Strip(h.m.View()))
 		}
 		h.keys(p, "z", p, "v")
 		if len(h.m.tabIDs()) != 2 {
 			t.Fatalf("%s v did not split", p)
+		}
+		if !strings.Contains(ansi.Strip(h.m.View()), "vim · "+p+" k2") {
+			t.Fatalf("%s: split vim should keep the remapped prefix hint:\n%s", p, ansi.Strip(h.m.View()))
 		}
 		h.keys("ctrl+left")
 		if p == "ctrl+\\" {
@@ -383,8 +392,12 @@ func TestKustomizeAndEditSuccessInline(t *testing.T) {
 	h := newEdHarness(t, m)
 	h.keys("enter")
 	h.pump(func() bool { return strings.Contains(h.screen(), "- web.yaml") }, "vim on the kustomization")
-	if !strings.Contains(ansi.Strip(h.m.View()), "vim kustomization.yaml · vim") {
-		t.Fatalf("title:\n%s", ansi.Strip(h.m.View()))
+	view := ansi.Strip(h.m.View())
+	if strings.Contains(view, "╭") || strings.Contains(view, "vim kustomization.yaml · vim") {
+		t.Fatalf("alone vim should have no frames:\n%s", view)
+	}
+	if !strings.Contains(view, "- web.yaml") {
+		t.Fatalf("vim body missing:\n%s", view)
 	}
 	time.Sleep(50 * time.Millisecond)
 	h.typeText(":q")
@@ -449,3 +462,55 @@ spec:
   - name: nginx
     image: nginx:1.27
 `
+
+func TestInlineVimFramesOnlyWhenSplit(t *testing.T) {
+	needVim(t)
+	m := newTestModel(t, testEnv(t), nil)
+	m.stage, m.subject, m.logText = "view", "notes", "hello from k2\nsecond line\n"
+	h := newEdHarness(t, m)
+	h.keys("v")
+	h.pump(func() bool { return strings.Contains(h.screen(), "hello from k2") }, "vim to show the text")
+	if !h.m.editorBare() {
+		t.Fatal("single pane should be frameless")
+	}
+
+	next, cmd := h.m.split(true)
+	h.m = next.(model)
+	if cmd != nil {
+		h.run(cmd)
+	}
+	h.m.refit()
+	if h.m.editorBare() {
+		t.Fatal("split vim should stay in a framed pane")
+	}
+	view := ansi.Strip(h.m.View())
+	if !strings.Contains(view, "╭") || !strings.Contains(view, "vim · ctrl+a") {
+		t.Fatalf("split vim should keep frames:\n%s", view)
+	}
+	h.m.lastPane()
+	ew, eh := h.m.editorSize(h.m.logID)
+	if !h.m.ed.live() || h.m.ed.kind != "vim" {
+		t.Fatal("should be back on the vim pane")
+	}
+	if ew >= h.m.width && eh >= h.m.height {
+		t.Fatalf("split editor %dx%d should be smaller than %dx%d", ew, eh, h.m.width, h.m.height)
+	}
+
+	h.m.zoom = true
+	h.m.refit()
+	if !h.m.editorBare() {
+		t.Fatal("zoomed vim should be frameless")
+	}
+	view = ansi.Strip(h.m.View())
+	if strings.Contains(view, "╭") || strings.Contains(view, "ctrl+a k2") {
+		t.Fatalf("zoomed vim should have no frames:\n%s", view)
+	}
+	ew, eh = h.m.editorSize(h.m.logID)
+	if ew != h.m.width || eh != h.m.height {
+		t.Fatalf("zoomed vim size %dx%d, terminal %dx%d", ew, eh, h.m.width, h.m.height)
+	}
+	w, ht := h.m.ed.t.Size()
+	if w != ew || ht != eh {
+		t.Fatalf("pty %dx%d, size %dx%d", w, ht, ew, eh)
+	}
+}

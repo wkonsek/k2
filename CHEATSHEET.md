@@ -597,6 +597,9 @@ the jump keys.
 
 ## In-pane vim / shell
 
+vim stays in the pane when the screen is split. When the pane is zoomed (`Z`) or is the only pane, it uses the full terminal with no k2 frames (so a mouse selection does not copy the border). `ui.editor_inline: false` always opens vim as a fullscreen process.
+
+
 | Key | Config | What it does |
 |---|---|---|
 | any key | — | goes to vim / the shell |

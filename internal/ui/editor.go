@@ -32,7 +32,35 @@ type editor struct {
 
 func (e *editor) live() bool { return e != nil && !e.done }
 
+func (m model) editorBare() bool {
+	return m.editorBareFor(m.logID)
+}
+
+func (m model) editorWouldBeBare(kind string) bool {
+	if !m.cfg.UI.EditorInline || kind == "" || kind == "shell" {
+		return false
+	}
+	return m.zoom || len(m.tabIDs()) <= 1
+}
+
+func (m model) editorBareFor(id string) bool {
+	if !m.cfg.UI.EditorInline || id == "" {
+		return false
+	}
+	ed := m.ed
+	if id != m.logID {
+		ed = m.paneEditor(id)
+	}
+	if !ed.live() {
+		return false
+	}
+	return m.editorWouldBeBare(ed.kind)
+}
+
 func (m model) editorSize(id string) (w, h int) {
+	if m.editorBareFor(id) {
+		return max(m.width, 2), max(m.height, 1)
+	}
 	if m.zoom && id == m.logID && m.ed.live() && m.ed.kind == "shell" {
 		h = m.height - m.tabBarRows() - 1
 		if h < 1 {
@@ -54,6 +82,9 @@ func (m model) runEditor(kind, label, name, cleanup string, mk func() *exec.Cmd,
 		return m, tea.ExecProcess(mk(), done)
 	}
 	w, h := m.editorSize(m.logID)
+	if m.editorWouldBeBare(kind) {
+		w, h = max(m.width, 2), max(m.height, 1)
+	}
 	t, err := paneterm.Start(m.logID, mk(), w, h)
 	if err != nil {
 		m.status = "inline editor unavailable (" + err.Error() + "); using the full terminal"

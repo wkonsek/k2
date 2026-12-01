@@ -84,7 +84,7 @@
 #   animations: true
 #   toasts: true
 #   toast_seconds: 3          # 1..30
-#   editor_inline: true       # false opens vim fullscreen
+#   editor_inline: true       # in-pane vim; no frames when zoomed or alone. false always opens vim fullscreen
 #   active_border: thick      # thick (default) | normal | double
 #   dim_inactive: false
 #   cluster_info: true

@@ -700,6 +700,10 @@ func (m model) View() string {
 	if m.copy != nil {
 		return m.copyView()
 	}
+	if m.editorBare() && m.dlg == nil && !m.pfOn && !m.prefixOn {
+		w, h := m.editorSize(m.logID)
+		return m.ed.body(true, w, h, m.cfg.Keys.Back.Label())
+	}
 	out := m.withDialog(m.withPopup(m.screen()))
 	if m.paintBg {
 		out = paintBackground(out, m.width, m.height)
