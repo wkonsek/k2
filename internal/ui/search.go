@@ -25,12 +25,31 @@ func (m model) submitSearch() (tea.Model, tea.Cmd) {
 	}
 	again := strings.EqualFold(text, m.vs.search)
 	m.vs.search = text
-	lines := m.visualLines(m.viewerWidth())
+	w := m.viewerWidth()
 	low := strings.ToLower(text)
 	var hits []int
-	for i, l := range lines {
-		if strings.Contains(strings.ToLower(ansi.Strip(l.text)), low) {
-			hits = append(hits, i)
+	total := 0
+	if m.paintsViewport() {
+		c := m.visLayout(w)
+		total = c.count
+		vis := 0
+		for i, raw := range c.raw {
+			if strings.Contains(strings.ToLower(raw), low) {
+				hits = append(hits, vis)
+			}
+			if c.wraps != nil && i < len(c.wraps) {
+				vis += c.wraps[i]
+			} else {
+				vis++
+			}
+		}
+	} else {
+		lines := m.visualLines(w)
+		total = len(lines)
+		for i, l := range lines {
+			if strings.Contains(strings.ToLower(ansi.Strip(l.text)), low) {
+				hits = append(hits, i)
+			}
 		}
 	}
 	if len(hits) == 0 {
@@ -38,7 +57,7 @@ func (m model) submitSearch() (tea.Model, tea.Cmd) {
 		return m, m.notify(toneWarn, m.status)
 	}
 
-	from := m.viewTop(len(lines), m.textRows())
+	from := m.viewTop(total, m.textRows())
 	if again {
 		from = m.vs.searchAt + 1
 	}
@@ -52,10 +71,12 @@ func (m model) submitSearch() (tea.Model, tea.Cmd) {
 	m.vs.searchAt = hits[at]
 	m.logStick = false
 	m.logAt = hits[at]
-	if maxTop := len(lines) - m.textRows(); m.logAt > maxTop && maxTop > 0 {
+	if maxTop := total - m.textRows(); m.logAt > maxTop && maxTop > 0 {
 		m.logAt = maxTop
 	}
-	m.pinLog(lines, m.logAt)
+	if !m.paintsViewport() {
+		m.pinLog(m.visualLines(w), m.logAt)
+	}
 	m.status = fmt.Sprintf("%s: match %d of %d · %s again for the next", text, at+1, len(hits), m.cfg.Keys.Search.Short())
 	return m, nil
 }

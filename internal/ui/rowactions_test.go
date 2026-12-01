@@ -86,7 +86,7 @@ func actionCluster() *shell.Fake {
 	}}
 }
 
-func trueColor(t *testing.T) {
+func trueColor(t testing.TB) {
 	t.Helper()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })

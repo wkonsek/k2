@@ -597,9 +597,15 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case km.Bottom.Has(key):
 			if m.viewing() && !filtering {
-				m.logStick = true
-				m.clearLogHold()
-				m.flushPending()
+				if m.canFollow() {
+					m.logStick = true
+					m.clearLogHold()
+					m.flushPending()
+				} else {
+					m.logStick = false
+					total := m.visualCount(m.viewerWidth())
+					m.logAt = max(0, total-m.textRows())
+				}
 				return m, nil
 			}
 		case km.KustomizePath.Has(key) && (m.stage == "kdir" || m.stage == "kust") && !filtering:

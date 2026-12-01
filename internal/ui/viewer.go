@@ -99,15 +99,24 @@ func (m model) textLines() []string {
 }
 
 func (m *model) scroll(delta int) {
-	vis := m.visualLines(m.viewerWidth())
+	w := m.viewerWidth()
+	if m.paintsViewport() {
+		m.scrollOffset(delta, m.visualCount(w))
+		return
+	}
+	vis := m.visualLines(w)
 	total := len(vis)
 	rows := m.textRows()
 	maxTop := total - rows
 	if maxTop < 1 {
-		m.logStick = true
+		if m.canFollow() {
+			m.logStick = true
+			m.clearLogHold()
+			m.flushPending()
+		} else {
+			m.logStick = false
+		}
 		m.logAt = 0
-		m.clearLogHold()
-		m.flushPending()
 		return
 	}
 	top := m.shownTop(vis, rows)
@@ -116,10 +125,16 @@ func (m *model) scroll(delta int) {
 		top = 0
 	}
 	if top >= maxTop {
-		m.logStick = true
-		m.logAt = 0
-		m.clearLogHold()
-		m.flushPending()
+		top = maxTop
+		if m.canFollow() {
+			m.logStick = true
+			m.logAt = 0
+			m.clearLogHold()
+			m.flushPending()
+			return
+		}
+		m.logStick = false
+		m.logAt = top
 		return
 	}
 	m.logStick = false
@@ -127,12 +142,32 @@ func (m *model) scroll(delta int) {
 	m.pinLog(vis, top)
 }
 
+func (m *model) scrollOffset(delta, total int) {
+	rows := m.textRows()
+	maxTop := total - rows
+	if maxTop < 1 {
+		m.logStick = false
+		m.logAt = 0
+		return
+	}
+	top := m.viewTop(total, rows)
+	top += delta
+	if top < 0 {
+		top = 0
+	}
+	if top > maxTop {
+		top = maxTop
+	}
+	m.logStick = false
+	m.logAt = top
+}
+
 func (m model) viewTop(total, rows int) int {
 	if total <= rows {
 		return 0
 	}
 	top := m.logAt
-	if m.logStick {
+	if m.logStick && m.canFollow() {
 		top = total - rows
 	}
 	return max(0, min(top, total-rows))
@@ -143,7 +178,7 @@ func (m model) shownTop(lines []vline, rows int) int {
 	if total <= rows {
 		return 0
 	}
-	if m.logStick {
+	if m.logStick && m.canFollow() {
 		return total - rows
 	}
 	if m.vs.logHold && (m.stage == "logs" || m.stage == "mlogs") {
@@ -221,11 +256,20 @@ func (m model) logsBody(innerW int) string {
 	if m.stage == "logs" && !m.vs.logPrev && strings.TrimSpace(m.logText) == "" && !m.vs.logErr {
 		return dimStyle.Render("follow    "+m.scrollKeys()) + "\n\n" + itemStyle.Render("no log lines yet, waiting\u2026") + "\n"
 	}
-	lines := m.visualLines(innerW)
 	rows := m.textRows()
-	top := m.shownTop(lines, rows)
-	end := min(len(lines), top+rows)
-	shown := lines[top:end]
+	var shown []vline
+	var top, total int
+	if m.paintsViewport() {
+		total = m.visualCount(innerW)
+		top = m.viewTop(total, rows)
+		shown = m.visualWindow(innerW, top, rows)
+	} else {
+		lines := m.visualLines(innerW)
+		total = len(lines)
+		top = m.shownTop(lines, rows)
+		end := min(total, top+rows)
+		shown = lines[top:end]
+	}
 	logical := m.logicalLines(innerW)
 	wrapNote := m.wrapNote()
 	var b strings.Builder
@@ -248,7 +292,7 @@ func (m model) logsBody(innerW int) string {
 	}
 	if m.stage == "yaml" || m.stage == "view" || m.stage == "kout" || m.stage == "describe" || m.stage == "pulse" || m.stage == "hdiff" || m.stage == "htpl" || m.stage == "kindlog" {
 		mark := m.scrollKeys()
-		if len(lines) > rows {
+		if total > rows {
 			mark = fmt.Sprintf("%s  %d-%d", m.scrollKeys(), top+1, top+len(shown))
 		}
 		mark += "    " + wrapNote

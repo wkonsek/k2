@@ -66,9 +66,14 @@ func TestDescribePod(t *testing.T) {
 		t.Fatalf("view:\n%s", view)
 	}
 
+	total := m.visualCount(m.viewerWidth())
+	rows := m.textRows()
 	m = press(t, m, "j")
-	if m.logAt == 0 && !m.logStick {
+	if total > rows && m.logAt == 0 {
 		t.Fatal("j did not scroll")
+	}
+	if m.logStick {
+		t.Fatal("describe should not auto-follow")
 	}
 	for _, back := range []string{"esc", "q"} {
 		m2 := press(t, m, back)

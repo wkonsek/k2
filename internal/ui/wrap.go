@@ -25,6 +25,9 @@ type visCache struct {
 	extra   string
 	marks   []int
 	lines   []vline
+	raw     []string
+	wraps   []int
+	count   int
 	logical int
 }
 
@@ -86,9 +89,32 @@ func (m model) visHit(innerW int) *visCache {
 	return nil
 }
 
+func (m model) paintsViewport() bool {
+	switch m.stage {
+	case "yaml", "kout", "pulse", "hdiff", "htpl", "kindlog":
+		return true
+	case "view":
+		return m.secretMode() != "cert"
+	}
+	return false
+}
+
+func (m model) canFollow() bool {
+	return m.stage == "logs" || m.stage == "mlogs" || m.stage == "kindlog"
+}
+
 func (m model) visualLines(innerW int) []vline {
-	if c := m.visHit(innerW); c != nil {
+	if c := m.visHit(innerW); c != nil && c.lines != nil {
 		return c.lines
+	}
+	if m.paintsViewport() {
+		c := m.visLayout(innerW)
+		if c.lines != nil {
+			return c.lines
+		}
+		lines := m.visualWindow(innerW, 0, c.count)
+		c.lines = lines
+		return lines
 	}
 	logical := m.textLines()
 	lines := m.buildVisualFrom(logical, innerW)
@@ -96,7 +122,8 @@ func (m model) visualLines(innerW int) []vline {
 		m.vis[m.logID] = &visCache{
 			text: m.logText, w: innerW, wrap: m.wrapping(), stage: m.stage,
 			theme: m.themeName, mode: m.ran.mode, extra: m.visExtra(),
-			marks: cloneMarks(m.visMarks()), lines: lines, logical: len(logical),
+			marks: cloneMarks(m.visMarks()), lines: lines, raw: logical,
+			count: len(lines), logical: len(logical),
 		}
 	}
 	return lines
@@ -106,7 +133,200 @@ func (m model) logicalLines(innerW int) int {
 	if c := m.visHit(innerW); c != nil {
 		return c.logical
 	}
+	if m.paintsViewport() {
+		return m.visLayout(innerW).logical
+	}
 	return len(m.textLines())
+}
+
+func (m model) visualCount(innerW int) int {
+	if m.paintsViewport() {
+		return m.visLayout(innerW).count
+	}
+	if c := m.visHit(innerW); c != nil {
+		if c.count > 0 {
+			return c.count
+		}
+		return len(c.lines)
+	}
+	return len(m.visualLines(innerW))
+}
+
+func (m model) visLayout(innerW int) *visCache {
+	if c := m.visHit(innerW); c != nil && (c.count > 0 || c.raw != nil || c.lines != nil) {
+		if c.count == 0 {
+			if len(c.lines) > 0 {
+				c.count = len(c.lines)
+			} else if c.wraps == nil {
+				c.count = len(c.raw)
+			}
+		}
+		return c
+	}
+	logical := m.textLines()
+	width := innerW
+	wraps := make([]int, len(logical))
+	count := 0
+	anyWrap := false
+	for i, s := range logical {
+		n := 1
+		if m.wrapsLine(s) {
+			anyWrap = true
+			n = len(wrapLine(s, width))
+			if n < 1 {
+				n = 1
+			}
+		}
+		wraps[i] = n
+		count += n
+	}
+	if !anyWrap {
+		wraps = nil
+		count = len(logical)
+	}
+	c := &visCache{
+		text: m.logText, w: innerW, wrap: m.wrapping(), stage: m.stage,
+		theme: m.themeName, mode: m.ran.mode, extra: m.visExtra(),
+		marks: cloneMarks(m.visMarks()), raw: logical, wraps: wraps,
+		count: count, logical: len(logical),
+	}
+	if m.vis == nil {
+		m.vis = map[string]*visCache{}
+	}
+	m.vis[m.logID] = c
+	return c
+}
+
+func (c *visCache) logicalAtVis(vis int) (line, sub int) {
+	if c == nil || len(c.raw) == 0 {
+		return 0, 0
+	}
+	if vis < 0 {
+		vis = 0
+	}
+	if c.wraps == nil {
+		if vis >= len(c.raw) {
+			return len(c.raw) - 1, 0
+		}
+		return vis, 0
+	}
+	for i, h := range c.wraps {
+		if vis < h {
+			return i, vis
+		}
+		vis -= h
+	}
+	return len(c.raw) - 1, 0
+}
+
+func (c *visCache) visAtLogical(line int) int {
+	if c == nil || line <= 0 {
+		return 0
+	}
+	if c.wraps == nil {
+		return line
+	}
+	n := 0
+	for i := 0; i < line && i < len(c.wraps); i++ {
+		n += c.wraps[i]
+	}
+	return n
+}
+
+func (m model) visualWindow(innerW, top, n int) []vline {
+	if n <= 0 {
+		return nil
+	}
+	c := m.visLayout(innerW)
+	if top < 0 {
+		top = 0
+	}
+	if c.lines != nil {
+		end := min(len(c.lines), top+n)
+		if top >= end {
+			return nil
+		}
+		return c.lines[top:end]
+	}
+	if top >= c.count {
+		return nil
+	}
+	line, sub := c.logicalAtVis(top)
+	var out []vline
+	for line < len(c.raw) && len(out) < n {
+		rows := m.paintLine(c.raw[line], line, innerW)
+		if sub > 0 {
+			if sub < len(rows) {
+				rows = rows[sub:]
+			} else {
+				rows = nil
+			}
+			sub = 0
+		}
+		need := n - len(out)
+		if len(rows) > need {
+			rows = rows[:need]
+		}
+		out = append(out, rows...)
+		line++
+	}
+	return out
+}
+
+func clipPlain(s string, width int) string {
+	if width < 1 {
+		return ""
+	}
+	if isASCII(s) {
+		if len(s) <= width {
+			return s
+		}
+		return s[:width]
+	}
+	if ansi.StringWidth(s) <= width {
+		return s
+	}
+	return ansi.Truncate(s, width, "")
+}
+
+func (m model) paintLine(raw string, idx, width int) []vline {
+	if !m.wrapsLine(raw) {
+		shown := raw
+		if width > 0 {
+			shown = clipPlain(raw, width)
+		}
+		return []vline{{text: m.colorLine(shown), num: idx}}
+	}
+	parts := wrapLine(raw, width)
+	out := make([]vline, len(parts))
+	for j, row := range parts {
+		n := idx
+		if j > 0 {
+			n = -1
+		}
+		out[j] = vline{text: m.colorLine(row), num: n}
+	}
+	return out
+}
+
+func (m model) colorLine(raw string) string {
+	switch m.stage {
+	case "yaml":
+		return colorYAML(raw)
+	case "kout":
+		return colorOut(raw, m.ran.mode)
+	case "pulse":
+		return colorPulse(raw)
+	case "hdiff", "htpl":
+		if m.stage == "htpl" && !strings.HasPrefix(raw, "+") && !strings.HasPrefix(raw, "-") && !strings.HasPrefix(raw, "=== ") && !strings.HasPrefix(raw, "@@") {
+			if strings.HasPrefix(raw, "#") {
+				return dimStyle.Render(raw)
+			}
+			return colorYAML(raw)
+		}
+		return colorHelmDiff(raw)
+	}
+	return raw
 }
 
 func (m model) dropVis(id string) {
@@ -514,22 +734,35 @@ func breakAt(plain string, lim int) int {
 
 func (m *model) toggleWrap() {
 	w := m.viewerWidth()
-	before := m.visualLines(w)
 	topLine := 0
-	if !m.logStick && len(before) > 0 {
-		at := m.viewTop(len(before), m.textRows())
-		for at > 0 && before[at].num < 0 {
-			at--
+	follow := m.logStick && m.canFollow()
+	if !follow {
+		if m.paintsViewport() {
+			c := m.visLayout(w)
+			topLine, _ = c.logicalAtVis(m.viewTop(c.count, m.textRows()))
+		} else {
+			before := m.visualLines(w)
+			if len(before) > 0 {
+				at := m.viewTop(len(before), m.textRows())
+				for at > 0 && before[at].num < 0 {
+					at--
+				}
+				topLine = max(before[at].num, 0)
+			}
 		}
-		topLine = max(before[at].num, 0)
 	}
 	m.vs.wrapFlip = !m.vs.wrapFlip
+	m.dropVis(m.logID)
 	state := "off"
 	if m.wrapping() {
 		state = "on"
 	}
 	m.status = "wrap " + state
-	if m.logStick {
+	if follow {
+		return
+	}
+	if m.paintsViewport() {
+		m.logAt = m.visLayout(w).visAtLogical(topLine)
 		return
 	}
 	for i, l := range m.visualLines(w) {
