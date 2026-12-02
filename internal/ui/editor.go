@@ -421,11 +421,11 @@ func (m model) shellOrigin() (x, y, w, h int) {
 		return 0, m.tabBarRows(), w, h
 	}
 	px, py := m.mainOrigin()
-	r, ok := m.rects(m.tab)[m.logID]
-	if !ok {
-		return px, m.tabBarRows() + py, w, h
+	x, y = px+3, m.tabBarRows()+py+2
+	if r, ok := m.rects(m.tab)[m.logID]; ok {
+		x, y = px+r.X+3, m.tabBarRows()+py+r.Y+2
 	}
-	return px + r.X + 2, m.tabBarRows() + py + r.Y + 1, w, h
+	return x, y, w, h
 }
 
 func (m model) enterShellCopy() (model, tea.Cmd) {
