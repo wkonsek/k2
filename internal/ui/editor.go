@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -24,6 +25,8 @@ type editor struct {
 	drag   bool
 	ax, ay int
 	bx, by int
+	mx, my int
+	dragN  int
 	done   bool
 	code   int
 	screen string
@@ -323,6 +326,9 @@ func (m model) noteShellScroll(n int) {
 		n = maxN
 	}
 	m.ed.scroll = n
+	if m.ed.drag {
+		return
+	}
 	m.ed.mark = false
 	if n == 0 {
 		m.status = "shell · pgup scrolls · " + m.cfg.Keys.Prefix.Label() + " y copies"
@@ -350,6 +356,10 @@ func (m model) mouseForShells() tea.Cmd {
 	return tea.DisableMouse
 }
 
+type shellDragTickMsg struct{ n int }
+
+const shellDragTick = 50 * time.Millisecond
+
 func (m model) shellWheel(msg tea.MouseMsg) (model, tea.Cmd) {
 	if m.ed == nil || !m.ed.live() || m.ed.kind != "shell" || m.ed.t.AltScreen() {
 		return m, nil
@@ -371,31 +381,39 @@ func (m model) shellWheel(msg tea.MouseMsg) (model, tea.Cmd) {
 }
 
 func (m model) shellDrag(msg tea.MouseMsg) (model, tea.Cmd) {
-	x, y, ok := m.shellCell(msg.X, msg.Y)
 	switch {
 	case msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft:
+		x, y, ok := m.shellCell(msg.X, msg.Y)
 		if !ok {
 			return m, nil
 		}
 		m.ed.drag = true
 		m.ed.mark = true
-		m.ed.ax, m.ed.ay, m.ed.bx, m.ed.by = x, y, x, y
+		m.ed.mx, m.ed.my = msg.X, msg.Y
+		row := m.ed.t.DocRow(m.ed.scroll, y)
+		m.ed.ax, m.ed.ay, m.ed.bx, m.ed.by = x, row, x, row
 		return m, nil
+	case m.ed.drag && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown):
+		delta := 3
+		if msg.Button == tea.MouseButtonWheelDown {
+			delta = -3
+		}
+		m.ed.mx, m.ed.my = msg.X, msg.Y
+		m.noteShellScroll(m.ed.scroll + delta)
+		return m, m.shellDragPoint(msg.X, msg.Y)
 	case m.ed.drag && msg.Action == tea.MouseActionMotion:
-		if ok {
-			m.ed.bx, m.ed.by = x, y
-		}
-		return m, nil
+		m.ed.mx, m.ed.my = msg.X, msg.Y
+		return m, m.shellDragPoint(msg.X, msg.Y)
 	case m.ed.drag && msg.Action == tea.MouseActionRelease:
+		m.ed.dragN++
+		x, y, _, _ := m.shellClamp(msg.X, msg.Y)
+		m.ed.bx, m.ed.by = x, m.ed.t.DocRow(m.ed.scroll, y)
 		m.ed.drag = false
-		if ok {
-			m.ed.bx, m.ed.by = x, y
-		}
 		if m.ed.ax == m.ed.bx && m.ed.ay == m.ed.by {
 			m.ed.mark = false
 			return m, nil
 		}
-		text := strings.TrimSpace(m.ed.t.Selected(m.ed.scroll, m.ed.ax, m.ed.ay, m.ed.bx, m.ed.by))
+		text := strings.TrimSpace(m.ed.t.Selected(m.ed.ax, m.ed.ay, m.ed.bx, m.ed.by))
 		if text == "" {
 			m.ed.mark = false
 			return m, nil
@@ -406,13 +424,63 @@ func (m model) shellDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 	}
 }
 
+func (m model) shellDragTick(msg shellDragTickMsg) (model, tea.Cmd) {
+	if m.ed == nil || !m.ed.drag || msg.n != m.ed.dragN {
+		return m, nil
+	}
+	return m, m.shellDragPoint(m.ed.mx, m.ed.my)
+}
+
+func (m model) shellDragPoint(px, py int) tea.Cmd {
+	if m.ed == nil || !m.ed.drag {
+		return nil
+	}
+	x, y, edge, past := m.shellClamp(px, py)
+	if edge != 0 {
+		lines := 1 + past/3
+		if lines > 4 {
+			lines = 4
+		}
+		before := m.ed.scroll
+		m.noteShellScroll(m.ed.scroll - edge*lines)
+		if m.ed.scroll == before {
+			edge = 0
+		}
+	}
+	m.ed.bx, m.ed.by = x, m.ed.t.DocRow(m.ed.scroll, y)
+	if edge == 0 {
+		return nil
+	}
+	m.ed.dragN++
+	n := m.ed.dragN
+	return tea.Tick(shellDragTick, func(time.Time) tea.Msg { return shellDragTickMsg{n: n} })
+}
+
 func (m model) shellCell(px, py int) (x, y int, ok bool) {
+	x, y, edge, _ := m.shellClamp(px, py)
+	return x, y, edge == 0 && m.shellInside(px, py)
+}
+
+func (m model) shellInside(px, py int) bool {
+	ox, oy, w, h := m.shellOrigin()
+	x, y := px-ox, py-oy
+	return x >= 0 && y >= 0 && x < w && y < h
+}
+
+func (m model) shellClamp(px, py int) (x, y, edge, past int) {
 	ox, oy, w, h := m.shellOrigin()
 	x, y = px-ox, py-oy
-	if x < 0 || y < 0 || x >= w || y >= h {
-		return 0, 0, false
+	if y < 0 {
+		edge, past, y = -1, -y, 0
+	} else if y >= h {
+		edge, past, y = 1, y-h+1, h-1
 	}
-	return x, y, true
+	if x < 0 {
+		x = 0
+	} else if x >= w {
+		x = w - 1
+	}
+	return x, y, edge, past
 }
 
 func (m model) shellOrigin() (x, y, w, h int) {

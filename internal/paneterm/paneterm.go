@@ -286,7 +286,7 @@ func (t *Term) viewAt(cursor bool, up, x0, y0, x1, y1 int) string {
 		}
 		if mark {
 			for x := range w {
-				if !cellSelected(x, y, x0, y0, x1, y1) {
+				if !cellSelected(x, idx, x0, y0, x1, y1) {
 					continue
 				}
 				c := &line[x]
@@ -356,22 +356,19 @@ func (t *Term) Transcript() string {
 	return strings.Join(lines, "\n")
 }
 
-func (t *Term) Selected(up, x0, y0, x1, y1 int) string {
+func (t *Term) Selected(x0, y0, x1, y1 int) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	w, h := t.w, t.h
 	sb := t.emu.ScrollbackLen()
-	if t.emu.IsAltScreen() {
-		up = 0
-	}
-	up = max(0, min(up, sb))
 	if y0 > y1 || (y0 == y1 && x0 > x1) {
 		x0, y0, x1, y1 = x1, y1, x0, y0
 	}
-	y0, y1 = max(0, y0), min(h-1, y1)
+	last := sb + h - 1
+	y0, y1 = max(0, y0), min(last, y1)
 	var rows []string
 	for y := y0; y <= y1; y++ {
-		row := []rune(t.rowString(sb-up+y, sb, w))
+		row := []rune(t.rowString(y, sb, w))
 		a, b := 0, len(row)
 		if y == y0 {
 			a = min(x0, len(row))
@@ -385,6 +382,17 @@ func (t *Term) Selected(up, x0, y0, x1, y1 int) string {
 		rows = append(rows, strings.TrimRight(string(row[a:b]), " "))
 	}
 	return strings.Join(rows, "\n")
+}
+
+func (t *Term) DocRow(up, y int) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	sb := t.emu.ScrollbackLen()
+	if t.emu.IsAltScreen() {
+		up = 0
+	}
+	up = max(0, min(up, sb))
+	return sb - up + y
 }
 
 func (t *Term) rowString(idx, sb, w int) string {

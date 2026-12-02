@@ -346,6 +346,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 
+	case shellDragTickMsg:
+		return m.shellDragTick(msg)
 	case tea.MouseMsg:
 		if m.dlg != nil && m.dlg.act == "help" {
 			return m.helpWheel(msg)

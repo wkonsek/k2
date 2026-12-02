@@ -728,13 +728,16 @@ are not revoked.
 
 **In-pane vim and shells.** All keys go to the program except
 `ctrl+arrows` and the prefix (`Z` or `ctrl+a z` zooms, `ctrl+a x` close,
-`ctrl+a Q` quit …). vim follows splits and resizes. When the pane is
-zoomed (`Z`) or is the only pane, vim uses the whole terminal with no k2
-frames, so a mouse selection does not pick up the border. Cluster edit
-opens a pretty-printed YAML buffer in vim and applies the object only
-when it actually changed. A failed edit leaves its last screen for you to
-read. Quitting k2 kills all editors. `ui.editor_inline: false` always
-opens vim as a fullscreen process instead.
+`ctrl+a Q` quit …). Drag in a shell to copy; dragging past the top or
+bottom, or the mouse wheel, scrolls the scrollback so a longer log can
+be copied. A program that uses the mouse (vim, less) keeps it. vim
+follows splits and resizes. When the pane is zoomed (`Z`) or is the only
+pane, vim uses the whole terminal with no k2 frames, so a mouse
+selection does not pick up the border. Cluster edit opens a
+pretty-printed YAML buffer in vim and applies the object only when it
+actually changed. A failed edit leaves its last screen for you to read.
+Quitting k2 kills all editors. `ui.editor_inline: false` always opens vim
+as a fullscreen process instead.
 
 ### Port-forwards
 
