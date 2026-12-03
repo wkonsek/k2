@@ -355,7 +355,7 @@ OLM)` or `(not OpenShift)`.
 
 ### Tables, pods, workloads
 
-Every table live-refreshes, with a counting AGE column. `/` filters;
+Every table live-refreshes, with a counting AGE column, and uses the full pane width. `/` filters;
 `>` / `<` sort by the next / previous column, `=` flips the direction.
 `0` toggles all namespaces (the selected object stays selected;
 remembered per pane). `pgdown` / `}` and `pgup` / `{` page. `w` / `W`

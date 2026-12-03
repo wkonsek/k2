@@ -130,7 +130,80 @@ func balanceWidths(widths []int, heads []string, flex, protect, width int) []int
 			sum--
 		}
 	}
+	if sum < budget {
+		w = giveLeftover(w, heads, flex, budget-sum)
+	}
 	return w
+}
+
+func expandWeight(heads []string, i, flex int) int {
+	if i == flex {
+		return 4
+	}
+	h := ""
+	if i < len(heads) {
+		h = heads[i]
+	}
+	switch h {
+	case "NAMESPACE", "MESSAGE", "NAME":
+		return 3
+	case "READY", "AGE", "RESTARTS", "PF", "STATUS", "TYPE", "DATA",
+		"UP-TO-DATE", "AVAILABLE", "INIT", "CREATED AT", "LAST SEEN",
+		"CPU", "MEM", "%CPU/R", "%MEM/R", "%CPU/L", "%MEM/L", "CPU/R:L", "MEM/R:L",
+		"PROBES(L:R)", "PORTS", "PORT(S)", "CLUSTER-IP", "EXTERNAL-IP":
+		return 0
+	default:
+		return 1
+	}
+}
+
+func giveLeftover(w []int, heads []string, flex, leftover int) []int {
+	if leftover <= 0 {
+		return w
+	}
+	out := append([]int(nil), w...)
+	var idxs []int
+	weights := make([]int, len(out))
+	total := 0
+	for i, width := range out {
+		if width <= 0 {
+			continue
+		}
+		idxs = append(idxs, i)
+		weights[i] = expandWeight(heads, i, flex)
+		total += weights[i]
+	}
+	if len(idxs) == 0 {
+		return out
+	}
+	if total == 0 {
+		target := flex
+		if target < 0 || target >= len(out) || out[target] <= 0 {
+			target = idxs[0]
+		}
+		out[target] += leftover
+		return out
+	}
+	given := 0
+	for _, i := range idxs {
+		add := leftover * weights[i] / total
+		out[i] += add
+		given += add
+	}
+	if rest := leftover - given; rest > 0 {
+		put := flex
+		if put < 0 || put >= len(out) || out[put] <= 0 {
+			put = idxs[0]
+			for _, i := range idxs {
+				if weights[i] > 0 {
+					put = i
+					break
+				}
+			}
+		}
+		out[put] += rest
+	}
+	return out
 }
 
 func sameWidths(a, b []int) bool {

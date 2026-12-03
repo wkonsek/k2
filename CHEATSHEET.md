@@ -135,6 +135,8 @@ API groups can be spelled out: `:gateways.networking.istio.io`,
 
 ## Resource tables (every list)
 
+Columns use the full pane width; extra space goes mainly to NAME and NAMESPACE.
+
 | Key | Config | What it does |
 |---|---|---|
 | `space` (` `) | `keys.mark` | select or unselect the row. `ctrl+d` deletes every selected row, `M` tails exactly those pods. With nothing selected, both keys keep their old behaviour. With rows selected, `q` or `esc` clears them all (`cleared N selections`); press again to go back or to clear a filter |

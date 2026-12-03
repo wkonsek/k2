@@ -70,20 +70,27 @@ func TestColumnWidthsFollowContent(t *testing.T) {
 		{"kube-system", "etcd-kindest-control-plane", "1/1", "Running", "28", "172.28.0.2", "kindest-control-plane", "13d"},
 	}
 	header, _, plain, widths, _, _, _ := renderTable(headers, rows, 3, 220)
-	want := []int{12, 29, 5, 7, 8, 11, 21, 7}
-	for i := range want {
-		if widths[i] != want[i] {
-			t.Fatalf("widths %v, want %v", widths, want)
-		}
+	natural := []int{12, 29, 5, 7, 8, 11, 21, 7}
+	if used := sum(widths) + 2*(len(widths)-1); used != 220 {
+		t.Fatalf("wide table uses %d, want 220; widths %v", used, widths)
 	}
-	if !strings.HasPrefix(header, "NAMESPACE     NAME                           READY  STATUS ") {
+	if ansi.StringWidth(header) != 220 || ansi.StringWidth(plain[0]) != 220 {
+		t.Fatalf("header/row %d/%d, want 220", ansi.StringWidth(header), ansi.StringWidth(plain[0]))
+	}
+	if widths[2] != natural[2] || widths[3] != natural[3] || widths[4] != natural[4] || widths[7] != natural[7] {
+		t.Fatalf("compact columns grew: %v", widths)
+	}
+	if widths[0] <= natural[0] || widths[1] <= natural[1] {
+		t.Fatalf("NAME/NAMESPACE did not take leftover: %v", widths)
+	}
+	if widths[1]-natural[1] < widths[0]-natural[0] || widths[1]-natural[1] < widths[6]-natural[6] {
+		t.Fatalf("NAME should get the most leftover: %v", widths)
+	}
+	if !strings.Contains(header, "NAMESPACE") || !strings.Contains(header, "READY  STATUS") {
 		t.Fatalf("header %q", header)
 	}
-	if !strings.Contains(plain[0], "cert-manager-58b7ddd96b-6klxw  1/1    Running  28 ") {
+	if !strings.Contains(plain[0], "cert-manager-58b7ddd96b-6klxw") || !strings.Contains(plain[0], "1/1") {
 		t.Fatalf("row %q", plain[0])
-	}
-	if w := ansi.StringWidth(plain[0]); w >= 150 {
-		t.Fatalf("row padded to %d cells", w)
 	}
 
 	_, _, _, narrow, _, _, _ := renderTable(headers, rows, 3, 100)
@@ -114,8 +121,11 @@ func TestColumnWidthsFollowContent(t *testing.T) {
 	reflowList(&lst, 220)
 	if it := lst.Items()[0].(item); true {
 		_, plain := paintRow(it.cells, it.widths, it.heads, it.colorCol, it.flex, it.dimCol, it.ageIdx, it.tones, it.meters)
-		if !strings.Contains(plain, "cert-manager-58b7ddd96b-6klxw  1/1") {
+		if !strings.Contains(plain, "cert-manager-58b7ddd96b-6klxw") || !strings.Contains(plain, "1/1") {
 			t.Fatalf("not restored: %q", plain)
+		}
+		if w := ansi.StringWidth(plain); w != 220 {
+			t.Fatalf("restored width %d, want 220", w)
 		}
 	}
 
@@ -137,4 +147,37 @@ func sum(xs []int) int {
 		t += x
 	}
 	return t
+}
+
+func TestTableFillsPaneWidth(t *testing.T) {
+	headers := []string{"NAMESPACE", "NAME", "READY", "STATUS", "RESTARTS", "IP", "NODE", "AGE"}
+	rows := [][]string{
+		{"cert-manager", "cert-manager-58b7ddd96b-6klxw", "1/1", "Running", "28", "10.244.0.16", "kindest-control-plane", "13d"},
+		{"kube-system", "etcd-kindest-control-plane", "1/1", "Running", "28", "172.28.0.2", "kindest-control-plane", "13d"},
+	}
+	for _, width := range []int{160, 200, 240} {
+		header, _, plain, widths, _, _, _ := renderTable(headers, rows, 3, width)
+		used := sum(widths) + 2*(len(widths)-1)
+		if used != width {
+			t.Errorf("width %d: used %d widths %v", width, used, widths)
+		}
+		if ansi.StringWidth(header) != width || ansi.StringWidth(plain[0]) != width {
+			t.Errorf("width %d: header %d row %d", width, ansi.StringWidth(header), ansi.StringWidth(plain[0]))
+		}
+		if !strings.HasPrefix(plain[0], "cert-manager") || !strings.HasSuffix(strings.TrimRight(plain[0], " "), "13d") {
+			t.Errorf("width %d: row not aligned: %q", width, plain[0])
+		}
+	}
+
+	generic := []string{"NAMESPACE", "NAME", "CREATED AT"}
+	grown, _, growPlain, gw, _, _, _ := renderTable(generic, [][]string{
+		{"metallb-system", "controller", "2026-12-01T20:28:56Z"},
+		{"local-path-storage", "local-path-provisioner", "2026-12-01T20:28:56Z"},
+	}, -1, 120)
+	if sum(gw)+2*(len(gw)-1) != 120 || gw[2] != ansi.StringWidth("2026-12-01T20:28:56Z") {
+		t.Fatalf("generic leftover %v", gw)
+	}
+	if ansi.StringWidth(grown) != 120 || !strings.Contains(growPlain[0], "controller") {
+		t.Fatalf("generic row %q", growPlain[0])
+	}
 }
