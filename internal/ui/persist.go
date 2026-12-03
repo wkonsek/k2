@@ -368,12 +368,9 @@ func (m *model) hydrate(sp state.Pane) paneSnap {
 		alt.content.SetItems(files)
 		alt.stage = "files"
 	case "pulse":
-		if ns == "" {
-			break
-		}
 		alt.stage = "pulse"
-		alt.subject = "pulse " + ns
-		alt.status = "pulse of " + ns
+		alt.subject = pulseTitle(ns)
+		alt.status = pulseTitle(ns)
 	case "helm":
 		alt.stage = "helm"
 		alt.vs.helmAll = sp.HelmAll

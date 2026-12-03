@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type pulseMsg struct {
@@ -31,12 +32,12 @@ func (m model) openPulse() (tea.Model, tea.Cmd) {
 		m.rememberView()
 	}
 	m.vs.vback = ""
-	scope := or(m.namespace, "all namespaces")
-	m.subject = "pulse " + scope
+	scope := or(m.namespace, "all")
+	m.subject = pulseTitle(scope)
 	m.logText = ""
 	m.logStick, m.logAt = false, 0
 	m.stage = "pulse"
-	m.status = "pulse of " + scope + " · refreshed every " + plural(max(1, m.cfg.UI.RefreshEvery), "second", "seconds")
+	m.status = pulseTitle(scope) + " · refreshed every " + plural(max(1, m.cfg.UI.RefreshEvery), "second", "seconds")
 	spin := m.startLoad("reading the cluster", false)
 	return m, tea.Batch(spin, pulseCmd(m.k, m.logID, m.load.token, false, m.kubeconfig, m.context, m.namespace))
 }
@@ -86,6 +87,7 @@ func (m *model) applyPulse(msg pulseMsg) tea.Cmd {
 			return
 		}
 		m.pulse = msg.pulse
+		m.notePulseSample(msg.at, msg.pulse)
 		tiles := msg.pulse.Tiles(msg.ns == "")
 		if m.vs.pulseSel >= len(tiles) {
 			m.vs.pulseSel = max(0, len(tiles)-1)
@@ -256,91 +258,69 @@ func (m *model) applyFailFilter(items []list.Item) []list.Item {
 	return filterPulseItems(items, m.vs.failIDs, m.vs.failText)
 }
 
+func pulseTitle(ns string) string {
+	if ns == "" {
+		ns = "all"
+	}
+	return "Pulses(" + ns + ")"
+}
+
+type pulseSample struct {
+	at             time.Time
+	cpuUsed, cpuOf float64
+	memUsed, memOf float64
+	ok             bool
+}
+
 const (
-	markOK   = markSquare + " "
-	markWarn = "▲ "
-	markErr  = "✖ "
-	markDim  = "· "
+	pulseChartWindow = time.Hour
+	pulseChartStep   = time.Minute
+	pulseAxisEvery   = 10 * time.Minute
 )
 
-func pulseCompact(width, height int) bool {
-	return width < 60 || height < 16
-}
-
-func pulseDigitRows(width, height int) int {
-	if pulseCompact(width, height) {
-		if height < 10 {
-			return 1
-		}
-		return 3
+func (m *model) notePulseSample(at time.Time, p kube.Pulse) {
+	if at.IsZero() {
+		at = now()
 	}
-	return 5
+	s := pulseSample{at: at, cpuUsed: p.CPUUsed, cpuOf: p.CPUOf, memUsed: p.MemUsed, memOf: p.MemOf, ok: p.Metrics}
+	if len(m.pulseHist) == 0 {
+		for i := int(pulseChartWindow / pulseChartStep); i >= 1; i-- {
+			t := at.Add(-time.Duration(i) * pulseChartStep)
+			m.pulseHist = append(m.pulseHist, pulseSample{at: t, cpuUsed: s.cpuUsed, cpuOf: s.cpuOf, memUsed: s.memUsed, memOf: s.memOf, ok: s.ok})
+		}
+	}
+	m.pulseHist = append(m.pulseHist, s)
+	cut := at.Add(-pulseChartWindow)
+	for len(m.pulseHist) > 0 && m.pulseHist[0].at.Before(cut) {
+		m.pulseHist = m.pulseHist[1:]
+	}
 }
 
-func pulseTileHeight(rows int) int {
-	if rows == 1 {
+func pulseTileHeight(_ int) int { return 6 }
+
+func pulseColCountFor(width, n int) int {
+	if n < 1 {
+		return 1
+	}
+	switch {
+	case width >= 40:
 		return 4
+	case width >= 2*14+1:
+		return 2
+	default:
+		return 1
 	}
-	return rows + 3
-}
-
-func fitPulseDigitRows(n, cols, width, height int) int {
-	if cols < 1 {
-		cols = 1
-	}
-	start := pulseDigitRows(width, height)
-	for _, rows := range []int{start, 5, 3, 1} {
-		if rows > start {
-			continue
-		}
-		r := (n + cols - 1) / cols
-		total := r*pulseTileHeight(rows) + max(0, r-1) + 4
-		if total <= height || rows == 1 {
-			return rows
-		}
-	}
-	return 1
-}
-
-func pulseMinTile(digitW, rows int) int {
-	minW := digitW + 6
-	if rows == 1 {
-		minW = max(12, digitW+8)
-	}
-	return max(12, minW)
 }
 
 func layoutPulseTiles(tiles []kube.PulseTile, width, height, sel int) (lines []string, cols int) {
 	if width < 8 || len(tiles) == 0 {
 		return nil, 1
 	}
-	rows := pulseDigitRows(width, height)
-	maxDigits := 1
-	for _, t := range tiles {
-		n := len(fmt.Sprintf("%d", t.Main))
-		if n > maxDigits {
-			maxDigits = n
-		}
-	}
-	digitW := pulseNumberWidth(pow10(maxDigits)-1, max(rows, 3))
-	if rows == 1 {
-		digitW = maxDigits
-	}
-	gap := 1
-	minW := pulseMinTile(digitW, rows)
-	for _, t := range tiles {
-		if n := lipgloss.Width(t.Label) + 2; n > minW {
-			minW = n
-		}
-	}
-	if minW > width {
-		minW = width
-	}
-	cols = max(1, (width+gap)/(minW+gap))
+	cols = pulseColCountFor(width, len(tiles))
 	if cols > len(tiles) {
 		cols = len(tiles)
 	}
-	rows = fitPulseDigitRows(len(tiles), cols, width, height)
+	gap := 1
 	base := (width - (cols-1)*gap) / cols
 	extra := (width - (cols-1)*gap) - base*cols
 	widths := make([]int, cols)
@@ -350,10 +330,7 @@ func layoutPulseTiles(tiles []kube.PulseTile, width, height, sel int) (lines []s
 			widths[i]++
 		}
 	}
-	tileH := rows + 3
-	if rows == 1 {
-		tileH = 4
-	}
+	tileH := pulseTileHeight(3)
 	var grid []string
 	for i := 0; i < len(tiles); i += cols {
 		end := min(len(tiles), i+cols)
@@ -362,7 +339,7 @@ func layoutPulseTiles(tiles []kube.PulseTile, width, height, sel int) (lines []s
 		var ws []int
 		for j, t := range rowTiles {
 			w := widths[j]
-			bodies = append(bodies, renderPulseTile(t, w, rows, sel == i+j))
+			bodies = append(bodies, renderPulseTile(t, w, 3, sel == i+j))
 			ws = append(ws, w)
 		}
 		for r := 0; r < tileH; r++ {
@@ -380,116 +357,58 @@ func layoutPulseTiles(tiles []kube.PulseTile, width, height, sel int) (lines []s
 			grid = append(grid, padVisual(b.String(), width))
 		}
 		if i+cols < len(tiles) {
-			grid = append(grid, strings.Repeat(" ", width))
+			need := pulseTileHeight(3) * ((len(tiles)-1)/cols + 1)
+			if need+((len(tiles)-1)/cols) <= height {
+				grid = append(grid, strings.Repeat(" ", width))
+			}
 		}
 	}
 	return grid, cols
 }
 
-func pow10(n int) int {
-	v := 1
-	for i := 0; i < n; i++ {
-		v *= 10
-	}
-	return v
-}
-
-func renderPulseTile(t kube.PulseTile, width, rows int, selected bool) []string {
+func renderPulseTile(t kube.PulseTile, width, _ int, selected bool) []string {
 	inner := max(1, width-2)
-	var digits []string
-	if rows == 1 {
-		digits = []string{fmt.Sprintf("%d", t.Main)}
-	} else {
-		digits = pulseNumber(t.Main, rows)
-	}
-	fail := ""
-	if t.Fail > 0 {
-		fail = fmt.Sprintf("%d", t.Fail)
-	}
-	failW := lipgloss.Width(fail)
-	digitW := 0
-	for _, d := range digits {
-		if w := lipgloss.Width(d); w > digitW {
-			digitW = w
+	live, ghost := pulseCountGlyphs(t.Main)
+	liveW, ghostW := 0, 0
+	for r := 0; r < 3; r++ {
+		if w := lipgloss.Width(live[r]); w > liveW {
+			liveW = w
+		}
+		if w := lipgloss.Width(ghost[r]); w > ghostW {
+			ghostW = w
 		}
 	}
-	contentW := digitW
-	if failW > 0 {
-		contentW += 1 + failW
-	}
+	contentW := liveW + ghostW
 	padL := max(0, (inner-contentW)/2)
-	var innerLines []string
-	for i, d := range digits {
-		line := strings.Repeat(" ", padL) + d
-		if i == 0 && fail != "" {
-			line += " " + fail
-		}
-		innerLines = append(innerLines, padVisual(line, inner))
-	}
-	innerLines = append(innerLines, padVisual(centerText(t.Label, inner), inner))
-	border, title := dimStyle, dimStyle
+	border := dimStyle
 	numStyle := okStyle
-	failStyle := errStyle
-	if t.Fail > 0 || t.Alert {
-		numStyle = warnStyle
-		if t.Fail > 0 || (t.Alert && t.Main > 0) {
-			numStyle = okStyle
-			if t.Alert && t.Fail == 0 {
-				numStyle = warnStyle
-			}
-		}
+	if t.Main == 0 {
+		numStyle = dimStyle
 	}
-	if selected {
-		border = selectedItemStyle
-		title = selectedItemStyle
-	}
-	top := border.Render("┌") + strings.Repeat("─", inner) + border.Render("┐")
-	bot := border.Render("└") + strings.Repeat("─", inner) + border.Render("┘")
-	if selected {
-		top = border.Render("┌" + strings.Repeat("─", inner) + "┐")
-		bot = border.Render("└" + strings.Repeat("─", inner) + "┘")
-	}
+	top := border.Render("┌") + dimStyle.Render(strings.Repeat("─", inner)) + border.Render("┐")
+	bot := border.Render("└") + dimStyle.Render(strings.Repeat("─", inner)) + border.Render("┘")
 	out := []string{top}
-	for i, line := range innerLines {
-		plain := line
-		painted := plain
-		if i < len(digits) {
-			painted = paintDigitLine(plain, digits[i], fail, i == 0, numStyle, failStyle, selected)
-		} else {
-			st := title
-			if selected {
-				painted = st.Render(plain)
-			} else {
-				painted = dimStyle.Render(plain)
-			}
-		}
-		if selected {
-			out = append(out, border.Render("│"+plain+"│"))
-			continue
-		}
+	for r := 0; r < 3; r++ {
+		plainLive := live[r]
+		plainGhost := ghost[r]
+		gap := max(0, inner-padL-lipgloss.Width(plainLive)-lipgloss.Width(plainGhost))
+		painted := strings.Repeat(" ", padL) + numStyle.Render(plainLive) + dimStyle.Render(plainGhost) + strings.Repeat(" ", gap)
 		out = append(out, border.Render("│")+painted+border.Render("│"))
 	}
-	out = append(out, bot)
-	return out
-}
-
-func paintDigitLine(plain, digit, fail string, first bool, numStyle, failStyle lipgloss.Style, selected bool) string {
+	label := centerText(t.Label, inner)
 	if selected {
-		return selectedItemStyle.Render(plain)
+		out = append(out, border.Render("│")+pulseSelStyle.Render(label)+border.Render("│"))
+	} else {
+		out = append(out, border.Render("│")+dimStyle.Render(label)+border.Render("│"))
 	}
-	idx := strings.Index(plain, digit)
-	if idx < 0 {
-		return numStyle.Render(plain)
+	out = append(out, bot)
+	for i, line := range out {
+		if lipgloss.Width(line) > width {
+			line = ansi.Truncate(line, width, "")
+		}
+		out[i] = padVisual(line, width)
 	}
-	head := plain[:idx]
-	rest := plain[idx+len(digit):]
-	out := head + numStyle.Render(digit)
-	if first && fail != "" && strings.Contains(rest, fail) {
-		fi := strings.Index(rest, fail)
-		out += rest[:fi] + failStyle.Render(fail) + rest[fi+len(fail):]
-		return out
-	}
-	return out + rest
+	return out
 }
 
 func centerText(s string, width int) string {
@@ -507,6 +426,17 @@ func centerText(s string, width int) string {
 	return strings.Repeat(" ", left) + s + strings.Repeat(" ", n-left)
 }
 
+func pulseChartHeight(totalH, gridH int) int {
+	left := totalH - gridH - 1
+	if left < 6 {
+		return max(5, left)
+	}
+	if left > 12 {
+		return 10
+	}
+	return left
+}
+
 func (m model) pulseBody(innerW int) string {
 	h := m.boxH
 	if h <= 0 {
@@ -514,20 +444,209 @@ func (m model) pulseBody(innerW int) string {
 	}
 	bodyH := max(6, h)
 	tiles := m.pulseTiles()
-	grid, _ := layoutPulseTiles(tiles, innerW, bodyH, m.vs.pulseSel)
+	chartH := 8
+	if bodyH < 30 {
+		chartH = max(5, bodyH/4)
+	}
+	gridH := max(8, bodyH-chartH-1)
+	grid, _ := layoutPulseTiles(tiles, innerW, gridH, m.vs.pulseSel)
 	var b strings.Builder
 	for _, line := range grid {
 		b.WriteString(line + "\n")
 	}
-	b.WriteString("\n")
-	if !m.pulse.Metrics {
-		b.WriteString(dimStyle.Render(clipLine("  no metrics (metrics-server not available)", innerW)) + "\n")
-	} else {
-		b.WriteString(m.usageBar("cpu", m.pulse.CPUUsed, m.pulse.CPUOf, m.pulse.CPUApprox, cpuText, innerW))
-		b.WriteString(m.usageBar("memory", m.pulse.MemUsed, m.pulse.MemOf, m.pulse.MemApprox, memText, innerW))
+	if pad := gridH - len(grid); pad > 0 {
+		b.WriteString(strings.Repeat("\n", min(1, pad)))
+	}
+	charts := renderPulseCharts(m.pulseHist, m.pulse, innerW, pulseChartHeight(bodyH, len(grid)))
+	for i, line := range charts {
+		b.WriteString(line)
+		if i < len(charts)-1 {
+			b.WriteString("\n")
+		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
+
+func pulseUsageCaption(what string, used, of float64, text func(float64) string) string {
+	if of <= 0 {
+		if used <= 0 {
+			return what
+		}
+		return fmt.Sprintf("%s %s", what, text(used))
+	}
+	pct := int(used*100/of + 0.5)
+	return fmt.Sprintf("%s %d%%(%s/%s)", what, pct, text(used), text(of))
+}
+
+func renderPulseCharts(hist []pulseSample, cur kube.Pulse, width, height int) []string {
+	if width < 20 || height < 4 {
+		return nil
+	}
+	gap := 2
+	leftW := width / 2
+	rightW := width - leftW - gap
+	if rightW < 10 {
+		leftW, rightW, gap = width, 0, 0
+	}
+	end := now()
+	if cur.Metrics {
+		end = time.Now()
+	}
+	if len(hist) > 0 {
+		end = hist[len(hist)-1].at
+	}
+	start := end.Add(-pulseChartWindow)
+	cpuCap := pulseUsageCaption("Cpu", cur.CPUUsed, cur.CPUOf, cpuText)
+	memCap := pulseUsageCaption("Memory", cur.MemUsed, cur.MemOf, memText)
+	cpu := pulseChartBox(cpuCap, hist, start, end, true, leftW, height, cpuBarStyle)
+	if rightW == 0 {
+		return cpu
+	}
+	mem := pulseChartBox(memCap, hist, start, end, false, rightW, height, memBarStyle)
+	out := make([]string, len(cpu))
+	for i := range cpu {
+		out[i] = padVisual(cpu[i], leftW) + strings.Repeat(" ", gap) + padVisual(mem[i], rightW)
+		out[i] = padVisual(out[i], width)
+	}
+	return out
+}
+
+func pulseChartBox(caption string, hist []pulseSample, start, end time.Time, cpu bool, width, height int, bar lipgloss.Style) []string {
+	inner := max(1, width-2)
+	top := dimStyle.Render("┌" + fitChartTitle(caption, inner) + "┐")
+	botPad := 1
+	axisH := 1
+	barH := max(1, height-2-axisH-botPad)
+	if height < 5 {
+		barH = max(1, height-3)
+	}
+	bars := pulseChartBars(hist, start, end, cpu, inner, barH, bar)
+	axis := pulseChartAxis(start, end, inner)
+	out := []string{top}
+	for _, line := range bars {
+		out = append(out, dimStyle.Render("│")+line+dimStyle.Render("│"))
+	}
+	out = append(out, dimStyle.Render("│")+dimStyle.Render(axis)+dimStyle.Render("│"))
+	out = append(out, dimStyle.Render("└"+strings.Repeat("─", inner)+"┘"))
+	for len(out) < height {
+		out = append(out, strings.Repeat(" ", width))
+	}
+	if len(out) > height && height > 0 {
+		out = out[:height]
+	}
+	for i, line := range out {
+		out[i] = padVisual(line, width)
+	}
+	return out
+}
+
+func fitChartTitle(title string, inner int) string {
+	t := " " + title + " "
+	if lipgloss.Width(t) > inner {
+		t = " " + clipLine(title, max(1, inner-2)) + " "
+	}
+	return t + strings.Repeat("─", max(0, inner-lipgloss.Width(t)))
+}
+
+func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, height int, st lipgloss.Style) []string {
+	if width < 1 || height < 1 {
+		return nil
+	}
+	span := end.Sub(start)
+	if span <= 0 {
+		span = pulseChartWindow
+	}
+	vals := make([]float64, width)
+	filled := make([]bool, width)
+	for _, s := range hist {
+		if !s.ok {
+			continue
+		}
+		off := s.at.Sub(start)
+		if off < 0 {
+			off = 0
+		}
+		if off > span {
+			continue
+		}
+		x := int(off * time.Duration(width) / span)
+		if x >= width {
+			x = width - 1
+		}
+		used, of := s.memUsed, s.memOf
+		if cpu {
+			used, of = s.cpuUsed, s.cpuOf
+		}
+		v := 0.0
+		if of > 0 {
+			v = used / of
+		} else if used > 0 {
+			v = 1
+		}
+		if v > 1 {
+			v = 1
+		}
+		if !filled[x] || v > vals[x] {
+			vals[x] = v
+		}
+		filled[x] = true
+	}
+	rows := make([]string, height)
+	for y := 0; y < height; y++ {
+		thresh := 1 - float64(y+1)/float64(height)
+		var b strings.Builder
+		for x := 0; x < width; x++ {
+			if filled[x] && vals[x] > thresh+1e-9 {
+				b.WriteString(st.Render("█"))
+			} else if filled[x] && vals[x] > thresh-1.0/float64(height)+1e-9 && y == height-1 {
+				b.WriteString(st.Render("▂"))
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		rows[y] = b.String()
+	}
+	return rows
+}
+
+func pulseChartAxis(start, end time.Time, width int) string {
+	if width < 5 {
+		return strings.Repeat(" ", width)
+	}
+	span := end.Sub(start)
+	if span <= 0 {
+		span = pulseChartWindow
+	}
+	buf := []rune(strings.Repeat(" ", width))
+	t0 := start.Truncate(pulseAxisEvery)
+	if t0.Before(start) {
+		t0 = t0.Add(pulseAxisEvery)
+	}
+	for t := t0; !t.After(end); t = t.Add(pulseAxisEvery) {
+		label := t.Format("15:04")
+		off := t.Sub(start)
+		x := int(off * time.Duration(width) / span)
+		if x < 0 {
+			x = 0
+		}
+		if x+len(label) > width {
+			x = max(0, width-len(label))
+		}
+		for i, r := range label {
+			if x+i < width {
+				buf[x+i] = r
+			}
+		}
+	}
+	return string(buf)
+}
+
+const (
+	markOK   = markSquare + " "
+	markWarn = "▲ "
+	markErr  = "✖ "
+	markDim  = "· "
+)
 
 func (m model) usageLine(what string, used, of float64, approx bool, text func(float64) string) string {
 	return m.usageBar(what, used, of, approx, text, 24+20)
@@ -577,6 +696,9 @@ func memText(b float64) string {
 }
 
 func colorPulse(line string) string {
+	if strings.Contains(line, "\x1b") {
+		return line
+	}
 	trim := strings.TrimLeft(line, " ")
 	indent := line[:len(line)-len(trim)]
 	st := lipgloss.Style{}

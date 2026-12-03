@@ -121,6 +121,7 @@ var kinds = []kindInfo{
 	{"cronjobs", "CronJob", "batch/v1", true, []string{"cj"}},
 	{"jobs", "Job", "batch/v1", true, nil},
 	{"ingresses", "Ingress", "networking.k8s.io/v1", true, []string{"ing"}},
+	{"networkpolicies", "NetworkPolicy", "networking.k8s.io/v1", true, []string{"netpol"}},
 	{"clusterroles", "ClusterRole", "rbac.authorization.k8s.io/v1", false, nil},
 	{"clusterrolebindings", "ClusterRoleBinding", "rbac.authorization.k8s.io/v1", false, nil},
 	{"roles", "Role", "rbac.authorization.k8s.io/v1", true, nil},

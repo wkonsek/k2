@@ -649,13 +649,14 @@ favorite_commands:
   - {command: "xray deploy web"}
 ```
 
-**Pulse** (`:pulse`). A tile grid refreshed every `ui.refresh_every`
+**Pulse** (`:pulse`). A 4x3 tile grid refreshed every `ui.refresh_every`
 seconds: pods, deployments, statefulsets, daemonsets, jobs, cronjobs,
-PVCs, services, restarts and warning events, with a big count and a
-failure count on each tile. CPU and memory bars sit under the grid
-(against limits when metrics-server is there). `tab` / arrows move, enter
-opens that list (failing items when there are any). In all namespaces
-(`0`) the same view shows cluster-wide totals plus nodes and namespaces.
+persistent volumes, PVCs, HPAs, ingresses, network policies and service
+accounts, with thin line digits and a dim placeholder slot. CPU and
+memory time charts sit under the grid (against limits when metrics-server
+is there). `tab` / arrows move, enter opens that list (failing items when
+there are any). In all namespaces (`0`) the same tiles show cluster-wide
+totals.
 
 
 **Kustomize** (`K`). Every file and directory is listed (only `.git`,

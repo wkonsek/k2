@@ -23,6 +23,9 @@ var (
 	errStyle          = th.Styles().Err
 	textStyle         = lipgloss.NewStyle().Foreground(th.Text)
 	doneStyle         = lipgloss.NewStyle().Foreground(th.Accent2)
+	cpuBarStyle       = lipgloss.NewStyle().Foreground(th.Accent2)
+	memBarStyle       = lipgloss.NewStyle().Foreground(th.OK)
+	pulseSelStyle     = lipgloss.NewStyle().Foreground(th.Bg).Background(th.Warn).Bold(true)
 )
 
 func useTheme(p theme.Palette) {
@@ -32,6 +35,9 @@ func useTheme(p theme.Palette) {
 	dimStyle, keyStyle, okStyle, warnStyle, errStyle = st.Dim, st.Key, st.OK, st.Warn, st.Err
 	textStyle = lipgloss.NewStyle().Foreground(th.Text)
 	doneStyle = lipgloss.NewStyle().Foreground(th.Accent2)
+	cpuBarStyle = lipgloss.NewStyle().Foreground(th.Accent2)
+	memBarStyle = lipgloss.NewStyle().Foreground(th.OK)
+	pulseSelStyle = lipgloss.NewStyle().Foreground(th.Bg).Background(th.Warn).Bold(true)
 }
 
 type tone int

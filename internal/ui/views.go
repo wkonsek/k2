@@ -265,7 +265,7 @@ func (m model) paneView() string {
 	case "kindlog":
 		return "kind logs"
 	case "pulse":
-		return "pulse " + or(m.namespace, "all")
+		return pulseTitle(m.namespace)
 	case "mlogs":
 		return m.mlogTitle()
 	case "projects":

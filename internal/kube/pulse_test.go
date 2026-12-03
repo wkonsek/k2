@@ -67,7 +67,12 @@ const pulseExtraJSON = `{"kind":"List","items":[
 {"kind":"Node","metadata":{"name":"n1"},"status":{"conditions":[{"type":"Ready","status":"True"}]}},
 {"kind":"Node","metadata":{"name":"n2"},"status":{"conditions":[{"type":"Ready","status":"False"}]}},
 {"kind":"Namespace","metadata":{"name":"shop"},"status":{"phase":"Active"}},
-{"kind":"Namespace","metadata":{"name":"gone"},"status":{"phase":"Terminating"}}
+{"kind":"Namespace","metadata":{"name":"gone"},"status":{"phase":"Terminating"}},
+{"kind":"PersistentVolume","metadata":{"name":"pv-1"}},
+{"kind":"HorizontalPodAutoscaler","metadata":{"name":"web","namespace":"shop"}},
+{"kind":"Ingress","metadata":{"name":"web","namespace":"shop"}},
+{"kind":"NetworkPolicy","metadata":{"name":"deny","namespace":"shop"}},
+{"kind":"ServiceAccount","metadata":{"name":"cart","namespace":"shop"}}
 ]}`
 
 func TestBuildPulseExtra(t *testing.T) {
@@ -87,32 +92,33 @@ func TestBuildPulseExtra(t *testing.T) {
 	if p.Nodes != 2 || p.NodeNotReady != 1 || p.Namespaces != 2 || p.NSTerminating != 1 {
 		t.Fatalf("cluster %+v", p)
 	}
+	if p.PVs != 1 || p.HPAs != 1 || p.Ingresses != 1 || p.NetPols != 1 || p.SAs != 1 {
+		t.Fatalf("extra counts pv=%d hpa=%d ing=%d net=%d sa=%d", p.PVs, p.HPAs, p.Ingresses, p.NetPols, p.SAs)
+	}
 	nsTiles := p.Tiles(false)
-	for _, id := range []string{"nodes", "namespaces"} {
-		for _, tle := range nsTiles {
-			if tle.ID == id {
-				t.Fatalf("single-ns has %s", id)
-			}
+	allTiles := p.Tiles(true)
+	if len(nsTiles) != 12 || len(allTiles) != 12 {
+		t.Fatalf("tile count ns %d all %d", len(nsTiles), len(allTiles))
+	}
+	for _, tle := range nsTiles {
+		if tle.ID == "nodes" || tle.ID == "namespaces" || tle.ID == "services" {
+			t.Fatalf("legacy tile %s", tle.ID)
 		}
 	}
-	tiles := p.Tiles(true)
 	got := map[string]PulseTile{}
-	for _, tle := range tiles {
+	for _, tle := range allTiles {
 		got[tle.ID] = tle
 	}
-	if got["cronjobs"].Main != 1 || got["cronjobs"].Fail != 1 {
+	if got["cronjobs"].Main != 2 || got["cronjobs"].Fail != 1 {
 		t.Fatalf("cronjobs %+v", got["cronjobs"])
 	}
-	if got["services"].Main != 1 || got["services"].Fail != 0 {
-		t.Fatalf("services %+v", got["services"])
-	}
-	if got["nodes"].Main != 1 || got["nodes"].Fail != 1 || got["namespaces"].Main != 2 || got["namespaces"].Fail != 1 {
-		t.Fatalf("nodes/ns %+v %+v", got["nodes"], got["namespaces"])
-	}
-	if got["pods"].Fail != 1 || got["jobs"].Fail != 1 || got["pvcs"].Fail != 1 {
+	if got["pods"].Main != 4 || got["pods"].Fail != 1 || got["jobs"].Fail != 1 || got["pvcs"].Fail != 1 {
 		t.Fatalf("fails %+v", got)
 	}
-	if len(got["nodes"].Names) != 1 || got["nodes"].Names[0] != "n2" {
-		t.Fatalf("fail node names %v", got["nodes"].Names)
+	if got["pvs"].Main != 1 || got["hpas"].Main != 1 || got["ingresses"].Main != 1 || got["netpols"].Main != 1 || got["sas"].Main != 1 {
+		t.Fatalf("new tiles %+v", got)
+	}
+	if got["deployments"].Label != "Deployments" || got["pvcs"].Label != "Persistentvolumeclaims" {
+		t.Fatalf("labels %+v", got)
 	}
 }

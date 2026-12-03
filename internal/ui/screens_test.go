@@ -679,15 +679,11 @@ func TestPulse(t *testing.T) {
 		t.Fatalf("stage %s %s", m.stage, m.status)
 	}
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"shop/pulse", "pods", "deployments", "jobs", "pvcs", "services", "restarts", "events", "cpu"} {
+	for _, want := range []string{"Pulses(shop)", "Pods", "Deployments", "Jobs", "Persistentvolumec", "Ingresses", "Serviceaccounts"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("pulse lacks %q:\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, "nodes") || strings.Contains(view, "namespaces") {
-		t.Fatalf("namespace pulse shows cluster tiles:\n%s", view)
-	}
-
 	before := len(f.Calls())
 	m.beat = m.cfg.UI.RefreshEvery - 1
 	next, cmd := m.Update(tickMsg{})
@@ -716,7 +712,7 @@ func TestPulse(t *testing.T) {
 		t.Fatalf("all-ns pulse: %s %s", m2.stage, m2.status)
 	}
 	view = ansi.Strip(m2.View())
-	if !strings.Contains(view, "all/pulse") || !strings.Contains(view, "nodes") || !strings.Contains(view, "namespaces") {
+	if !strings.Contains(view, "Pulses(all)") || !strings.Contains(view, "Pods") || !strings.Contains(view, "Ingresses") {
 		t.Fatalf("all-ns pulse:\n%s", view)
 	}
 

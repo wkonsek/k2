@@ -34,6 +34,7 @@ type paneSnap struct {
 	kind        string
 	subject     string
 	pulse       kube.Pulse
+	pulseHist   []pulseSample
 	dback       string
 	kubeconfig  string
 	context     string
@@ -51,7 +52,7 @@ func (m *model) snap() paneSnap {
 		content: m.content, portInput: m.portInput, stage: m.stage,
 		pod: m.pod, localPort: m.localPort, remotePort: m.remotePort,
 		suggestions: m.suggestions, sugIndex: m.sugIndex,
-		logPod: m.logPod, logText: m.logText, logBusy: m.logBusy, logSince: m.logSince, logAt: m.logAt, logStick: m.logStick, logID: m.logID, status: m.status, kind: m.kind, subject: m.subject, pulse: m.pulse, dback: m.dback,
+		logPod: m.logPod, logText: m.logText, logBusy: m.logBusy, logSince: m.logSince, logAt: m.logAt, logStick: m.logStick, logID: m.logID, status: m.status, kind: m.kind, subject: m.subject, pulse: m.pulse, pulseHist: m.pulseHist, dback: m.dback,
 		kubeconfig: m.kubeconfig, context: m.context, namespace: m.namespace, load: m.load, ran: m.ran, ed: m.ed, vs: m.vs, hist: m.hist, histRest: m.histRest,
 	}
 }
@@ -61,7 +62,7 @@ func (m *model) restore(s paneSnap) {
 	m.pod, m.localPort, m.remotePort = s.pod, s.localPort, s.remotePort
 	m.suggestions, m.sugIndex = s.suggestions, s.sugIndex
 	m.load, m.ran = s.load, s.ran
-	m.logPod, m.logText, m.logBusy, m.logSince, m.logAt, m.logStick, m.logID, m.status, m.kind, m.subject, m.pulse = s.logPod, s.logText, s.logBusy, s.logSince, s.logAt, s.logStick, s.logID, s.status, s.kind, s.subject, s.pulse
+	m.logPod, m.logText, m.logBusy, m.logSince, m.logAt, m.logStick, m.logID, m.status, m.kind, m.subject, m.pulse, m.pulseHist = s.logPod, s.logText, s.logBusy, s.logSince, s.logAt, s.logStick, s.logID, s.status, s.kind, s.subject, s.pulse, s.pulseHist
 	if s.kubeconfig != "" || s.context != "" || s.namespace != "" {
 		m.kubeconfig, m.context, m.namespace = s.kubeconfig, s.context, s.namespace
 	}
@@ -214,6 +215,7 @@ func (m model) snapBody(s paneSnap, innerW, innerH int) string {
 	alt.load, alt.ran = s.load, s.ran
 	alt.vs = s.vs
 	alt.pulse = s.pulse
+	alt.pulseHist = s.pulseHist
 	alt.logID = s.logID
 	alt.boxH = innerH
 	return alt.rightBody(innerW)
@@ -305,7 +307,7 @@ func (m model) paneLabel(i int) string {
 	case "hdiff", "htpl":
 		label = or(s.subject, "diff")
 	case "pulse":
-		label = scopeLabel(s.namespace, "pulse")
+		label = pulseTitle(s.namespace)
 	case "mlogs":
 		label = "logs"
 		if v := s.vs.ml; v != nil {

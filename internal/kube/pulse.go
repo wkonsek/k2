@@ -26,6 +26,7 @@ type Pulse struct {
 	Namespaces, NSTerminating int
 	Warnings                  []EventPulse
 
+	PVs, HPAs, Ingresses, NetPols, SAs                               int
 	CPUUsed, CPUOf                                                   float64
 	MemUsed, MemOf                                                   float64
 	CPUApprox                                                        bool
@@ -57,10 +58,18 @@ type EventPulse struct {
 	Count   int
 }
 
-const pulseList = "pods,deployments,statefulsets,daemonsets,jobs,cronjobs,persistentvolumeclaims,services"
+const pulseCore = "pods,deployments,statefulsets,daemonsets,jobs,cronjobs,persistentvolumeclaims"
+const pulseExtra = "persistentvolumes,horizontalpodautoscalers,ingresses,networkpolicies,serviceaccounts"
 
 func (c Client) PulseObjects(kubeconfig, context, namespace string) ([]Object, error) {
-	return c.listMany(kubeconfig, context, namespace, pulseList, "")
+	objs, err := c.listMany(kubeconfig, context, namespace, pulseCore, "")
+	if err != nil {
+		return nil, err
+	}
+	if extra, xerr := c.listMany(kubeconfig, context, namespace, pulseExtra, ""); xerr == nil {
+		objs = append(objs, extra...)
+	}
+	return objs, nil
 }
 
 func (c Client) WarningEvents(kubeconfig, context, namespace string) ([]Object, error) {
@@ -209,6 +218,16 @@ func BuildPulse(objs, events []Object, usage map[string]Usage) Pulse {
 				p.fail(&p.FailCronJobs, o)
 				p.problem("cronjob " + o.Metadata.Name + " suspended")
 			}
+		case "PersistentVolume":
+			p.PVs++
+		case "HorizontalPodAutoscaler":
+			p.HPAs++
+		case "Ingress":
+			p.Ingresses++
+		case "NetworkPolicy":
+			p.NetPols++
+		case "ServiceAccount":
+			p.SAs++
 		case "Service":
 			p.Services++
 		case "Node":
@@ -269,7 +288,7 @@ func tileFail(total, ready int) int {
 	return 0
 }
 
-func (p Pulse) Tiles(all bool) []PulseTile {
+func (p Pulse) Tiles(_ bool) []PulseTile {
 	dep, sts, ds := WorkloadPulse{Kind: "Deployments"}, WorkloadPulse{Kind: "StatefulSets"}, WorkloadPulse{Kind: "DaemonSets"}
 	if len(p.Workloads) > 0 {
 		dep = p.Workloads[0]
@@ -280,24 +299,20 @@ func (p Pulse) Tiles(all bool) []PulseTile {
 	if len(p.Workloads) > 2 {
 		ds = p.Workloads[2]
 	}
-	okJobs := p.JobsActive + p.JobsDone
-	tiles := []PulseTile{
-		{ID: "pods", Label: "pods", Kind: "pods", Stage: "workpods", Main: p.Running, Fail: p.Failed, Names: p.FailPods},
-		{ID: "deployments", Label: "deployments", Kind: "deployments", Stage: "res", Main: dep.Ready, Fail: tileFail(dep.Total, dep.Ready), Names: p.FailDeployments},
-		{ID: "statefulsets", Label: "statefulsets", Kind: "statefulsets", Stage: "res", Main: sts.Ready, Fail: tileFail(sts.Total, sts.Ready), Names: p.FailStatefulSets},
-		{ID: "daemonsets", Label: "daemonsets", Kind: "daemonsets", Stage: "res", Main: ds.Ready, Fail: tileFail(ds.Total, ds.Ready), Names: p.FailDaemonSets},
-		{ID: "jobs", Label: "jobs", Kind: "jobs", Stage: "res", Main: okJobs, Fail: p.JobsFailed, Names: p.FailJobs},
-		{ID: "cronjobs", Label: "cronjobs", Kind: "cronjobs", Stage: "res", Main: p.CronJobs - p.CronJobFail, Fail: p.CronJobFail, Names: p.FailCronJobs},
-		{ID: "pvcs", Label: "pvcs", Kind: "persistentvolumeclaims", Stage: "res", Main: p.PVCBound, Fail: p.PVCPending + p.PVCLost, Names: p.FailPVCs},
-		{ID: "services", Label: "services", Kind: "services", Stage: "res", Main: p.Services},
-		{ID: "restarts", Label: "restarts", Kind: "pods", Stage: "workpods", Main: p.Restarts, Alert: p.Restarts > 0, Names: p.RestartPods},
-		{ID: "events", Label: "events", Kind: "events", Stage: "res", Main: len(p.Warnings), Alert: len(p.Warnings) > 0, Needle: "Warning"},
+	jobs := p.JobsActive + p.JobsDone + p.JobsFailed
+	pvcs := p.PVCBound + p.PVCPending + p.PVCLost
+	return []PulseTile{
+		{ID: "pods", Label: "Pods", Kind: "pods", Stage: "workpods", Main: p.Pods, Fail: p.Failed, Names: p.FailPods},
+		{ID: "deployments", Label: "Deployments", Kind: "deployments", Stage: "res", Main: dep.Total, Fail: tileFail(dep.Total, dep.Ready), Names: p.FailDeployments},
+		{ID: "statefulsets", Label: "Statefulsets", Kind: "statefulsets", Stage: "res", Main: sts.Total, Fail: tileFail(sts.Total, sts.Ready), Names: p.FailStatefulSets},
+		{ID: "daemonsets", Label: "Daemonsets", Kind: "daemonsets", Stage: "res", Main: ds.Total, Fail: tileFail(ds.Total, ds.Ready), Names: p.FailDaemonSets},
+		{ID: "jobs", Label: "Jobs", Kind: "jobs", Stage: "res", Main: jobs, Fail: p.JobsFailed, Names: p.FailJobs},
+		{ID: "cronjobs", Label: "Cronjobs", Kind: "cronjobs", Stage: "res", Main: p.CronJobs, Fail: p.CronJobFail, Names: p.FailCronJobs},
+		{ID: "pvs", Label: "Persistentvolumes", Kind: "persistentvolumes", Stage: "res", Main: p.PVs},
+		{ID: "pvcs", Label: "Persistentvolumeclaims", Kind: "persistentvolumeclaims", Stage: "res", Main: pvcs, Fail: p.PVCPending + p.PVCLost, Names: p.FailPVCs},
+		{ID: "hpas", Label: "Horizontalpodautoscalers", Kind: "horizontalpodautoscalers", Stage: "res", Main: p.HPAs},
+		{ID: "ingresses", Label: "Ingresses", Kind: "ingresses", Stage: "res", Main: p.Ingresses},
+		{ID: "netpols", Label: "Networkpolicies", Kind: "networkpolicies", Stage: "res", Main: p.NetPols},
+		{ID: "sas", Label: "Serviceaccounts", Kind: "serviceaccounts", Stage: "res", Main: p.SAs},
 	}
-	if all {
-		tiles = append(tiles,
-			PulseTile{ID: "nodes", Label: "nodes", Kind: "nodes", Stage: "res", Main: p.Nodes - p.NodeNotReady, Fail: p.NodeNotReady, Names: p.FailNodes},
-			PulseTile{ID: "namespaces", Label: "namespaces", Kind: "namespaces", Stage: "projects", Main: p.Namespaces, Fail: p.NSTerminating, Names: p.FailNS},
-		)
-	}
-	return tiles
 }

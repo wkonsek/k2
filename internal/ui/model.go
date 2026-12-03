@@ -280,6 +280,7 @@ type model struct {
 	kind               string
 	subject            string
 	pulse              kube.Pulse
+	pulseHist          []pulseSample
 	dback              string
 	vs                 viewState
 	hist               []viewHist

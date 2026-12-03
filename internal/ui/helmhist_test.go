@@ -339,8 +339,8 @@ func TestAllNamespacesXrayLogsPulse(t *testing.T) {
 	if m.stage != "pulse" || m.namespace != "" || !strings.Contains(m.status, "all namespaces") {
 		t.Fatalf("pulse all: %s %q %q", m.stage, m.namespace, m.status)
 	}
-	if !strings.Contains(ansi.Strip(m.View()), "all/pulse") {
-		t.Fatalf("all/pulse title:\n%s", ansi.Strip(m.View()))
+	if !strings.Contains(ansi.Strip(m.View()), "Pulses(all)") {
+		t.Fatalf("Pulses(all) title:\n%s", ansi.Strip(m.View()))
 	}
 	m = pressSettle(t, m, "0")
 	if m.stage != "pulse" || m.namespace != "shop" {
