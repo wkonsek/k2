@@ -209,6 +209,8 @@ func (m model) screenKey(key string) (tea.Model, tea.Cmd, bool) {
 	case km.AllNamespaces.Has(key) && (table || m.stage == "xray" || m.stage == "mlogs" || m.stage == "pulse"):
 		next, cmd := m.toggleAllNS()
 		return next, cmd, true
+	case m.stage == "pulse":
+		return m.pulseKey(key)
 	case table && km.Xray.Has(key):
 		next, cmd := m.xraySelected()
 		return next, cmd, true

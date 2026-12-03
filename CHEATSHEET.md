@@ -114,7 +114,7 @@ cuts them with `…`).
 | — | — | logs of many pods, stern-like (`:logs app=web`, `:logs ^web- --since=10m -c app`; options `--since`, `--tail`, `-c`, `--all=false`) |
 | `H` | `keys.helm` | helm releases (`:helm`, `:helm all` for every namespace; `:helm install` / `:helm upgrade` prefill the install form) |
 | `~` | `keys.kind` | kind clusters (`:kind`, `:kind create [name]`) |
-| — | — | namespace pulse: health of the pane's namespace (`:pulse`) |
+| — | — | pulse: cluster health as a tile grid, one namespace or all (`:pulse`) |
 | — | — | pods (`:pods`, `:pod`, `:po`, `:r`); the pods list to start a forward from (`:forward`, `:p`) |
 | `tab` | `keys.complete` | complete a `:` command (targets, cluster resources, aliases); again cycles |
 | `right` | — | take the dimmed suggestion after the cursor on the `:` line |
@@ -500,13 +500,17 @@ Saved `:` commands, shared by every context. `:cmds <label, number or part of th
 | `j`, `k` | `keys.scroll_down` / `keys.scroll_up` | move the cursor |
 | `esc` | `keys.cancel` | close |
 
-## Namespace pulse (`:pulse`)
+## Pulse (`:pulse`)
 
-A text viewer refreshed every `ui.refresh_every` seconds: pods by phase,
-crash loops and restarts, workloads ready / total, jobs, PVCs, CPU / memory
-use against the limits (`ui.metrics_warn` / `ui.metrics_crit` colors, needs
-metrics-server), the objects in trouble and the newest warning events.
-It reads one namespace: `0` (`keys.all_namespaces`) only says so.
+A tile grid refreshed every `ui.refresh_every` seconds: pods, deployments,
+statefulsets, daemonsets, jobs, cronjobs, PVCs, services, restarts and
+warning events. Each tile has a big count and a smaller failure count.
+CPU / memory bars sit under the grid (`ui.metrics_warn` / `ui.metrics_crit`,
+needs metrics-server). `tab` / `shift+tab` / arrows move between tiles;
+enter opens that list, filtered to failing items when there are failures.
+`0` (`keys.all_namespaces`) switches to cluster-wide totals and adds nodes
+and namespaces tiles; enter still opens the matching list across all
+namespaces.
 
 ## OLM / OpenShift views
 

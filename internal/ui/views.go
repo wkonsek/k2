@@ -265,7 +265,7 @@ func (m model) paneView() string {
 	case "kindlog":
 		return "kind logs"
 	case "pulse":
-		return "pulse " + m.namespace
+		return "pulse " + or(m.namespace, "all")
 	case "mlogs":
 		return m.mlogTitle()
 	case "projects":
@@ -395,6 +395,9 @@ func (m model) legend() string {
 	} else if m.stage == "kind" {
 		parts[1] = pair(k.Select.Label(), m.kindEnterHint())
 		parts = append(parts, pair("space", "use"), pair(k.HelmInstall.Short(), "create"), pair(k.Delete.Short(), "delete"), pair(k.Edit.Short(), "charts"), pair(k.KindToggle.Short(), m.kindToggleHint()), pair(k.KindProxy.Short(), "proxy"), pair(k.Watch.Short(), "refresh"))
+	} else if m.stage == "pulse" {
+		parts[1] = pair("enter", "open")
+		parts = append(parts, pair("tab", "next"), pair(k.AllNamespaces.Short(), "all ns"))
 	} else if m.viewing() {
 		parts = append(parts, pair(m.scrollKeys(), "scroll"), pair(k.Wrap.Short(), "wrap"), pair(k.CopyMode.Short(), "copy mode"), pair(k.Vim.Short(), "vim"))
 		if m.helmValuesView() && m.helmCLI() != "" {
@@ -602,7 +605,7 @@ func (m model) statusBody(innerW int) string {
 		hint(k.CmdFavorites.Short(), "cmds", "favorite commands ("+k.CmdSave.Short()+" in : saves)"),
 		hint(k.Theme.Short(), "theme", "theme for this context, saved to the config"),
 		hint(k.Kind.Short(), "kind", "kind clusters"),
-		hint("", "pulse", "health of the namespace"),
+		hint("", "pulse", "cluster health as a tile grid"),
 		hint(k.Helm.Short(), "helm", "helm releases"),
 		hint("", "xray deploy", "owner trees (tab completes kinds and names)"),
 		hint("", "logs <sel>", "logs of many pods"),
@@ -704,7 +707,9 @@ func (m model) rightBody(innerW int) string {
 			}
 		}
 		return head + "\n" + m.content.View()
-	case "logs", "yaml", "view", "kout", "describe", "mlogs", "pulse", "hdiff", "htpl", "kindlog":
+	case "pulse":
+		return m.pulseBody(innerW)
+	case "logs", "yaml", "view", "kout", "describe", "mlogs", "hdiff", "htpl", "kindlog":
 		return m.logsBody(innerW)
 	case "kind":
 		return m.kindBody(innerW)

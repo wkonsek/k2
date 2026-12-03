@@ -45,7 +45,7 @@ func TestHelpSectionsPerView(t *testing.T) {
 		{"kcmd", "", "kubectl", "output format"},
 		{"contexts", "", "Pick a context", "choose"},
 		{"projects", "", "Pick a namespace", "choose"},
-		{"pulse", "", "Viewer", "all namespaces"},
+		{"pulse", "", "Pulse", "all namespaces"},
 		{"weird", "", "Actions", "open"},
 	}
 	for _, c := range cases {

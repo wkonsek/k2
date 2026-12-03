@@ -70,9 +70,6 @@ func pickAfter(it item, ns string) string {
 func (m model) toggleAllNS() (tea.Model, tea.Cmd) {
 	key := m.cfg.Keys.AllNamespaces.Label()
 	switch {
-	case m.stage == "pulse":
-		m.status = "the pulse reads one namespace (" + m.cfg.Keys.Namespace.Label() + " picks another)"
-		return m, m.notify(toneWarn, "pulse: one namespace at a time")
 	case m.clusterScoped():
 		m.status = m.kind + " are cluster-scoped: no namespaces to switch"
 		return m, m.notify(toneWarn, "cluster-scoped")
@@ -92,6 +89,16 @@ func (m model) toggleAllNS() (tea.Model, tea.Cmd) {
 	m.save()
 	where := or(ns, "all namespaces")
 	switch m.stage {
+	case "pulse":
+		next, cmd := m.openPulse()
+		if nm, ok := next.(model); ok {
+			nm.status = where + " · " + key + " again for " + or(prev, "the namespace before")
+			if ns != "" {
+				nm.status = where + " · " + key + " for all namespaces"
+			}
+			return nm, cmd
+		}
+		return next, cmd
 	case "workpods", "res":
 		if m.content.FilterState() != list.Unfiltered {
 			m.content.ResetFilter()

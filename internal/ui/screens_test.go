@@ -82,10 +82,18 @@ func appCluster(t *testing.T) *shell.Fake {
 		switch {
 		case strings.HasPrefix(line, "get pods,replicasets,deployments"):
 			return shell.OK(tree)
-		case strings.HasPrefix(line, "get pods,deployments,statefulsets,daemonsets,jobs,persistentvolumeclaims"):
+		case strings.HasPrefix(line, "get pods,deployments"):
 			return shell.OK(tree)
+		case strings.HasPrefix(line, "get nodes,namespaces"):
+			return shell.OK(`{"items":[
+{"kind":"Node","metadata":{"name":"n1"},"status":{"conditions":[{"type":"Ready","status":"True"}]}},
+{"kind":"Namespace","metadata":{"name":"shop"},"status":{"phase":"Active"}},
+{"kind":"Namespace","metadata":{"name":"kube-system"},"status":{"phase":"Active"}}
+]}`)
 		case strings.HasPrefix(line, "get events") && strings.Contains(line, "type=Warning"):
 			return shell.OK(`{"items":[{"kind":"Event","metadata":{"name":"e","namespace":"shop"},"type":"Warning","reason":"BackOff","message":"Back-off restarting","count":4,"lastTimestamp":"2026-10-23T10:00:00Z","involvedObject":{"kind":"Pod","name":"web-7d9f-a"}}]}`)
+		case strings.HasPrefix(line, "top pods") && strings.Contains(line, "-A"):
+			return shell.OK("shop web-7d9f-a 100m 64Mi\nshop web-7d9f-b 50m 32Mi\n")
 		case strings.HasPrefix(line, "top pods"):
 			return shell.OK("web-7d9f-a 100m 64Mi\nweb-7d9f-b 50m 32Mi\n")
 		case strings.HasPrefix(line, "get secrets") && strings.Contains(line, "owner=helm"):
@@ -670,15 +678,14 @@ func TestPulse(t *testing.T) {
 	if m.stage != "pulse" || m.load.active() {
 		t.Fatalf("stage %s %s", m.stage, m.status)
 	}
-	for _, want := range []string{"PULSE  shop · kind-dev", "PODS  4", "running", "crashing   1", "deployments   0/1 ready", "statefulsets  1/1 ready",
-		"jobs", "1 failed", "USAGE", "cpu", "WARNINGS  1", "BackOff ×4", "TROUBLE"} {
-		if !strings.Contains(m.logText, want) {
-			t.Fatalf("pulse lacks %q:\n%s", want, m.logText)
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"shop/pulse", "pods", "deployments", "jobs", "pvcs", "services", "restarts", "events", "cpu"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("pulse lacks %q:\n%s", want, view)
 		}
 	}
-	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "shop/pulse") {
-		t.Fatalf("title:\n%s", view)
+	if strings.Contains(view, "nodes") || strings.Contains(view, "namespaces") {
+		t.Fatalf("namespace pulse shows cluster tiles:\n%s", view)
 	}
 
 	before := len(f.Calls())
@@ -689,15 +696,42 @@ func TestPulse(t *testing.T) {
 		t.Fatal("no refresh")
 	}
 
+	m = pressSettle(t, m, "tab")
+	if m.vs.pulseSel != 1 {
+		t.Fatalf("tab sel %d", m.vs.pulseSel)
+	}
+	m = pressSettle(t, m, "shift+tab")
+	if m.vs.pulseSel != 0 {
+		t.Fatalf("shift-tab sel %d", m.vs.pulseSel)
+	}
+	m = pressSettle(t, m, "left")
+	if m.stage != "pulse" {
+		t.Fatalf("left left pulse: %s", m.stage)
+	}
+
 	m2 := appModel(t, f)
 	m2.namespace = ""
 	m2 = open(t, m2, "pulse")
-	if m2.stage == "pulse" || !strings.Contains(m2.status, "needs a namespace") {
-		t.Fatalf("no namespace: %s %s", m2.stage, m2.status)
+	if m2.stage != "pulse" || m2.load.active() {
+		t.Fatalf("all-ns pulse: %s %s", m2.stage, m2.status)
 	}
+	view = ansi.Strip(m2.View())
+	if !strings.Contains(view, "all/pulse") || !strings.Contains(view, "nodes") || !strings.Contains(view, "namespaces") {
+		t.Fatalf("all-ns pulse:\n%s", view)
+	}
+
 	m = pressSettle(t, m, "esc")
 	if m.stage != "nav" {
 		t.Fatalf("back %s", m.stage)
+	}
+}
+
+func TestPulseEnterOpensFailing(t *testing.T) {
+	m := open(t, appModel(t, appCluster(t)), "pulse")
+	m.vs.pulseSel = 0
+	m = pressSettle(t, m, "enter")
+	if m.stage != "workpods" {
+		t.Fatalf("enter pods: %s %s", m.stage, m.status)
 	}
 }
 

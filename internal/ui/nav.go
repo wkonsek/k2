@@ -402,11 +402,6 @@ func (m model) resumeNS() (tea.Model, tea.Cmd) {
 		}
 		return m.openList("res", m.kind)
 	case "pulse":
-		if m.namespace == "" {
-			m.stage = "nav"
-			m.status = "pulse needs a namespace"
-			return m, m.notify(toneWarn, m.status)
-		}
 		return m.openPulse()
 	case "helm", "helmhist", "hdiff", "htpl":
 		return m.openHelm()

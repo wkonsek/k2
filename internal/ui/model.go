@@ -109,6 +109,9 @@ type viewState struct {
 	listFrom string
 	homeAt   int
 	marks    map[string]bool
+	pulseSel int
+	failIDs  []string
+	failText string
 }
 
 type kmark struct {
@@ -276,6 +279,7 @@ type model struct {
 	status             string
 	kind               string
 	subject            string
+	pulse              kube.Pulse
 	dback              string
 	vs                 viewState
 	hist               []viewHist

@@ -332,9 +332,19 @@ func TestAllNamespacesXrayLogsPulse(t *testing.T) {
 	}
 
 	m = open(t, appModel(t, f), "pulse")
+	if m.stage != "pulse" || m.namespace != "shop" {
+		t.Fatalf("pulse shop: %s %q", m.stage, m.namespace)
+	}
 	m = pressSettle(t, m, "0")
-	if m.namespace != "shop" || !strings.Contains(m.status, "one namespace") {
-		t.Fatalf("pulse: %q %q", m.namespace, m.status)
+	if m.stage != "pulse" || m.namespace != "" || !strings.Contains(m.status, "all namespaces") {
+		t.Fatalf("pulse all: %s %q %q", m.stage, m.namespace, m.status)
+	}
+	if !strings.Contains(ansi.Strip(m.View()), "all/pulse") {
+		t.Fatalf("all/pulse title:\n%s", ansi.Strip(m.View()))
+	}
+	m = pressSettle(t, m, "0")
+	if m.stage != "pulse" || m.namespace != "shop" {
+		t.Fatalf("pulse back: %s %q", m.stage, m.namespace)
 	}
 }
 

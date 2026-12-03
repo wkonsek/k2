@@ -265,19 +265,17 @@ func TestBracePaging(t *testing.T) {
 		t.Fatal("k in the helm table")
 	}
 
-	for _, q := range []string{"pulse", "logs app=web"} {
-		m = open(t, appModel(t, appCluster(t)), q)
-		m.logText = strings.Repeat("line\n", 400)
-		m.logStick, m.logAt = false, 0
-		m = pressSettle(t, m, "}")
-		if m.logAt == 0 {
-			t.Fatalf("%s: } did not page", q)
-		}
-		at := m.logAt
-		m = pressSettle(t, m, "{")
-		if m.logAt >= at {
-			t.Fatalf("%s: { did not page back", q)
-		}
+	m = open(t, appModel(t, appCluster(t)), "logs app=web")
+	m.logText = strings.Repeat("line\n", 400)
+	m.logStick, m.logAt = false, 0
+	m = pressSettle(t, m, "}")
+	if m.logAt == 0 {
+		t.Fatal("logs: } did not page")
+	}
+	at = m.logAt
+	m = pressSettle(t, m, "{")
+	if m.logAt >= at {
+		t.Fatal("logs: { did not page back")
 	}
 
 	m = cmdLine(t, appModel(t, appCluster(t)), "{}")

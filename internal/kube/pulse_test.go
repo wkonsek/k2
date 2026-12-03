@@ -59,3 +59,60 @@ func TestBuildPulse(t *testing.T) {
 		t.Fatal("no usage, no metrics")
 	}
 }
+
+const pulseExtraJSON = `{"kind":"List","items":[
+{"kind":"CronJob","metadata":{"name":"nightly","namespace":"shop"},"spec":{"schedule":"* * * * *"}},
+{"kind":"CronJob","metadata":{"name":"paused","namespace":"shop"},"spec":{"schedule":"* * * * *","suspend":true}},
+{"kind":"Service","metadata":{"name":"web","namespace":"shop"},"spec":{"ports":[{"port":80}]}},
+{"kind":"Node","metadata":{"name":"n1"},"status":{"conditions":[{"type":"Ready","status":"True"}]}},
+{"kind":"Node","metadata":{"name":"n2"},"status":{"conditions":[{"type":"Ready","status":"False"}]}},
+{"kind":"Namespace","metadata":{"name":"shop"},"status":{"phase":"Active"}},
+{"kind":"Namespace","metadata":{"name":"gone"},"status":{"phase":"Terminating"}}
+]}`
+
+func TestBuildPulseExtra(t *testing.T) {
+	objs, err := ParseObjects([]byte(pulseJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra, err := ParseObjects([]byte(pulseExtraJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	objs = append(objs, extra...)
+	p := BuildPulse(objs, nil, nil)
+	if p.CronJobs != 2 || p.CronJobFail != 1 || p.Services != 1 {
+		t.Fatalf("cron/svc %+v", p)
+	}
+	if p.Nodes != 2 || p.NodeNotReady != 1 || p.Namespaces != 2 || p.NSTerminating != 1 {
+		t.Fatalf("cluster %+v", p)
+	}
+	nsTiles := p.Tiles(false)
+	for _, id := range []string{"nodes", "namespaces"} {
+		for _, tle := range nsTiles {
+			if tle.ID == id {
+				t.Fatalf("single-ns has %s", id)
+			}
+		}
+	}
+	tiles := p.Tiles(true)
+	got := map[string]PulseTile{}
+	for _, tle := range tiles {
+		got[tle.ID] = tle
+	}
+	if got["cronjobs"].Main != 1 || got["cronjobs"].Fail != 1 {
+		t.Fatalf("cronjobs %+v", got["cronjobs"])
+	}
+	if got["services"].Main != 1 || got["services"].Fail != 0 {
+		t.Fatalf("services %+v", got["services"])
+	}
+	if got["nodes"].Main != 1 || got["nodes"].Fail != 1 || got["namespaces"].Main != 2 || got["namespaces"].Fail != 1 {
+		t.Fatalf("nodes/ns %+v %+v", got["nodes"], got["namespaces"])
+	}
+	if got["pods"].Fail != 1 || got["jobs"].Fail != 1 || got["pvcs"].Fail != 1 {
+		t.Fatalf("fails %+v", got)
+	}
+	if len(got["nodes"].Names) != 1 || got["nodes"].Names[0] != "n2" {
+		t.Fatalf("fail node names %v", got["nodes"].Names)
+	}
+}

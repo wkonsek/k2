@@ -248,7 +248,7 @@ live and turns yellow, then red, before it expires.
 
 **And the small things.**
 
-- `:pulse` is a namespace's health on one screen.
+- `:pulse` is cluster health as a tile grid (one namespace or all).
 - `b` pins favorite context + namespace (+ view) targets; `1`-`9` jumps.
 - `0` toggles all namespaces on every list.
 - Pod lists have live CPU and MEM bars against limits.
@@ -647,10 +647,14 @@ favorite_commands:
   - {command: "xray deploy web"}
 ```
 
-**Namespace pulse** (`:pulse`). Refreshed every `ui.refresh_every`
-seconds: pods by phase with crash loops and restarts; workloads ready of
-total, jobs, PVCs; CPU and memory against limits; objects in trouble and
-the newest warning events.
+**Pulse** (`:pulse`). A tile grid refreshed every `ui.refresh_every`
+seconds: pods, deployments, statefulsets, daemonsets, jobs, cronjobs,
+PVCs, services, restarts and warning events, with a big count and a
+failure count on each tile. CPU and memory bars sit under the grid
+(against limits when metrics-server is there). `tab` / arrows move, enter
+opens that list (failing items when there are any). In all namespaces
+(`0`) the same view shows cluster-wide totals plus nodes and namespaces.
+
 
 **Kustomize** (`K`). Every file and directory is listed (only `.git`,
 `node_modules` and `vendor` are skipped). A green square marks

@@ -196,7 +196,11 @@ func (m model) viewerRows() []helpRow {
 		rows = append(rows, helpRow{keyList(k.Decode, 1), "encoded, decoded, certificates"})
 	}
 	if m.stage == "pulse" {
-		rows = append(rows, helpRow{keyList(k.AllNamespaces, 1), "all namespaces"})
+		rows = append(rows,
+			helpRow{"tab / arrows", "move between tiles"},
+			helpRow{"enter", "open the list (failing items first)"},
+			helpRow{keyList(k.AllNamespaces, 1), "all namespaces"},
+		)
 	}
 	if m.kustDiff() {
 		rows = append(rows, helpRow{keyList(k.Apply, 1), "apply the same kustomization"})
@@ -260,7 +264,7 @@ func (m model) viewSection() []helpSection {
 			r(k.Delete, "close pane / tab / quit"),
 			{k.Command.Label() + "helm", "helm releases"},
 			{k.Command.Label() + "csr", "cert-manager CertificateRequests"},
-			{k.Command.Label() + "pulse", "namespace health"},
+			{k.Command.Label() + "pulse", "cluster health tiles"},
 			{k.Command.Label() + "xray deploy", "owner trees"},
 			{k.Command.Label() + "logs app=x", "logs of many pods"},
 			{k.Command.Label() + "q", "quit"},
@@ -320,7 +324,14 @@ func (m model) viewSection() []helpSection {
 		}}}
 	case "logs", "mlogs":
 		return []helpSection{{"Logs", m.viewerRows()}}
-	case "yaml", "describe", "view", "kout", "hdiff", "htpl", "pulse":
+	case "pulse":
+		return []helpSection{{"Pulse", []helpRow{
+			{"tab / shift+tab / arrows", "move between tiles"},
+			{"enter", "open that list, failing items if any"},
+			r(k.AllNamespaces, "all namespaces / this namespace"),
+			r(k.Back, "back"),
+		}}}
+	case "yaml", "describe", "view", "kout", "hdiff", "htpl":
 		return []helpSection{{"Viewer", m.viewerRows()}}
 	case "kdir", "kust":
 		rows := []helpRow{{keyList(k.Select, 1), "open folder / file"}}
