@@ -77,16 +77,25 @@ func TestColumnWidthsFollowContent(t *testing.T) {
 	if ansi.StringWidth(header) != 220 || ansi.StringWidth(plain[0]) != 220 {
 		t.Fatalf("header/row %d/%d, want 220", ansi.StringWidth(header), ansi.StringWidth(plain[0]))
 	}
-	if widths[2] != natural[2] || widths[3] != natural[3] || widths[4] != natural[4] || widths[7] != natural[7] {
-		t.Fatalf("compact columns grew: %v", widths)
+	var gained []int
+	for i := range widths {
+		if widths[i] <= 0 {
+			continue
+		}
+		if widths[i] <= natural[i] {
+			t.Fatalf("column %d did not take leftover: %v natural %v", i, widths, natural)
+		}
+		gained = append(gained, widths[i]-natural[i])
 	}
-	if widths[0] <= natural[0] || widths[1] <= natural[1] {
-		t.Fatalf("NAME/NAMESPACE did not take leftover: %v", widths)
+	for i := 1; i < len(gained); i++ {
+		if d := gained[i] - gained[0]; d > 1 || d < -1 {
+			t.Fatalf("leftover not spread evenly: %v natural %v", widths, natural)
+		}
 	}
-	if widths[1]-natural[1] < widths[0]-natural[0] || widths[1]-natural[1] < widths[6]-natural[6] {
-		t.Fatalf("NAME should get the most leftover: %v", widths)
+	if age := strings.Index(header, "AGE"); age < 0 || age+3 >= 220 {
+		t.Fatalf("AGE glued to the right edge: %q", header)
 	}
-	if !strings.Contains(header, "NAMESPACE") || !strings.Contains(header, "READY  STATUS") {
+	if !strings.Contains(header, "NAMESPACE") || !strings.Contains(header, "READY") || !strings.Contains(header, "STATUS") {
 		t.Fatalf("header %q", header)
 	}
 	if !strings.Contains(plain[0], "cert-manager-58b7ddd96b-6klxw") || !strings.Contains(plain[0], "1/1") {
@@ -174,10 +183,60 @@ func TestTableFillsPaneWidth(t *testing.T) {
 		{"metallb-system", "controller", "2026-12-01T20:28:56Z"},
 		{"local-path-storage", "local-path-provisioner", "2026-12-01T20:28:56Z"},
 	}, -1, 120)
-	if sum(gw)+2*(len(gw)-1) != 120 || gw[2] != ansi.StringWidth("2026-12-01T20:28:56Z") {
+	if sum(gw)+2*(len(gw)-1) != 120 || gw[2] <= ansi.StringWidth("2026-12-01T20:28:56Z") {
 		t.Fatalf("generic leftover %v", gw)
+	}
+	if i := strings.Index(grown, "CREATED AT"); i < 0 || i+len("CREATED AT") >= 120 {
+		t.Fatalf("CREATED AT glued to the right edge: %q", grown)
 	}
 	if ansi.StringWidth(grown) != 120 || !strings.Contains(growPlain[0], "controller") {
 		t.Fatalf("generic row %q", growPlain[0])
 	}
+}
+
+func TestTableSpreadsSecretsColumns(t *testing.T) {
+	headers := []string{"NAMESPACE", "NAME", "TYPE", "DATA", "AGE"}
+	rows := [][]string{
+		{"shop", "cart-tls", "kubernetes.io/tls", "2", "41d"},
+		{"shop", "db-pass", "Opaque", "1", "12d"},
+	}
+	header, _, plain, widths, _, _, _ := renderTable(headers, rows, -1, 200)
+	if used := sum(widths) + 2*(len(widths)-1); used != 200 {
+		t.Fatalf("used %d widths %v", used, widths)
+	}
+	natural := []int{9, 8, 17, 4, 7}
+	var gained []int
+	for i := range widths {
+		if widths[i] <= natural[i] {
+			t.Fatalf("column %d did not grow: %v", i, widths)
+		}
+		gained = append(gained, widths[i]-natural[i])
+	}
+	for i := 1; i < len(gained); i++ {
+		if d := gained[i] - gained[0]; d > 1 || d < -1 {
+			t.Fatalf("leftover not even: %v gained %v", widths, gained)
+		}
+	}
+	age := strings.Index(header, "AGE")
+	if age < 0 || age*100/200 < 70 || age+3 >= 200 {
+		t.Fatalf("AGE start %d of 200 header %q widths %v", age, header, widths)
+	}
+	if ansi.StringWidth(header) != 200 || ansi.StringWidth(plain[0]) != 200 {
+		t.Fatalf("header/row %d/%d", ansi.StringWidth(header), ansi.StringWidth(plain[0]))
+	}
+
+	_, _, _, narrow, _, _, _ := renderTable(headers, rows, -1, 50)
+	if sum(narrow)+2*(visible(narrow)-1) > 50 || narrow[4] < 3 {
+		t.Fatalf("narrow secrets %v", narrow)
+	}
+}
+
+func visible(xs []int) int {
+	n := 0
+	for _, x := range xs {
+		if x > 0 {
+			n++
+		}
+	}
+	return n
 }
