@@ -286,6 +286,27 @@ func pair(k, v string) string {
 	return keyStyle.Render(k) + " " + dimStyle.Render(v)
 }
 
+func fitLegend(parts []string, width int) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	s := "  " + strings.Join(parts, dimStyle.Render("    "))
+	if width < 1 {
+		return s
+	}
+	for _, gap := range []string{"    ", "   ", "  "} {
+		s = "  " + strings.Join(parts, dimStyle.Render(gap))
+		if ansi.StringWidth(s) <= width {
+			return s
+		}
+	}
+	return s
+}
+
+func (m model) legendLine(parts []string) string {
+	return fitLegend(parts, max(1, m.width))
+}
+
 func (m model) legend() string {
 	k := m.cfg.Keys
 	if m.prefixOn {
@@ -304,7 +325,7 @@ func (m model) legend() string {
 			pair(p+" "+k.Quit.Label(), "quit"),
 			pair(p+" "+p, "literal"),
 		}
-		return "  " + strings.Join(parts, dimStyle.Render("    "))
+		return m.legendLine(parts)
 	}
 	parts := []string{
 		pair("↑↓", "move"),
@@ -369,7 +390,7 @@ func (m model) legend() string {
 		parts[1] = pair(k.Select.Label(), m.kindEnterHint())
 		parts = append(parts, pair("space", "use"), pair(k.HelmInstall.Short(), "create"), pair(k.Delete.Short(), "delete"), pair(k.Edit.Short(), "charts"), pair(k.KindToggle.Short(), m.kindToggleHint()), pair(k.KindProxy.Short(), "proxy"), pair(k.Watch.Short(), "refresh"))
 	} else if m.viewing() {
-		parts = append(parts, pair(m.scrollKeys(), "scroll"), pair(k.Wrap.Short(), "wrap"), pair(k.CopyMode.Short(), "copy"), pair(k.Vim.Short(), "vim"))
+		parts = append(parts, pair(m.scrollKeys(), "scroll"), pair(k.Wrap.Short(), "wrap"), pair(k.CopyMode.Short(), "copy mode"), pair(k.Vim.Short(), "vim"))
 		if m.helmValuesView() && m.helmCLI() != "" {
 			parts = append(parts, pair(k.HelmValues.Short(), "edit"))
 		}
@@ -416,7 +437,7 @@ func (m model) legend() string {
 			head = append(head, back, cmd)
 		}
 		if m.viewing() {
-			head = append(head, pair(k.CopyMode.Short(), "copy"), pair(k.Wrap.Short(), "wrap"), pair(k.Vim.Short(), "vim"))
+			head = append(head, pair(k.CopyMode.Short(), "copy mode"), pair(k.Wrap.Short(), "wrap"), pair(k.Vim.Short(), "vim"))
 			if m.kustDiff() {
 				head = append(head, pair(k.Apply.Short(), "apply"))
 			}
@@ -434,11 +455,11 @@ func (m model) legend() string {
 			}
 		}
 		head = append(head, pair(k.Fullscreen.Short(), "split"), pair(k.Help.Short(), "help"), pair(k.Quit.Short(), "quit"))
-		return "  " + strings.Join(head, dimStyle.Render("    "))
+		return m.legendLine(head)
 	}
 	parts = append(parts, pair(k.Fullscreen.Short(), "full"), pair(k.Help.Short(), "help"))
 	parts = append(parts, pair(k.Quit.Short(), "quit"))
-	return "  " + strings.Join(parts, dimStyle.Render("    "))
+	return m.legendLine(parts)
 }
 
 func (m model) watchLegend() string {

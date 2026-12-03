@@ -708,7 +708,7 @@ dropped; type, data and the rest stay. Blocked in read-only mode.
 `y` enters copy mode: only the text at full screen, so the terminal's own
 mouse selection copies cleanly (k2 never captures the mouse). There `v`
 selects lines, `y` copies them, `Y` copies everything (`ui.clipboard`).
-The legend still shows `y` when the pane is zoomed. Error and warning
+The legend still shows `y` copy mode when the pane is zoomed. Error and warning
 lines in command output always wrap in full, and `!` opens the last error
 in full from anywhere.
 

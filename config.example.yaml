@@ -100,7 +100,7 @@
 #   kubeconfig_live: true     # ...with live api / access checks (runs exec plugins, 3 s timeout)
 #   kubeconfig_ttl: 60        # seconds a live check is reused, 5..3600
 #   wrap: false
-#   copy_mode_hint: true
+#   copy_mode_hint: true      # hint line at the bottom of copy mode
 #   logo: wordmark            # wordmark (default) | mountain
 #   logo_title_color: green   # logo color: green | accent
 #   logo_twinkle: true        # a few logo pixels blink in the bright color
@@ -188,7 +188,7 @@
 #   log_60m: "2"              # pod logs: the last 60 minutes in less
 #   wrap: w
 #   watch: r                  # yaml, describe and secret views: refresh the object every ui.watch_every seconds. r on a workload is still restart
-#   copy_mode: y
+#   copy_mode: y              # text viewers: enter copy mode (legend: copy mode)
 #   log_mark: m
 #   search: /
 #   copy_select: v

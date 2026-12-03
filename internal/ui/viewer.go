@@ -323,7 +323,7 @@ func (m model) logsBody(innerW int) string {
 	if m.vs.logPrev {
 		mode = "previous"
 	}
-	b.WriteString(dimStyle.Render(fmt.Sprintf("%s  %s    %s    %s    %s copy    %s mark    %s vim    %s previous    %s 30m    %s 60m", mode, lineSpan(shown, logical), m.scrollKeys(), wrapNote, m.cfg.Keys.CopyMode.Short(), m.cfg.Keys.LogMark.Short(), m.cfg.Keys.Vim.Short(), m.cfg.Keys.Previous.Short(), m.cfg.Keys.Log30.Short(), m.cfg.Keys.Log60.Short())) + "\n")
+	b.WriteString(dimStyle.Render(fmt.Sprintf("%s  %s    %s    %s    %s copy mode    %s mark    %s vim    %s previous    %s 30m    %s 60m", mode, lineSpan(shown, logical), m.scrollKeys(), wrapNote, m.cfg.Keys.CopyMode.Short(), m.cfg.Keys.LogMark.Short(), m.cfg.Keys.Vim.Short(), m.cfg.Keys.Previous.Short(), m.cfg.Keys.Log30.Short(), m.cfg.Keys.Log60.Short())) + "\n")
 	gutter := logGutter(logical)
 	room := logRoom(innerW, logical)
 	for _, l := range shown {

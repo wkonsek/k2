@@ -52,10 +52,10 @@ func TestHintsFollowRemappedKeys(t *testing.T) {
 	next, cmd := m.openLogs("web", "", false)
 	m = settle(t, next.(model), cmd)
 	m.applyLogs(logsMsg{id: m.logID, pod: logKey(m.logPod, m.vs.logOpts()), text: "a line", partial: true, stream: true})
-	if m.status != "↓↑ scroll    y copy    m mark    V vim    p previous" {
+	if m.status != "↓↑ scroll    y copy mode    m mark    V vim    p previous" {
 		t.Fatalf("logs status %q", m.status)
 	}
-	if body := ansi.Strip(m.logsBody(80)); !strings.Contains(body, "↓↑    w wrap off    y copy    m mark    V vim") {
+	if body := ansi.Strip(m.logsBody(80)); !strings.Contains(body, "↓↑    w wrap off    y copy mode    m mark    V vim") {
 		t.Fatalf("logs header %q", body)
 	}
 
@@ -92,11 +92,11 @@ func TestLogCopyLegendAndMark(t *testing.T) {
 	m.logPod = "shop/web"
 	m.logText = "one\ntwo"
 	m.logStick = true
-	if leg := ansi.Strip(m.legend()); !strings.Contains(leg, "y copy") || !strings.Contains(leg, "m mark") {
+	if leg := ansi.Strip(m.legend()); !strings.Contains(leg, "y copy mode") || !strings.Contains(leg, "m mark") {
 		t.Fatalf("legend %q", leg)
 	}
 	m.zoom = true
-	if leg := ansi.Strip(m.legend()); !strings.Contains(leg, "y copy") || !strings.Contains(leg, "m mark") || !strings.Contains(leg, "Z split") {
+	if leg := ansi.Strip(m.legend()); !strings.Contains(leg, "y copy mode") || !strings.Contains(leg, "m mark") || !strings.Contains(leg, "Z split") {
 		t.Fatalf("zoom legend %q", leg)
 	}
 	m.zoom = false
@@ -140,7 +140,7 @@ func TestMlogMarkStaysUnderNewLines(t *testing.T) {
 	m.logStick = true
 	m.vs.ml = v
 	m.logText = v.render()
-	if leg := ansi.Strip(m.legend()); !strings.Contains(leg, "y copy") || !strings.Contains(leg, "m mark") {
+	if leg := ansi.Strip(m.legend()); !strings.Contains(leg, "y copy mode") || !strings.Contains(leg, "m mark") {
 		t.Fatalf("legend %q", leg)
 	}
 	m = press(t, m, "m")
@@ -238,4 +238,27 @@ func visibleKeeps(body string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+func TestCopyModeHintFitsNarrowLegend(t *testing.T) {
+	for _, width := range []int{80, 100, 120} {
+		for _, zoom := range []bool{false, true} {
+			for _, stage := range []string{"logs", "yaml", "mlogs"} {
+				m := newTestModel(t, testEnv(t), nil)
+				m.width = width
+				m.height = 24
+				m.stage = stage
+				m.logPod = "shop/web"
+				m.logText = "one\ntwo"
+				m.zoom = zoom
+				if stage == "mlogs" {
+					m.vs.ml = &mlogView{lines: []kube.LogLine{{Pod: "web", Container: "app", Text: "one"}}, colors: map[string]color{}}
+				}
+				leg := ansi.Strip(clampWidth(m.legend(), width))
+				if !strings.Contains(leg, "y copy mode") {
+					t.Errorf("%s width %d zoom %v: %q", stage, width, zoom, strings.TrimSpace(leg))
+				}
+			}
+		}
+	}
 }

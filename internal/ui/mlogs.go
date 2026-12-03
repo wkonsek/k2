@@ -421,7 +421,7 @@ func (m model) mlogHeader(span string) string {
 	if v.filter != "" {
 		parts = append(parts, m.cfg.Keys.LogFilter.Label()+v.filter)
 	}
-	parts = append(parts, m.cfg.Keys.CopyMode.Short()+" copy", m.cfg.Keys.LogMark.Short()+" mark", m.wrapNote())
+	parts = append(parts, m.cfg.Keys.CopyMode.Short()+" copy mode", m.cfg.Keys.LogMark.Short()+" mark", m.wrapNote())
 	if v.note != "" {
 		parts = append(parts, v.note)
 	}
