@@ -169,9 +169,9 @@ type viewMsg struct {
 }
 
 type rowsMsg struct {
-	id, header string
-	items      []list.Item
-	err        error
+	id, stage, kind, ns, sel, header string
+	items                            []list.Item
+	err                              error
 }
 
 type vimReadyMsg struct {

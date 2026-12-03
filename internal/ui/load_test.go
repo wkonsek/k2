@@ -2,9 +2,11 @@ package ui
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"k2/internal/shell"
@@ -167,4 +169,109 @@ func TestNoAnimations(t *testing.T) {
 	if m.spinning || !strings.Contains(ansi.Strip(m.View()), "• loading pods…") {
 		t.Fatal("animation not off")
 	}
+}
+
+const secretsJSON = `{"items":[
+ {"metadata":{"name":"db-cred","namespace":"shop","creationTimestamp":"2026-10-20T10:00:00Z"},"type":"Opaque","data":{}},
+ {"metadata":{"name":"web-tls","namespace":"shop","creationTimestamp":"2026-10-22T10:00:00Z"},"type":"kubernetes.io/tls","data":{}}
+]}`
+
+func switchCluster() (*shell.Fake, func(string) chan struct{}) {
+	var mu sync.Mutex
+	hold := map[string]chan struct{}{}
+	f := &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		if len(r.Args) < 2 || r.Args[0] != "get" {
+			return shell.Fail(1, "not in this test")
+		}
+		kind := r.Args[1]
+		mu.Lock()
+		ch := hold[kind]
+		mu.Unlock()
+		if ch != nil {
+			<-ch
+		}
+		switch kind {
+		case "pods":
+			return shell.OK(podsJSON)
+		case "secrets":
+			return shell.OK(secretsJSON)
+		default:
+			return shell.Fail(1, "not in this test")
+		}
+	}}
+	arm := func(kind string) chan struct{} {
+		ch := make(chan struct{})
+		mu.Lock()
+		hold[kind] = ch
+		mu.Unlock()
+		return ch
+	}
+	return f, arm
+}
+
+func assertResourceView(t *testing.T, m model, stage, kind string, want, hide []string) {
+	t.Helper()
+	view := ansi.Strip(m.View())
+	if m.stage != stage || m.kind != kind {
+		t.Fatalf("stage %q kind %q\n%s", m.stage, m.kind, view)
+	}
+	for _, name := range hide {
+		if strings.Contains(view, name) {
+			t.Fatalf("view still shows %q\n%s", name, view)
+		}
+	}
+	for _, name := range want {
+		if !strings.Contains(view, name) {
+			t.Fatalf("view missing %q\n%s", name, view)
+		}
+	}
+}
+
+func TestSwitchNeverShowsPreviousResource(t *testing.T) {
+	f, arm := switchCluster()
+	m := newTestModel(t, testEnv(t), f)
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	next, cmd := m.openPods()
+	m = settle(t, next.(model), cmd)
+	assertResourceView(t, m, "workpods", "pods", []string{"web-1", "api-0"}, []string{"db-cred", "web-tls"})
+
+	gate := arm("pods")
+	stale := make(chan tea.Msg, 1)
+	go func() {
+		stale <- loadRows(m.k, m.logID, m.stage, m.kind, m.kubeconfig, m.context, m.namespace, m.vs.podSel, m.tableWidth(), m.cfg.UI.PodMetrics)()
+	}()
+	next, cmd = m.openResource("secrets")
+	m = next.(model)
+	assertResourceView(t, m, "res", "secrets", nil, []string{"web-1", "api-0"})
+	m = settle(t, m, cmd)
+	assertResourceView(t, m, "res", "secrets", []string{"db-cred", "web-tls"}, []string{"web-1", "api-0"})
+	close(gate)
+	select {
+	case msg := <-stale:
+		next, _ = m.Update(msg)
+		m = next.(model)
+	case <-time.After(2 * time.Second):
+		t.Fatal("stale pods list did not finish")
+	}
+	assertResourceView(t, m, "res", "secrets", []string{"db-cred", "web-tls"}, []string{"web-1", "api-0"})
+
+	gate = arm("secrets")
+	stale = make(chan tea.Msg, 1)
+	go func() {
+		stale <- loadRows(m.k, m.logID, m.stage, m.kind, m.kubeconfig, m.context, m.namespace, m.vs.podSel, m.tableWidth(), m.cfg.UI.PodMetrics)()
+	}()
+	next, cmd = m.openPods()
+	m = next.(model)
+	assertResourceView(t, m, "workpods", "pods", nil, []string{"db-cred", "web-tls"})
+	m = settle(t, m, cmd)
+	assertResourceView(t, m, "workpods", "pods", []string{"web-1", "api-0"}, []string{"db-cred", "web-tls"})
+	close(gate)
+	select {
+	case msg := <-stale:
+		next, _ = m.Update(msg)
+		m = next.(model)
+	case <-time.After(2 * time.Second):
+		t.Fatal("stale secrets list did not finish")
+	}
+	assertResourceView(t, m, "workpods", "pods", []string{"web-1", "api-0"}, []string{"db-cred", "web-tls"})
 }

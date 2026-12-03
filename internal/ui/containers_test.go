@@ -265,7 +265,8 @@ func TestContainersRefreshReloads(t *testing.T) {
 	if msg.err != nil || len(msg.items) != 4 || !strings.Contains(msg.header, "PROBES(L:R)") {
 		t.Fatalf("rows %v %d %q", msg.err, len(msg.items), msg.header)
 	}
-	m.applyRows(rowsMsg{id: m.logID, header: msg.header, items: msg.items})
+	msg.id = m.logID
+	m.applyRows(msg)
 	if len(m.content.Items()) != 4 || !m.inContainers() {
 		t.Fatalf("applied %d", len(m.content.Items()))
 	}

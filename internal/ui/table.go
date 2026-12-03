@@ -743,7 +743,7 @@ func loadRows(k kube.Client, id, stage, kind, kc, ctx, ns, sel string, width int
 		} else {
 			header, items, err = getResourceItems(k, kc, ctx, ns, kind, width)
 		}
-		return rowsMsg{id: id, header: header, items: items, err: err}
+		return rowsMsg{id: id, stage: stage, kind: kind, ns: ns, sel: sel, header: header, items: items, err: err}
 	}
 }
 
@@ -755,21 +755,24 @@ func (m *model) applyRows(msg rowsMsg) {
 	if msg.err != nil {
 		return
 	}
-	apply := func(lst *list.Model, vs viewState, kc, ctx, ns string) {
+	apply := func(lst *list.Model, vs viewState, stage, kind, kc, ctx, ns, sel string) {
 		if lst.FilterState() != list.Unfiltered {
+			return
+		}
+		if stage != msg.stage || kind != msg.kind || ns != msg.ns || sel != msg.sel {
 			return
 		}
 		header, items := m.withMetrics(msg.header, msg.items, kc, ctx, ns, m.paneTableWidth(msg.id))
 		setRows(lst, header, items, vs, "")
 	}
 	if m.logID == msg.id && (m.stage == "workpods" || m.stage == "res") {
-		apply(&m.content, m.vs, m.kubeconfig, m.context, m.namespace)
+		apply(&m.content, m.vs, m.stage, m.kind, m.kubeconfig, m.context, m.namespace, m.vs.podSel)
 		m.noteClusterListed(m.kubeconfig, m.context)
 		return
 	}
 	for i := range m.panes {
 		if p := &m.panes[i]; p.logID == msg.id && (p.stage == "workpods" || p.stage == "res") {
-			apply(&p.content, p.vs, p.kubeconfig, p.context, p.namespace)
+			apply(&p.content, p.vs, p.stage, p.kind, p.kubeconfig, p.context, p.namespace, p.vs.podSel)
 			m.noteClusterListed(p.kubeconfig, p.context)
 			return
 		}

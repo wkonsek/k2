@@ -154,6 +154,22 @@ type openedMsg struct {
 	err                       error
 }
 
+func (m *model) beginList(stage, kind string) {
+	if (m.stage != "workpods" && m.stage != "res") || (stage != "workpods" && stage != "res") || (m.stage == stage && m.kind == kind) {
+		return
+	}
+	m.stage = stage
+	m.kind = kind
+	m.vs.sortCol, m.vs.sortDesc = "", false
+	m.vs.marks = nil
+	m.vs.pick = ""
+	m.content.ResetFilter()
+	m.content.SetShowTitle(false)
+	m.content.Title = ""
+	m.content.SetItems(nil)
+	m.content.Select(0)
+}
+
 func (m model) openList(stage, kind string) (tea.Model, tea.Cmd) {
 	return m.openListAs(stage, kind, false)
 }
@@ -181,6 +197,7 @@ func (m model) openListAs(stage, kind string, toggled bool) (tea.Model, tea.Cmd)
 		m.status = "select kubeconfig and context first"
 		return m, nil
 	}
+	m.beginList(stage, kind)
 	what := "loading " + kind
 	if stage == "projects" {
 		what = "loading namespaces"
