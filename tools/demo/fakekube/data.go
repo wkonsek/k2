@@ -676,22 +676,48 @@ func (b *builder) rbac() {
 	for _, ns := range []string{"local-path-storage", "metallb-system"} {
 		b.namespace(ns)
 	}
-	add := func(ns, name string, age time.Duration) {
-		m := obj{"name": name, "uid": uid(b.spec.name, "role", ns, name), "creationTimestamp": ts(b.now.Add(-age))}
+	meta := func(kind, ns, name string, age time.Duration) obj {
+		m := obj{"name": name, "uid": uid(b.spec.name, kind, ns, name), "creationTimestamp": ts(b.now.Add(-age))}
 		if ns != "" {
 			m["namespace"] = ns
 		}
-		b.c.add(obj{"apiVersion": api, "kind": "Role", "metadata": m, "rules": []any{
-			obj{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"get", "list", "watch"}},
-		}})
+		return m
 	}
+	role := func(ns, name string, age time.Duration, rules []any) {
+		b.c.add(obj{"apiVersion": api, "kind": "Role", "metadata": meta("role", ns, name, age), "spec": obj{"rules": rules}})
+	}
+	simple := []any{obj{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"get", "list", "watch"}}}
 	days := 24 * time.Hour
-	add("default", "admin", 2*days)
-	add("kube-system", "extension-apiserver-authentication-reader", 150*days)
-	add("kube-system", "kubeadm:kube-proxy", 150*days)
-	add("local-path-storage", "local-path-provisioner", 150*days)
-	add("local-path-storage", "local-path-provisioner-name", 150*days)
-	add("metallb-system", "controller", 2*days)
-	add("metallb-system", "speaker", 2*days-6*time.Hour)
-	add("shop", "cart-reader", 41*days)
+	role("default", "admin", 2*days, simple)
+	role("kube-system", "extension-apiserver-authentication-reader", 150*days, simple)
+	role("kube-system", "kubeadm:kube-proxy", 150*days, simple)
+	role("local-path-storage", "local-path-provisioner", 150*days, simple)
+	role("local-path-storage", "local-path-provisioner-name", 150*days, simple)
+	role("metallb-system", "controller", 2*days, simple)
+	role("metallb-system", "speaker", 2*days-6*time.Hour, simple)
+	role("shop", "cart-reader", 41*days, []any{
+		obj{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"get", "list"}},
+		obj{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"watch"}},
+		obj{"apiGroups": []any{""}, "resources": []any{"pods/log"}, "verbs": []any{"get", "list"}},
+		obj{"apiGroups": []any{"apps"}, "resources": []any{"deployments"}, "verbs": []any{"*"}},
+		obj{"apiGroups": []any{""}, "resources": []any{"configmaps"}, "resourceNames": []any{"cart-config"}, "verbs": []any{"get"}},
+		obj{"apiGroups": []any{""}, "resources": []any{"configmaps"}, "resourceNames": []any{"cart-config"}, "verbs": []any{"list"}},
+		obj{"nonResourceURLs": []any{"/healthz", "/healthz/*"}, "verbs": []any{"get"}},
+		obj{"apiGroups": []any{"rbac.authorization.k8s.io"}, "resources": []any{"roles"}, "verbs": []any{"bind", "escalate"}},
+	})
+	b.c.add(obj{"apiVersion": api, "kind": "ClusterRole", "metadata": meta("clusterrole", "", "edit", 150*days),
+		"spec": obj{"rules": []any{obj{"apiGroups": []any{"*"}, "resources": []any{"*"}, "verbs": []any{"*"}}}}})
+	b.c.add(obj{"apiVersion": api, "kind": "RoleBinding", "metadata": meta("rolebinding", "shop", "cart-readers", 41*days),
+		"spec": obj{
+			"roleRef": obj{"apiGroup": api, "kind": "Role", "name": "cart-reader"},
+			"subjects": []any{
+				obj{"kind": "ServiceAccount", "name": "cart", "namespace": "shop"},
+				obj{"kind": "Group", "name": "shop-devs"},
+			},
+		}})
+	b.c.add(obj{"apiVersion": api, "kind": "ClusterRoleBinding", "metadata": meta("clusterrolebinding", "", "edit", 150*days),
+		"spec": obj{
+			"roleRef":  obj{"apiGroup": api, "kind": "ClusterRole", "name": "edit"},
+			"subjects": []any{obj{"kind": "Group", "name": "system:authenticated"}},
+		}})
 }

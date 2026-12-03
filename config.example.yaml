@@ -145,7 +145,7 @@
 #   xray_expand_all: "+"
 #   xray_collapse_all: "-"
 #   xray_filter: /
-#   yaml: y
+#   yaml: y                   # xray, and roles / rolebindings rules view (legend: yaml)
 #   helm_values: v            # :helm: edit the release values in vim (e works too); charts popup of :kind: values; enter only previews
 #   helm_computed: V
 #   helm_manifest: M

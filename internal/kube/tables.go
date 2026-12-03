@@ -294,6 +294,22 @@ var specs = map[string]spec{
 			return "never"
 		}},
 	}, status: "SUSPEND"},
+	"roles": {cols: []column{
+		{"RULES", RBACRuleCount},
+	}},
+	"clusterroles": {cols: []column{
+		{"RULES", RBACRuleCount},
+	}},
+	"rolebindings": {cols: []column{
+		{"ROLE", RoleRefLabel},
+		{"KIND", RBACSubjectKinds},
+		{"SUBJECTS", RBACSubjectNames},
+	}},
+	"clusterrolebindings": {cols: []column{
+		{"ROLE", RoleRefLabel},
+		{"KIND", RBACSubjectKinds},
+		{"SUBJECTS", RBACSubjectNames},
+	}},
 }
 
 func JobStatus(o Object) string {

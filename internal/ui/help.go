@@ -294,7 +294,14 @@ func (m model) viewSection() []helpSection {
 		}
 		return []helpSection{{"Pods", append(rows, m.tableRows()...)}}
 	case "res":
-		rows := []helpRow{{keyList(k.Select, 1), "open"}, r(k.Describe, "describe")}
+		open := "open"
+		if kube.IsRBACKind(m.kind) {
+			open = "rules"
+		}
+		rows := []helpRow{{keyList(k.Select, 1), open}, r(k.Describe, "describe")}
+		if kube.IsRBACKind(m.kind) {
+			rows = append(rows, r(k.Yaml, "yaml"))
+		}
 		if kube.ForwardKind(m.kind) != "" {
 			rows = append(rows, helpRow{keyList(k.PortForward, 1), "port-forward"})
 		}
@@ -304,6 +311,11 @@ func (m model) viewSection() []helpSection {
 			rows = append(rows, r(k.Decode, "decode the secret"), r(k.CopySecret, "copy to another namespace"))
 		}
 		return []helpSection{{"Resources · " + or(m.kind, "list"), append(rows, m.tableRows()...)}}
+	case "rbac":
+		return []helpSection{{"RBAC rules", []helpRow{
+			r(k.Yaml, "yaml of the role"),
+			r(k.Back, "back to the list"),
+		}}}
 	case "logs", "mlogs":
 		return []helpSection{{"Logs", m.viewerRows()}}
 	case "yaml", "describe", "view", "kout", "hdiff", "htpl", "pulse":

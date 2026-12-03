@@ -361,7 +361,7 @@ Every table live-refreshes, with a counting AGE column, and uses the full pane w
 remembered per pane). `pgdown` / `}` and `pgup` / `{` page. `w` / `W`
 copy the name / `kind/name -n ns` (legend `copy name`). `L` / `A` label /
 annotate, `d` describes (warning events colored), `e` edits, `ctrl+d`
-deletes, `enter` shows the YAML (on a pod: its containers).
+deletes, `enter` shows the YAML (on a pod: its containers; on a role, clusterrole, rolebinding or clusterrolebinding: its rules, `y` for YAML).
 
 STATUS is colored by meaning; names turn the warning color only for real
 trouble (not ready, Pending, CrashLoopBackOff, Terminating …). RESTARTS

@@ -20,6 +20,10 @@ var kindNames = map[string]string{
 	"crd": "customresourcedefinitions", "crds": "customresourcedefinitions", "customresourcedefinition": "customresourcedefinitions", "customresourcedefinitions": "customresourcedefinitions",
 	"route": "routes", "routes": "routes",
 	"no": "nodes", "node": "nodes", "nodes": "nodes",
+	"role": "roles", "roles": "roles",
+	"clusterrole": "clusterroles", "clusterroles": "clusterroles",
+	"rolebinding": "rolebindings", "rolebindings": "rolebindings",
+	"clusterrolebinding": "clusterrolebindings", "clusterrolebindings": "clusterrolebindings",
 }
 
 var kindGroups = map[string]string{
@@ -32,6 +36,8 @@ var kindGroups = map[string]string{
 	"customresourcedefinitions": "apiextensions.k8s.io",
 	"routes":                    "route.openshift.io",
 	"nodes":                     "",
+	"roles":                     "rbac.authorization.k8s.io", "clusterroles": "rbac.authorization.k8s.io",
+	"rolebindings": "rbac.authorization.k8s.io", "clusterrolebindings": "rbac.authorization.k8s.io",
 }
 
 func BaseKind(kind string) string {

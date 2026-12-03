@@ -58,6 +58,8 @@ func (h viewHist) label() string {
 			return h.kind[:i]
 		}
 		return or(h.kind, "resource")
+	case "rbac":
+		return "rules"
 	case "fwds":
 		return "forwards"
 	case "mlogs":
@@ -69,7 +71,7 @@ func (h viewHist) label() string {
 
 func histable(stage string) bool {
 	switch stage {
-	case "workpods", "res", "helm", "pulse", "xray", "fwds", "mlogs", "kind":
+	case "workpods", "res", "rbac", "helm", "pulse", "xray", "fwds", "mlogs", "kind":
 		return true
 	}
 	return false

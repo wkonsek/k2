@@ -130,6 +130,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case yamlMsg:
 		m.applyYAML(msg)
 		return m, nil
+	case rbacMsg:
+		return m.applyRBAC(msg)
 	case describeMsg:
 		m.applyDescribe(msg)
 		return m, nil
@@ -736,6 +738,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if m.stage != "nav" {
 				return m, m.back()
+			}
+		case km.Yaml.Has(key) && !filtering && !m.load.active():
+			if m.stage == "rbac" {
+				return m.openRBACYAML()
+			}
+			if m.stage == "res" && kube.IsRBACKind(m.kind) {
+				return m.openSelectedRBACYAML()
 			}
 		case km.Select.Has(key):
 			if filtering {

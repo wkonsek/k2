@@ -368,6 +368,12 @@ func (m model) legend() string {
 		if kube.IsSecretKind(m.kind) {
 			parts = append(parts, pair(k.Decode.Short(), "decode"), pair(k.CopySecret.Short(), "copy to ns"))
 		}
+		if kube.IsRBACKind(m.kind) {
+			if len(parts) > 1 {
+				parts[1] = pair(k.Select.Label(), "rules")
+			}
+			parts = append(parts, pair(k.Yaml.Short(), "yaml"))
+		}
 		parts = append(parts, m.tableLegend()...)
 	} else if m.stage == "xray" {
 
@@ -409,6 +415,8 @@ func (m model) legend() string {
 		if m.stage == "mlogs" {
 			parts = append(parts, pair(k.LogMark.Short(), "mark"), pair(k.LogFilter.Short(), "filter"))
 		}
+	} else if m.stage == "rbac" {
+		parts = []string{pair("↑↓", "move"), back, pair(k.Yaml.Short(), "yaml")}
 	} else if m.stage == "kcmd" {
 		parts = append(parts, pair(k.Complete.Short(), "complete"), pair("↑↓", "history"), pair(k.Output.Short(), "output"), pair(k.JQ.Short(), "jq"))
 	} else if m.stage == "kdir" || m.stage == "kust" {
@@ -685,7 +693,7 @@ func pageLines(lines []string, at, height int) []string {
 
 func (m model) rightBody(innerW int) string {
 	switch m.stage {
-	case "workpods", "res", "xray", "helm", "helmhist":
+	case "workpods", "res", "rbac", "xray", "helm", "helmhist":
 		m.content.SetDelegate(rowDelegate{width: innerW, marks: m.vs.marks})
 		reflowList(&m.content, innerW)
 		head := dimStyle.Bold(true).Render(clipLine(tableHeader(m.content, m.vs), innerW))

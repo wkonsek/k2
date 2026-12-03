@@ -19,11 +19,13 @@ func TestBaseKind(t *testing.T) {
 	cases := map[string]string{
 		"deploy": "deployments", "Deployments.apps": "deployments", "dp": "deployments",
 		"sts": "statefulsets", "cj": "cronjobs", "ev": "events", "events.events.k8s.io": "events",
-		"subscriptions.operators.coreos.com":             "subscriptions",
-		"subscriptions.messaging.knative.dev":            "subscriptions.messaging.knative.dev",
-		"csv":                                            "clusterserviceversions",
-		"routes.route.openshift.io":                      "routes",
-		"widgets.example.com":                            "widgets.example.com",
+		"subscriptions.operators.coreos.com":  "subscriptions",
+		"subscriptions.messaging.knative.dev": "subscriptions.messaging.knative.dev",
+		"csv":                                 "clusterserviceversions",
+		"routes.route.openshift.io":           "routes",
+		"widgets.example.com":                 "widgets.example.com",
+		"role":                                "roles", "roles.rbac.authorization.k8s.io": "roles",
+		"clusterrolebinding":                             "clusterrolebindings",
 		"customresourcedefinitions.apiextensions.k8s.io": "customresourcedefinitions",
 	}
 	for in, want := range cases {

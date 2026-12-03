@@ -279,6 +279,8 @@ func (m model) backToParent() (tea.Model, tea.Cmd) {
 func (m model) enterRow(it item) (tea.Model, tea.Cmd, bool) {
 	ns, name := kube.SplitRef(it.id, it.desc)
 	switch kube.BaseKind(m.kind) {
+	case "roles", "clusterroles", "rolebindings", "clusterrolebindings":
+		return m.openRBACFromRow(it)
 	case "subscriptions":
 
 		csv := it.extra["csv"]

@@ -279,6 +279,10 @@ func (m model) screenBack() (tea.Model, tea.Cmd, bool) {
 		}
 		m.stage = back
 		switch back {
+		case "rbac":
+			if m.vs.rbacHead != "" {
+				m.status = "rules " + m.vs.rbacHead
+			}
 		case "xray":
 			m.status = m.xrayHint()
 		case "helm":

@@ -163,6 +163,10 @@ Columns use the full pane width; extra space goes mainly to NAME and NAMESPACE.
 | `ctrl+f`, `F` | `keys.port_forward` | port-forward popup (pods, services, deployments, statefulsets) |
 | `0` | `keys.all_namespaces` | all namespaces (title `all/<kind>`, NAMESPACE column, the selected object kept); again: back to the namespace before (remembered per pane, also across restarts). Cluster-scoped kinds: a `cluster-scoped` toast. An empty list says `no pods in shop — press 0 for all namespaces` |
 
+## RBAC
+
+On roles, clusterroles, rolebindings and clusterrolebindings, `enter` opens a rules table (one row per resource, verb columns marked `✓`, `*` for all). Rolebindings resolve to the referenced Role or ClusterRole and show subjects in the title. `y` is YAML; `esc` goes back. The list also shows a RULES count, or ROLE, KIND and SUBJECTS for bindings.
+
 ## Pods
 
 | Key | Config | What it does |

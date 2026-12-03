@@ -101,6 +101,11 @@ type viewState struct {
 	xrayKind  string
 	xraySel   string
 
+	rbacKind string
+	rbacNS   string
+	rbacName string
+	rbacHead string
+
 	listFrom string
 	homeAt   int
 	marks    map[string]bool

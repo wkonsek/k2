@@ -120,7 +120,7 @@ func (m *model) fitContent(mainW, panelH int) {
 		w, h := m.paneBox(id)
 		listW, listH := max(w-4, 10), max(h-3, 3)
 		lst.SetSize(listW, listH)
-		if stage == "workpods" || stage == "res" || stage == "xray" || stage == "helm" || stage == "helmhist" {
+		if stage == "workpods" || stage == "res" || stage == "rbac" || stage == "xray" || stage == "helm" || stage == "helmhist" {
 			lst.SetShowTitle(false)
 			lst.SetDelegate(rowDelegate{width: listW})
 			reflowList(lst, listW)
@@ -270,6 +270,14 @@ func (m model) paneLabel(i int) string {
 		}
 	case "res":
 		label = scopeLabel(s.namespace, or(s.kind, "resource"))
+	case "rbac":
+		label = or(s.vs.rbacHead, s.subject)
+		if label != "" && !strings.Contains(label, "rules") {
+			label += " · rules"
+		}
+		if label == "" {
+			label = "rules"
+		}
 	case "xray":
 		label = scopeLabel(s.namespace, "xray")
 		if x := s.vs.xray; x != nil {
