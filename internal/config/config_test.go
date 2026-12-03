@@ -433,7 +433,7 @@ func TestScreenKeyConflicts(t *testing.T) {
 		{"keys: {kustomize_path: s}", "keys.kustomize_path: s is already used by scan (using p)", func(k Keys) bool { return k.KustomizePath.Has("p") }},
 		{"keys: {approve: ctrl+a}", "keys.approve: ctrl+a is already used by prefix (using a)", func(k Keys) bool { return k.Approve.Has("a") }},
 
-		{"keys: {approve: O, next_pane: [o, direct O]}", "keys.approve: O is already used by next_pane (using a)", func(k Keys) bool { return k.Approve.Has("a") && k.NextPane.Direct("O") }},
+		{"keys: {approve: O, next_pane: [o, direct O], jump_owner: P}", "keys.approve: O is already used by next_pane (using a)", func(k Keys) bool { return k.Approve.Has("a") && k.NextPane.Direct("O") && k.JumpOwner.Has("P") }},
 		{"keys: {wrap: v}", "keys.wrap: v is already used by vim (using w)", func(k Keys) bool { return k.Wrap.Has("w") }},
 	}
 	for _, c := range cases {
@@ -548,7 +548,7 @@ func TestPrefixConflicts(t *testing.T) {
 }
 
 func TestDirectPaneKeys(t *testing.T) {
-	c, w := Parse([]byte("keys:\n  next_pane: [o, \"direct O\"]\n  split_right: [v, Direct ctrl+v]\n  tab_1: [\"1\", direct alt+1]\n"))
+	c, w := Parse([]byte("keys:\n  next_pane: [o, \"direct O\"]\n  jump_owner: P\n  split_right: [v, Direct ctrl+v]\n  tab_1: [\"1\", direct alt+1]\n"))
 	if len(w) != 0 {
 		t.Fatalf("warnings %v", w)
 	}
@@ -652,6 +652,7 @@ keys:
   split_right: [v, direct ctrl+v]
   new_pane: [h, direct ctrl+n]
   next_pane: [o, direct O]
+  jump_owner: P
   close_pane: [x, direct ctrl+x]
   new_tab: [t, c]
   close_tab: [w, direct ctrl+w]

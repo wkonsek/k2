@@ -77,7 +77,8 @@ pane, the arrows (repeatable) and `1`-`9` (k2 counts tabs from 1). k2's own
 
 The config value of a pane or tab key is the key after the prefix
 (`keys.split_right: v`). An entry written `direct KEY` binds KEY on its own,
-without the prefix, as a global key: `keys.next_pane: [o, "direct O"]`,
+without the prefix, as a global key: `keys.next_pane: [o, "direct O"]`
+(rebind `keys.jump_owner` first; `O` jumps to the owner),
 `keys.tab_1: ["1", direct alt+1]`.
 
 ## Sidebar and command mode
