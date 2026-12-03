@@ -386,3 +386,27 @@ func TestDetectKindClusterProxy(t *testing.T) {
 		t.Fatal("empty args")
 	}
 }
+
+func TestEnsureKindNetworkIgnoresAlreadyExists(t *testing.T) {
+	created := 0
+	f := &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		line := strings.Join(r.Args, " ")
+		switch {
+		case strings.Contains(line, "network inspect"):
+			if created == 0 {
+				return shell.Fail(1, "Error: No such network: kind")
+			}
+			return shell.OK("ok")
+		case strings.Contains(line, "network create"):
+			created++
+			return shell.Fail(1, "Error: network with name kind already exists")
+		}
+		return shell.Fail(1, "unexpected "+line)
+	}}
+	if err := EnsureKindNetwork(f, "docker", nil); err != nil {
+		t.Fatal(err)
+	}
+	if created != 1 {
+		t.Fatalf("created %d", created)
+	}
+}

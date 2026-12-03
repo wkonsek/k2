@@ -1,13 +1,16 @@
 package ui
 
 import (
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"k2/internal/kube"
 	"k2/internal/shell"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -305,8 +308,22 @@ func TestKindCreateWithCacheStartsProxyAndWiresNodes(t *testing.T) {
 	if j := m.kindJobs["k2"]; j != nil && j.status != "running" {
 		t.Fatalf("job %+v", j)
 	}
-	if !strings.Contains(kindJobLog(m, "k2"), "registry cache: k2-registry-proxy") {
-		t.Fatalf("log %q", kindJobLog(m, "k2"))
+	log := kindJobLog(m, "k2")
+	if !strings.Contains(log, "starting registry cache") || !strings.Contains(log, "registry cache: k2-registry-proxy") {
+		t.Fatalf("log %q", log)
+	}
+	var runAt, wireAt = -1, -1
+	for i, c := range f.Calls() {
+		line := strings.Join(c.Args, " ")
+		if c.Name == "docker" && strings.Contains(line, "run -d --name k2-registry-proxy") && runAt < 0 {
+			runAt = i
+		}
+		if c.Name == "docker" && strings.Contains(line, "update-ca-certificates") && wireAt < 0 {
+			wireAt = i
+		}
+	}
+	if runAt < 0 || wireAt < 0 || runAt > wireAt {
+		t.Fatalf("proxy start should precede node wiring: run=%d wire=%d calls=%v", runAt, wireAt, f.Calls())
 	}
 }
 
@@ -349,6 +366,126 @@ func TestKindProxyCardRendersDistinctFromClusters(t *testing.T) {
 	m.kindProxy = kube.ProxyStatus{State: "exited"}
 	if out := ansi.Strip(m.renderKindProxy(false, 90)); !strings.Contains(out, "□  exited") || strings.Contains(out, "▸") {
 		t.Fatalf("stopped card:\n%s", out)
+	}
+}
+
+func TestKindCreateStartsRegistryDuringCreate(t *testing.T) {
+	withKindCLIs(t)
+	f := kindProxyFake(t, nil, "")
+	started := make(chan struct{})
+	var once sync.Once
+	var mu sync.Mutex
+	var events []string
+	parent := f.Handler
+	f.Handler = func(r shell.Request) shell.Result {
+		line := strings.Join(r.Args, " ")
+		if r.Name == "kind" && strings.HasPrefix(line, "create cluster") {
+			mu.Lock()
+			events = append(events, "create-start")
+			mu.Unlock()
+			<-started
+			res := parent(r)
+			mu.Lock()
+			events = append(events, "create-end")
+			mu.Unlock()
+			return res
+		}
+		res := parent(r)
+		if r.Name == "docker" && len(r.Args) > 0 && r.Args[0] == "run" {
+			mu.Lock()
+			events = append(events, "run")
+			mu.Unlock()
+			once.Do(func() { close(started) })
+		}
+		return res
+	}
+	m := open(t, proxyModel(t, f), "kind")
+	m = pressSettle(t, m, "A")
+	m = focusKindField(t, m, "cache")
+	m = pressSettle(t, m, " ")
+	next, cmd := m.submitKindForm()
+	m = settle(t, next.(model), cmd)
+	m = pressSettle(t, m, "y")
+	if len(kindCalls(f.Fake, "create cluster")) != 1 {
+		t.Fatalf("create %v", kindCalls(f.Fake, "create cluster"))
+	}
+	if len(proxyCalls(f.Fake, "run -d --name k2-registry-proxy")) != 1 {
+		t.Fatalf("proxy not started: %v", f.Calls())
+	}
+	if len(proxyCalls(f.Fake, "exec -i k2-control-plane sh -c cat > /usr/local/share/ca-certificates/docker_registry_proxy.crt")) != 1 {
+		t.Fatalf("node wiring missing: %v", f.Calls())
+	}
+	mu.Lock()
+	got := append([]string(nil), events...)
+	mu.Unlock()
+	runAt, endAt := -1, -1
+	for i, e := range got {
+		if e == "run" && runAt < 0 {
+			runAt = i
+		}
+		if e == "create-end" {
+			endAt = i
+		}
+	}
+	if runAt < 0 || endAt < 0 || runAt > endAt {
+		t.Fatalf("registry should start before kind create finishes: %v", got)
+	}
+	log := kindJobLog(m, "k2")
+	if !strings.Contains(log, "starting registry cache") {
+		t.Fatalf("log %q", log)
+	}
+}
+
+func TestKindDeployPanelShowsRegistryCacheEarly(t *testing.T) {
+	withKindCLIs(t)
+	m := open(t, proxyModel(t, kindProxyFake(t, nil, "")), "kind")
+	m.vs.kindNames = []string{"k2"}
+	m.vs.kindNodes = map[string]kube.KindNodes{"k2": {Planes: 1, Workers: 0, Running: 1, Total: 1, Version: "v1.37.0"}}
+	m.kindJobs = map[string]*kindJob{"k2": {
+		name: "k2", status: "deploying", step: "creating cluster", cacheStart: "starting",
+		last: "Waiting ≤ 5m0s for control-plane = Ready", started: now().Add(-19 * time.Second),
+		create: true, op: kindOp{name: "k2", cache: true},
+	}}
+	m.selectKind("k2")
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"deploying", "19s", "v1.37.0", "creating cluster", "Waiting ≤ 5m0s for control-plane = Ready", "registry cache", "starting"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("panel lacks %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "installing charts") {
+		t.Fatalf("create wait should not look like charts:\n%s", view)
+	}
+	if dir := os.Getenv("K2_SHOT"); dir != "" {
+		next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 22})
+		m = next.(model)
+		if err := os.WriteFile(dir+"/k2-kind-registry.ansi", []byte(m.View()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m.kindJobs["k2"].cacheStart = "ready"
+		if err := os.WriteFile(dir+"/k2-kind-registry-ready.ansi", []byte(m.View()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestKindStepKeepsKindCreateLines(t *testing.T) {
+	cases := map[string]string{
+		` • Installing CNI 🔌`:                             "creating cluster",
+		` • Installing StorageClass 💾`:                    "creating cluster",
+		` • Waiting ≤ 5m0s for control-plane = Ready ⏳`:   "creating cluster",
+		`Creating cluster "k2" ...`:                       "creating cluster",
+		` • Starting control-plane 🕹️`:                    "creating cluster",
+		` • Ensuring node image (kindest/node:v1.37.0) 🖼`: "creating cluster",
+		` • Preparing nodes 📦`:                            "creating cluster",
+		` • Writing configuration 📜`:                      "creating cluster",
+		"helm install metallb metallb/metallb":            "installing metallb",
+		"installing charts":                               "installing charts",
+	}
+	for line, want := range cases {
+		if got := kindStep(line); got != want {
+			t.Fatalf("%q: got %q want %q", line, got, want)
+		}
 	}
 }
 

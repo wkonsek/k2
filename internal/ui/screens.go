@@ -162,6 +162,9 @@ func (m model) screenMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case kindProxyDoneMsg:
 		cmd := m.applyKindProxyDone(msg)
 		return m, cmd, true
+	case kindRegMsg:
+		cmd := m.applyKindRegistry(msg)
+		return m, cmd, true
 	case kindWiredMsg:
 		cmd := m.applyKindWired(msg)
 		return m, cmd, true

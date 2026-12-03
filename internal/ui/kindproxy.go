@@ -37,6 +37,13 @@ type kindWiredMsg struct {
 	err  error
 }
 
+type kindRegMsg struct {
+	pane string
+	op   kindOp
+	text string
+	err  error
+}
+
 func (m model) registryProxy() kube.RegistryProxy {
 	r := m.cfg.Kind.RegistryProxy
 	def := config.DefaultRegistryProxy()
@@ -375,6 +382,78 @@ func (m model) kindProxyKey(key string) (tea.Model, tea.Cmd, bool) {
 		return next, cmd, true
 	}
 	return m, nil, false
+}
+
+func (m model) kindStartRegistry(op kindOp) tea.Cmd {
+	docker := m.dockerCLI()
+	run, pane, p := m.run, m.logID, m.registryProxy()
+	return func() tea.Msg {
+		ch := make(chan tea.Msg, 32)
+		go func() {
+			var log strings.Builder
+			emit := func(line string) {
+				if strings.TrimSpace(line) == "" {
+					return
+				}
+				log.WriteString(line)
+				log.WriteByte('\n')
+				ch <- kindLineMsg{pane: pane, name: op.name, line: line, ch: ch}
+			}
+			emit("starting registry cache " + p.Container)
+			var err error
+			if docker == "" {
+				err = errors.New("registry cache needs docker in PATH")
+			} else {
+				_, err = kube.EnsureRegistryProxy(run, docker, p, emit)
+			}
+			ch <- kindRegMsg{pane: pane, op: op, text: log.String(), err: err}
+		}()
+		return <-ch
+	}
+}
+
+func (m *model) applyKindRegistry(msg kindRegMsg) tea.Cmd {
+	var cmd tea.Cmd
+	m.withPane(msg.pane, func() {
+		j := m.ensureKindJob(msg.op.name, "", "")
+		note := "registry cache started: " + m.registryProxy().Container
+		if msg.err != nil {
+			j.cacheStart = "failed"
+			note = "registry cache start skipped: " + msg.err.Error()
+		} else {
+			j.cacheStart = "ready"
+		}
+		if j.log != "" && !strings.HasSuffix(j.log, "\n") {
+			j.log += "\n"
+		}
+		j.log += note + "\n"
+		m.syncKindLog(msg.op.name)
+		var warn tea.Cmd
+		if msg.err != nil {
+			warn = m.notify(toneWarn, "registry cache not started")
+		}
+		cmd = tea.Batch(warn, m.kindProxyCmd(), m.kindContinueCreate(msg.op))
+	})
+	return cmd
+}
+
+func (m *model) kindContinueCreate(op kindOp) tea.Cmd {
+	if !op.cache {
+		return m.finishKindCreate(op)
+	}
+	j := m.ensureKindJob(op.name, "", "")
+	if j.status == "failed" {
+		return nil
+	}
+	if j.cacheStart == "starting" || !j.clusterOK {
+		return nil
+	}
+	if j.cacheStart == "failed" {
+		return m.finishKindCreate(op)
+	}
+	j.status, j.step = "deploying", "wiring registry cache"
+	m.status = "wiring registry cache on " + op.name
+	return m.kindWireStep(op)
 }
 
 func (m model) kindWireStep(op kindOp) tea.Cmd {

@@ -43,11 +43,11 @@ var fetchKindNodeImages = func() ([]string, error) {
 }
 
 type kindJob struct {
-	name, status, step, last, log string
-	started                       time.Time
-	err                           error
-	op                            kindOp
-	create                        bool
+	name, status, step, last, log, cacheStart string
+	started                                   time.Time
+	err                                       error
+	op                                        kindOp
+	create, clusterOK                         bool
 }
 
 type kindListMsg struct {
@@ -1062,6 +1062,7 @@ func (m model) askKindCreate(op kindOp) (tea.Model, tea.Cmd) {
 			}
 			j := m.ensureKindJob(op.name, "deploying", "creating cluster")
 			j.op, j.err, j.log, j.last, j.started, j.create = op, nil, "", "", now(), true
+			j.cacheStart, j.clusterOK = "", false
 			found := false
 			for _, n := range m.vs.kindNames {
 				if n == op.name {
@@ -1075,7 +1076,17 @@ func (m model) askKindCreate(op kindOp) (tea.Model, tea.Cmd) {
 			m.stage = "kind"
 			m.selectKind(op.name)
 			m.status = "deploying " + op.name
-			return m, m.kindCreateStream(op)
+			cmds := []tea.Cmd{m.kindCreateStream(op)}
+			if op.cache {
+				if m.kindProxy.Running() {
+					j.cacheStart = "ready"
+				} else {
+					j.cacheStart = "starting"
+					j.step = "starting registry cache"
+					cmds = append([]tea.Cmd{m.kindStartRegistry(op)}, cmds...)
+				}
+			}
+			return m, tea.Batch(cmds...)
 		},
 	}), nil
 }
@@ -1208,9 +1219,12 @@ func (m *model) applyKindCreated(msg kindRunMsg) tea.Cmd {
 		m.clearHist()
 		m.save()
 		if msg.op.cache {
-			j.status, j.step = "deploying", "wiring registry cache"
-			m.status = "wiring registry cache on " + msg.op.name
-			cmd = tea.Batch(m.notify(toneOK, "created "+msg.op.name), m.kindWireStep(msg.op))
+			j.clusterOK = true
+			if j.cacheStart == "starting" {
+				j.step = "starting registry cache"
+				m.status = "starting registry cache"
+			}
+			cmd = tea.Batch(m.notify(toneOK, "created "+msg.op.name), m.kindContinueCreate(msg.op))
 			return
 		}
 		cmd = m.finishKindCreate(msg.op)

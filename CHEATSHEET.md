@@ -453,9 +453,10 @@ the CA), `k2 kind-cache clean ca` (CA only), `k2 kind-cache clean all`
 docker when the host user can't.
 
 In `A`, `registry cache` (`space` toggles) is `yes` when the proxy is
-running. With `yes`, k2 starts the proxy if needed, then on every node
-trusts its CA and points containerd at it (`HTTP_PROXY` / `HTTPS_PROXY`,
-`NO_PROXY` for cluster and kind network ranges), before charts install.
+running. With `yes`, k2 starts the proxy at the beginning of create if needed,
+then after the cluster is up trusts its CA on every node and points
+containerd at it (`HTTP_PROXY` / `HTTPS_PROXY`, `NO_PROXY` for cluster
+and kind network ranges), before charts install.
 Private images keep working with normal `imagePullSecrets`.
 
 ## Multi-pod logs (`M`, `:logs`)

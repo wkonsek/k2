@@ -340,6 +340,11 @@ func EnsureKindNetwork(run shell.Runner, docker string, emit func(string)) error
 		return nil
 	}
 	_, err := dockerStep(run, docker, []string{"network", "create", KindNetwork}, "", emit)
+	if err != nil {
+		if _, inspectErr := dockerStep(run, docker, []string{"network", "inspect", KindNetwork}, "", nil); inspectErr == nil {
+			return nil
+		}
+	}
 	return err
 }
 

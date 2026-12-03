@@ -616,8 +616,10 @@ It prints what it cleared and how much it freed (`cleared cache (1.2 GiB)`).
 the container wrote as root are removed through docker
 (`docker exec` into the running proxy, or a throwaway `docker run` of the
 proxy image) when the host user can't delete them. The create form has a `registry cache` toggle (`yes` when the
-proxy is running). With `yes`, k2 starts the proxy if needed, then for
-each node copies the CA into the node trust store and writes a containerd
+proxy is running). With `yes`, k2 starts the proxy container at the beginning of create
+(in parallel with `kind create cluster`) if it is not already running,
+then after the nodes exist connects it to the kind network if needed,
+copies the CA into each node's trust store, and writes a containerd
 drop-in with `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` (localhost, cluster
 ranges, the kind subnets and node names) and restarts containerd, before
 charts install. Private registries still work with regular

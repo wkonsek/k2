@@ -110,15 +110,15 @@ func kindJoinCols(left, right string, leftW, inner int) string {
 }
 
 type kindTile struct {
-	name, status, step, last, kubeconfig     string
-	active, kcOK, usageOK, chartsOK, proxyOK bool
-	nodes                                    kube.KindNodes
-	usage                                    kube.KindUsage
-	pods                                     kube.KindPods
-	charts                                   []string
-	proxyUse                                 kube.KindProxyUse
-	started                                  time.Time
-	err                                      error
+	name, status, step, last, kubeconfig, cacheStart string
+	active, kcOK, usageOK, chartsOK, proxyOK         bool
+	nodes                                            kube.KindNodes
+	usage                                            kube.KindUsage
+	pods                                             kube.KindPods
+	charts                                           []string
+	proxyUse                                         kube.KindProxyUse
+	started                                          time.Time
+	err                                              error
 }
 
 type kindLineMsg struct {
@@ -178,14 +178,14 @@ func kindStep(line string) string {
 		return "configuring metallb"
 	case strings.Contains(l, "uninstall"):
 		return "uninstalling " + kindStepName(l, "uninstall")
+	case strings.Contains(l, "creating cluster") || strings.Contains(l, "creating node") || strings.Contains(l, "starting control-plane") || strings.Contains(l, "installing storage") || strings.Contains(l, "installing cni") || strings.Contains(l, "installing kubernetes") || strings.Contains(l, "ensuring node") || strings.Contains(l, "preparing node") || strings.Contains(l, "writing configuration") || (strings.Contains(l, "waiting") && strings.Contains(l, "control-plane")):
+		return "creating cluster"
 	case strings.Contains(l, "helm install") || strings.HasPrefix(l, "install ") || strings.Contains(l, "installing "):
 		return "installing " + kindStepName(l, "install")
 	case strings.Contains(l, "repo add") || strings.Contains(l, "repo update"):
 		return "adding helm repos"
 	case strings.Contains(l, "deleting"):
 		return "deleting cluster"
-	case strings.Contains(l, "creating cluster") || strings.Contains(l, "creating node") || strings.Contains(l, "starting control-plane") || strings.Contains(l, "installing storage") || strings.Contains(l, "installing cni"):
-		return "creating cluster"
 	default:
 		return ""
 	}
@@ -256,7 +256,7 @@ func (m model) kindTileFor(name string) kindTile {
 		t.proxyUse, t.proxyOK = use, true
 	}
 	if j := m.kindJobs[name]; j != nil && (j.status == "deploying" || j.status == "deleting" || j.status == "failed") && !m.kindJobHidden(name, j) {
-		t.status, t.step, t.last, t.started, t.err = j.status, j.step, j.last, j.started, j.err
+		t.status, t.step, t.last, t.started, t.err, t.cacheStart = j.status, j.step, j.last, j.started, j.err, j.cacheStart
 		return t
 	}
 	if s, ok := m.kindToggle[name]; ok {
@@ -436,18 +436,40 @@ func (m model) kindSideLines(t kindTile, width int) []string {
 
 func (m model) kindExtraLines(t kindTile, width int) []string {
 	busy := t.status == "deploying" || t.status == "deleting"
-	switch {
-	case busy && t.last != "" && t.step != "":
-		return []string{clipLine(dimStyle.Render(kindLabel(kindIconCharts, t.last)), width)}
-	case t.status == "failed" && t.last != "" && t.err != nil:
-		return []string{clipLine(errStyle.Render(kindLabel(kindIconCharts, t.last)), width)}
-	default:
-		lines := m.kindChartsLines(t, width)
-		if row := m.kindProxyUseLine(t, width); row != "" {
+	if busy {
+		var lines []string
+		if t.last != "" && t.step != "" {
+			lines = append(lines, clipLine(dimStyle.Render(kindLabel(kindIconCharts, t.last)), width))
+		}
+		if row := m.kindDeployCacheLine(t, width); row != "" {
 			lines = append(lines, row)
 		}
-		return lines
+		if len(lines) > 0 {
+			return lines
+		}
 	}
+	if t.status == "failed" && t.last != "" && t.err != nil {
+		return []string{clipLine(errStyle.Render(kindLabel(kindIconCharts, t.last)), width)}
+	}
+	lines := m.kindChartsLines(t, width)
+	if row := m.kindProxyUseLine(t, width); row != "" {
+		lines = append(lines, row)
+	}
+	return lines
+}
+
+func (m model) kindDeployCacheLine(t kindTile, width int) string {
+	if t.cacheStart == "" {
+		return ""
+	}
+	label, st := "registry cache  starting", dimStyle
+	switch t.cacheStart {
+	case "ready":
+		label, st = "registry cache  running", okStyle
+	case "failed":
+		label, st = "registry cache  failed", errStyle
+	}
+	return clipLine(st.Render(kindLabel(kindIconProxy, label)), width)
 }
 
 func (m model) kindWideDetails(t kindTile, inner int) []string {
