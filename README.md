@@ -384,7 +384,7 @@ previous container, `m` draws a separator, `1` and `2` open the last 30
 and 60 minutes in `less` with no line cap (not in stern). `s` opens a
 shell in the pane (bash, else sh). `u` deletes finished or evicted pods
 in the current scope (asks first, blocked in read-only). `F` port-forwards (`ctrl+f` still
-works). `S` scales the deployment or statefulset that owns the pod. On
+works). `S` scales the deployment or statefulset that owns the pod. `O` jumps to that owner (or a Job's CronJob, a DaemonSet, …) and opens its list with the owner selected; esc goes back. On
 the pods list, `l` and `p` ask which container when a pod has several.
 
 CPU and MEM come from `kubectl top pods` every `ui.metrics_every` seconds

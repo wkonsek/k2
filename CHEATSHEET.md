@@ -159,6 +159,7 @@ Columns use the full pane width; extra space goes mainly to NAME and NAMESPACE.
 | `T` | `keys.copy_secret` | secrets: copy the selected secret to another namespace (legend `copy to ns`): pick the namespace (type to filter), keep or change the name, `y` to copy. An existing target asks to overwrite (red). uid, resourceVersion, timestamps, managedFields, ownerReferences, last-applied and Helm ownership (`meta.helm.sh/*`, `helm.sh/*`, `managed-by: Helm`) are dropped; type, data and other labels / annotations stay. Blocked in read-only (`R`) |
 | `x` | `keys.decode` | secrets: decode the selected secret; in the secret's viewer it cycles encoded (YAML), decoded and, for x509 values, a parsed certificate view (subject, issuer, validity with days left, alt names, key, usages, SHA-256); without a certificate it toggles encoded / decoded; `r` watches any of them |
 | `X` | `keys.xray` | owner tree (xray) of the selected row: deployments, statefulsets, daemonsets, replicasets, jobs, cronjobs, pods, services (k9s xray) |
+| `O` | `keys.jump_owner` | jump to the controller owner and select it; esc returns |
 | `M` | `keys.multi_logs` | logs of all pods of the selected workload / service (its selector) or of a pod's siblings, stern-like |
 | `ctrl+f`, `F` | `keys.port_forward` | port-forward popup (pods, services, deployments, statefulsets) |
 | `0` | `keys.all_namespaces` | all namespaces (title `all/<kind>`, NAMESPACE column, the selected object kept); again: back to the namespace before (remembered per pane, also across restarts). Cluster-scoped kinds: a `cluster-scoped` toast. An empty list says `no pods in shop — press 0 for all namespaces` |
@@ -178,6 +179,7 @@ On roles, clusterroles, rolebindings and clusterrolebindings, `enter` opens a ru
 | `S` | `keys.scale` | scale the deployment or statefulset that owns this pod |
 | `s` | `keys.shell` | shell in the pod, inside the pane (bash, else sh) |
 | `ctrl+d` | `keys.delete` | delete the pod (asks in a red popup), also with other panes or tabs open |
+| `O` | `keys.jump_owner` | jump to the controller owner (a pod's ReplicaSet walks up to its Deployment; a Job to its CronJob; StatefulSet, DaemonSet and Job owners too). Opens that list with the owner selected; esc goes back. A toast if there is no owner |
 | `u` | `keys.sanitize` | delete finished or evicted pods (Succeeded, Failed, Evicted, Completed, ContainerStatusUnknown, …) in the current namespace or all namespaces, honoring the filter. Red confirm lists the count and names; blocked in read-only. Progress and the result show in the status line |
 
 ### Containers (`enter` on a pod with several containers)

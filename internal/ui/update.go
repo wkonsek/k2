@@ -132,6 +132,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case rbacMsg:
 		return m.applyRBAC(msg)
+	case jumpOwnerMsg:
+		return m.applyJumpOwner(msg)
 	case describeMsg:
 		m.applyDescribe(msg)
 		return m, nil
@@ -503,6 +505,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m.askDelete()
 			case km.Sanitize.Has(key) && m.stage == "workpods":
 				return m.askSanitize()
+			case km.JumpOwner.Has(key) && (m.stage == "workpods" || m.stage == "res"):
+				return m.jumpOwner()
 			case km.KustomizeDelete.Has(key) && (m.stage == "kdir" || m.stage == "kust"):
 				if next, cmd, blocked := m.readOnlyBlock("delete"); blocked {
 					return next, cmd

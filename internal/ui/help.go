@@ -292,6 +292,7 @@ func (m model) viewSection() []helpSection {
 			r(k.Xray, "owner tree"),
 			r(k.MultiLogs, "logs of marked pods"),
 			r(k.Sanitize, "delete finished pods"),
+			r(k.JumpOwner, "jump to the owner"),
 		}
 		return []helpSection{{"Pods", append(rows, m.tableRows()...)}}
 	case "res":
@@ -307,7 +308,7 @@ func (m model) viewSection() []helpSection {
 			rows = append(rows, helpRow{keyList(k.PortForward, 1), "port-forward"})
 		}
 		rows = append(rows, m.kindRows()...)
-		rows = append(rows, r(k.Edit, "edit in vim"), r(k.Delete, "delete"))
+		rows = append(rows, r(k.JumpOwner, "jump to the owner"), r(k.Edit, "edit in vim"), r(k.Delete, "delete"))
 		if kube.IsSecretKind(m.kind) {
 			rows = append(rows, r(k.Decode, "decode the secret"), r(k.CopySecret, "copy to another namespace"))
 		}

@@ -356,7 +356,7 @@ func (m model) legend() string {
 		parts = append(parts, m.tableLegend()...)
 	} else if m.stage == "workpods" {
 		parts = append(parts, pair(k.Describe.Short(), "describe"), pair(podForwardKey(k), "forward"), pair(k.Scale.Short(), "scale"), pair(k.Shell.Short(), "shell"), pair(k.SetImage.Short(), "image"), pair(k.Edit.Short(), "edit"), pair(k.Delete.Short(), "delete"),
-			pair(k.Xray.Short(), "xray"), pair(k.MultiLogs.Short(), "all logs"), pair(k.Sanitize.Short(), "sanitize"))
+			pair(k.Xray.Short(), "xray"), pair(k.MultiLogs.Short(), "all logs"), pair(k.Sanitize.Short(), "sanitize"), pair(k.JumpOwner.Short(), "owner"))
 		parts = append(parts, m.tableLegend()...)
 	} else if m.stage == "res" {
 		parts = append(parts, pair(k.Describe.Short(), "describe"))
@@ -364,7 +364,7 @@ func (m model) legend() string {
 			parts = append(parts, pair(k.PortForward.Short(), "forward"))
 		}
 		parts = append(parts, m.kindLegend()...)
-		parts = append(parts, pair(k.Edit.Short(), "edit"), pair(k.Delete.Short(), "delete"))
+		parts = append(parts, pair(k.JumpOwner.Short(), "owner"), pair(k.Edit.Short(), "edit"), pair(k.Delete.Short(), "delete"))
 		if kube.IsSecretKind(m.kind) {
 			parts = append(parts, pair(k.Decode.Short(), "decode"), pair(k.CopySecret.Short(), "copy to ns"))
 		}

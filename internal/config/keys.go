@@ -139,6 +139,7 @@ type Keys struct {
 	Xray             Binding
 	MultiLogs        Binding
 	Sanitize         Binding
+	JumpOwner        Binding
 	Favorites        Binding
 	Theme            Binding
 	Login            Binding
@@ -212,7 +213,7 @@ func DefaultKeys() Keys {
 		Output: Binding{"ctrl+o"}, JQ: Binding{"ctrl+j"}, Complete: Binding{"tab"},
 		Yes: Binding{"y", "Y"}, No: Binding{"n", "N", "esc", "q"},
 
-		Xray: Binding{"X"}, MultiLogs: Binding{"M"}, Sanitize: Binding{"u"}, Favorites: Binding{"b"}, Theme: Binding{"ctrl+t"},
+		Xray: Binding{"X"}, MultiLogs: Binding{"M"}, Sanitize: Binding{"u"}, JumpOwner: Binding{"O"}, Favorites: Binding{"b"}, Theme: Binding{"ctrl+t"},
 		Login:      Binding{"ctrl+l"},
 		Mark:       Binding{" "},
 		Profile:    Binding{"ctrl+p"},
@@ -337,6 +338,7 @@ var keyFields = []keyField{
 	{"xray", func(k *Keys) *Binding { return &k.Xray }},
 	{"multi_logs", func(k *Keys) *Binding { return &k.MultiLogs }},
 	{"sanitize", func(k *Keys) *Binding { return &k.Sanitize }},
+	{"jump_owner", func(k *Keys) *Binding { return &k.JumpOwner }},
 	{"favorites", func(k *Keys) *Binding { return &k.Favorites }},
 	{"theme", func(k *Keys) *Binding { return &k.Theme }},
 	{"login", func(k *Keys) *Binding { return &k.Login }},
@@ -446,7 +448,7 @@ var screenKeys = func() map[string][]string {
 	return map[string][]string{
 		"tables": with("describe", "port_forward", "delete", "edit", "decode",
 			"shell", "scale", "set_image", "restart", "trigger", "label", "annotate", "copy_name", "copy_ref", "copy_secret",
-			"sort_next", "sort_prev", "sort_reverse", "approve", "xray", "multi_logs", "all_namespaces", "mark"),
+			"sort_next", "sort_prev", "sort_reverse", "approve", "xray", "multi_logs", "jump_owner", "all_namespaces", "mark"),
 
 		"xray": with("describe", "yaml", "xray_toggle", "xray_expand_all", "xray_collapse_all", "xray_filter", "multi_logs", "copy_name", "copy_ref", "all_namespaces"),
 
@@ -459,7 +461,7 @@ var screenKeys = func() map[string][]string {
 
 		"mlogs": with("vim", "wrap", "copy_mode", "log_filter", "all_namespaces"),
 
-		"pods": {"pod_logs", "previous", "shell", "describe", "port_forward", "delete", "edit", "scale", "set_image", "xray", "multi_logs", "sanitize",
+		"pods": {"pod_logs", "previous", "shell", "describe", "port_forward", "delete", "edit", "scale", "set_image", "xray", "multi_logs", "sanitize", "jump_owner",
 			"label", "annotate", "copy_name", "copy_ref", "mark", "all_namespaces", "sort_next", "sort_prev", "sort_reverse"},
 
 		"favpicker": {"submit", "cancel", "scroll_down", "scroll_up", "fav_add", "fav_remove", "fav_up", "fav_down", "cmd_edit", "cmd_rename", "cmd_clone"},
