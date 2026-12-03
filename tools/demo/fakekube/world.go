@@ -122,6 +122,7 @@ var kinds = []kindInfo{
 	{"jobs", "Job", "batch/v1", true, nil},
 	{"ingresses", "Ingress", "networking.k8s.io/v1", true, []string{"ing"}},
 	{"clusterroles", "ClusterRole", "rbac.authorization.k8s.io/v1", false, nil},
+	{"roles", "Role", "rbac.authorization.k8s.io/v1", true, nil},
 	{"storageclasses", "StorageClass", "storage.k8s.io/v1", false, []string{"sc"}},
 	{"gateways", "Gateway", "networking.istio.io/v1", true, []string{"gw"}},
 	{"virtualservices", "VirtualService", "networking.istio.io/v1", true, []string{"vs"}},

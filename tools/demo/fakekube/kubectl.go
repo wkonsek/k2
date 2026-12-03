@@ -534,6 +534,9 @@ func printTable(objs []obj, all, wide, noHeaders bool) {
 		case "CertificateRequest":
 			head = []string{"NAME", "APPROVED", "DENIED", "READY", "ISSUER", "REQUESTOR", "STATUS", "AGE"}
 			r = []string{objName(o), condStatus(o, "Approved"), condStatus(o, "Denied"), condStatus(o, "Ready"), issuerRefName(o), str(o, "spec", "username"), condMsg(o, "Ready"), age(parseTS(str(o, "metadata", "creationTimestamp")))}
+		case "Role", "ClusterRole":
+			head = []string{"NAME", "CREATED AT"}
+			r = []string{objName(o), createdAt(o)}
 		default:
 			head = []string{"NAME", "AGE"}
 			r = []string{objName(o), age(parseTS(str(o, "metadata", "creationTimestamp")))}
@@ -568,6 +571,14 @@ func printTable(objs []obj, all, wide, noHeaders bool) {
 		}
 		fmt.Println(b.String())
 	}
+}
+
+func createdAt(o obj) string {
+	s := str(o, "metadata", "creationTimestamp")
+	if s == "" {
+		return "<unknown>"
+	}
+	return s
 }
 
 func nodeRoles(o obj) string {

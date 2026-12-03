@@ -276,3 +276,123 @@ func TestTableFromPrintedOverridesAge(t *testing.T) {
 		t.Fatalf("AGE flipped between paths: printed=%q custom=%q cols=%q", printed.Rows[0][2], custom.Rows[0], cols.Rows[0])
 	}
 }
+
+func TestParseKubectlTableMultiWordHeaders(t *testing.T) {
+	pad := func(rows [][]string) []byte {
+		if len(rows) == 0 {
+			return nil
+		}
+		w := make([]int, len(rows[0]))
+		for _, r := range rows {
+			for i, c := range r {
+				if len(c) > w[i] {
+					w[i] = len(c)
+				}
+			}
+		}
+		var b strings.Builder
+		for _, r := range rows {
+			for i, c := range r {
+				if i > 0 {
+					b.WriteString("   ")
+				}
+				b.WriteString(c)
+				if i < len(r)-1 {
+					b.WriteString(strings.Repeat(" ", w[i]-len(c)))
+				}
+			}
+			b.WriteByte('\n')
+		}
+		return []byte(b.String())
+	}
+
+	headers, rows, ok := ParseKubectlTable(pad([][]string{
+		{"NAMESPACE", "NAME", "CREATED AT"},
+		{"default", "admin", "2026-12-01T20:28:56Z"},
+		{"kube-system", "kubeadm:kube-proxy", "2026-12-01T20:28:56Z"},
+		{"local-path-storage", "local-path-provisioner", "2026-12-01T20:28:56Z"},
+		{"metallb-system", "controller", "2026-12-01T20:28:56Z"},
+		{"metallb-system", "speaker", "2026-12-02T09:15:00Z"},
+	}))
+	if !ok || strings.Join(headers, "|") != "NAMESPACE|NAME|CREATED AT" {
+		t.Fatalf("headers %v ok %v", headers, ok)
+	}
+	if len(rows) != 5 {
+		t.Fatalf("want 5 rows, got %d %v", len(rows), rows)
+	}
+	if rows[0][2] != "2026-12-01T20:28:56Z" || strings.Contains(rows[0][2], " ") {
+		t.Fatalf("timestamp split: %v", rows[0])
+	}
+	if rows[2][0] != "local-path-storage" || rows[3][0] != "metallb-system" || rows[3][1] != "controller" || rows[4][1] != "speaker" {
+		t.Fatalf("missing roles below local-path-storage: %v", rows)
+	}
+
+	headers, rows, ok = ParseKubectlTable(pad([][]string{
+		{"NAME", "READY", "STATUS", "RESTARTS", "AGE", "IP", "NODE", "NOMINATED NODE", "READINESS GATES"},
+		{"web", "1/1", "Running", "0", "5d", "10.1.0.2", "node-a", "<none>", "<none>"},
+		{"db", "0/1", "Pending", "0", "1m", "<none>", "<none>", "node-b", "1/2"},
+	}))
+	if !ok || strings.Join(headers, "|") != "NAME|READY|STATUS|RESTARTS|AGE|IP|NODE|NOMINATED NODE|READINESS GATES" {
+		t.Fatalf("pod headers %v ok %v", headers, ok)
+	}
+	if rows[1][7] != "node-b" || rows[1][8] != "1/2" {
+		t.Fatalf("pod cells %v", rows[1])
+	}
+
+	event := pad([][]string{
+		{"LAST SEEN", "TYPE", "REASON", "OBJECT", "MESSAGE"},
+		{"2m", "Normal", "Started", "pod/web", "Started container"},
+		{"10s", "Warning", "FailedScheduling", "pod/db", "0/1 nodes are available"},
+	})
+	lines := strings.Split(strings.TrimSuffix(string(event), "\n"), "\n")
+	starts := columnStarts(lines[0])
+	heads := splitColumns(lines[0], starts)
+	cells := splitColumns(lines[2], starts)
+	if strings.Join(heads, "|") != "LAST SEEN|TYPE|REASON|OBJECT|MESSAGE" || cells[0] != "10s" || cells[3] != "pod/db" {
+		t.Fatalf("events %v %v", heads, cells)
+	}
+}
+
+func TestGenericTableKeepsCreatedAtAndAllRows(t *testing.T) {
+	printers.mu.Lock()
+	printers.byKey = map[string][]PrinterColumn{}
+	printers.mu.Unlock()
+	printed := strings.Join([]string{
+		"NAMESPACE            NAME                       CREATED AT",
+		"default              admin                      2026-12-01T20:28:56Z",
+		"local-path-storage   local-path-provisioner     2026-12-01T20:28:56Z",
+		"metallb-system       controller                 2026-12-01T20:28:56Z",
+		"metallb-system       speaker                    2026-12-02T09:15:00Z",
+		"",
+	}, "\n")
+	f := &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		line := r.Line()
+		if strings.Contains(line, "get roles") && !strings.Contains(line, "-o") {
+			return shell.OK(printed)
+		}
+		if strings.Contains(line, "get crd") {
+			return shell.Fail(1, "no")
+		}
+		return shell.Fail(1, "unexpected "+line)
+	}}
+	c := New(f)
+	js := `{"items":[
+		{"metadata":{"name":"admin","namespace":"default","creationTimestamp":"2026-12-01T20:28:56Z"}},
+		{"metadata":{"name":"local-path-provisioner","namespace":"local-path-storage","creationTimestamp":"2026-12-01T20:28:56Z"}},
+		{"metadata":{"name":"controller","namespace":"metallb-system","creationTimestamp":"2026-12-01T20:28:56Z"}},
+		{"metadata":{"name":"speaker","namespace":"metallb-system","creationTimestamp":"2026-12-02T09:15:00Z"}}
+	]}`
+	tab := c.GenericTable("/kc", "dev", "roles", "", objs(t, js))
+	if strings.Join(tab.Headers, "|") != "NAMESPACE|NAME|CREATED AT" {
+		t.Fatalf("headers %v", tab.Headers)
+	}
+	if len(tab.Rows) != 4 {
+		t.Fatalf("rows %d %v", len(tab.Rows), tab.Rows)
+	}
+	if tab.Rows[0][2] != "2026-12-01T20:28:56Z" || tab.Rows[3][0] != "metallb-system" || tab.Rows[3][1] != "speaker" {
+		t.Fatalf("rows %v", tab.Rows)
+	}
+	if tab.Refs[2] != [2]string{"metallb-system", "controller"} {
+		t.Fatalf("refs %v", tab.Refs)
+	}
+}

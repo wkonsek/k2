@@ -233,6 +233,7 @@ func buildContext(w *world, spec contextSpec, now time.Time) {
 	if spec.trouble {
 		b.trouble()
 	}
+	b.rbac()
 	b.events()
 
 	sortObjects(w.Contexts[spec.name])
@@ -668,4 +669,29 @@ func (b *builder) certManager() {
 	b.c.add(obj{"apiVersion": "certificates.k8s.io/v1", "kind": "CertificateSigningRequest", "metadata": meta("kcsr", "", "lab-node-a", 9*days),
 		"spec":   obj{"signerName": "kubernetes.io/kubelet-serving", "username": "system:node:lab-node-a", "usages": []any{"digital signature", "key encipherment", "server auth"}},
 		"status": obj{"conditions": []any{obj{"type": "Approved", "status": "True", "reason": "AutoApproved", "message": "approved"}}}})
+}
+
+func (b *builder) rbac() {
+	api := "rbac.authorization.k8s.io/v1"
+	for _, ns := range []string{"local-path-storage", "metallb-system"} {
+		b.namespace(ns)
+	}
+	add := func(ns, name string, age time.Duration) {
+		m := obj{"name": name, "uid": uid(b.spec.name, "role", ns, name), "creationTimestamp": ts(b.now.Add(-age))}
+		if ns != "" {
+			m["namespace"] = ns
+		}
+		b.c.add(obj{"apiVersion": api, "kind": "Role", "metadata": m, "rules": []any{
+			obj{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"get", "list", "watch"}},
+		}})
+	}
+	days := 24 * time.Hour
+	add("default", "admin", 2*days)
+	add("kube-system", "extension-apiserver-authentication-reader", 150*days)
+	add("kube-system", "kubeadm:kube-proxy", 150*days)
+	add("local-path-storage", "local-path-provisioner", 150*days)
+	add("local-path-storage", "local-path-provisioner-name", 150*days)
+	add("metallb-system", "controller", 2*days)
+	add("metallb-system", "speaker", 2*days-6*time.Hour)
+	add("shop", "cart-reader", 41*days)
 }

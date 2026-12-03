@@ -320,15 +320,15 @@ func ParseKubectlTable(out []byte) ([]string, [][]string, bool) {
 
 func columnStarts(header string) []int {
 	var starts []int
-	in := false
+	prevSpaces := 2
 	for i := 0; i < len(header); i++ {
 		if header[i] != ' ' && header[i] != '\t' {
-			if !in {
+			if prevSpaces >= 2 {
 				starts = append(starts, i)
-				in = true
 			}
+			prevSpaces = 0
 		} else {
-			in = false
+			prevSpaces++
 		}
 	}
 	return starts
