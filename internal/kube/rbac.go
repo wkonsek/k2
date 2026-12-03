@@ -34,12 +34,42 @@ func IsRBACBindingKind(kind string) bool {
 	return false
 }
 
+func RBACAPIKind(kind string) string {
+	switch BaseKind(kind) {
+	case "roles":
+		return "roles.rbac.authorization.k8s.io"
+	case "clusterroles":
+		return "clusterroles.rbac.authorization.k8s.io"
+	case "rolebindings":
+		return "rolebindings.rbac.authorization.k8s.io"
+	case "clusterrolebindings":
+		return "clusterrolebindings.rbac.authorization.k8s.io"
+	default:
+		return kind
+	}
+}
+
+func rbacList(o Object, key string) []any {
+	if l := o.List(key); len(l) > 0 {
+		return l
+	}
+	return o.List("spec", key)
+}
+
+func rbacStr(o Object, key string, rest ...string) string {
+	path := append([]string{key}, rest...)
+	if s := o.Str(path...); s != "" {
+		return s
+	}
+	return o.Str(append([]string{"spec"}, path...)...)
+}
+
 func RBACRuleCount(o Object) string {
-	return strconv.Itoa(len(o.List("spec", "rules")))
+	return strconv.Itoa(len(rbacList(o, "rules")))
 }
 
 func RoleRef(o Object) (kind, name, apiGroup string) {
-	return o.Str("spec", "roleRef", "kind"), o.Str("spec", "roleRef", "name"), o.Str("spec", "roleRef", "apiGroup")
+	return rbacStr(o, "roleRef", "kind"), rbacStr(o, "roleRef", "name"), rbacStr(o, "roleRef", "apiGroup")
 }
 
 func RoleRefLabel(o Object) string {
@@ -63,7 +93,7 @@ func RBACSubjectKinds(o Object) string {
 		seen[k] = true
 		kinds = append(kinds, k)
 	}
-	for _, s := range o.List("spec", "subjects") {
+	for _, s := range rbacList(o, "subjects") {
 		add(shortSubjectKind(field(s, "kind")))
 	}
 	prefer := []string{"SvcAcct", "User", "Group"}
@@ -83,7 +113,7 @@ func RBACSubjectKinds(o Object) string {
 
 func RBACSubjectNames(o Object) string {
 	var names []string
-	for _, s := range o.List("spec", "subjects") {
+	for _, s := range rbacList(o, "subjects") {
 		n := field(s, "name")
 		if n == "" {
 			continue
@@ -142,7 +172,7 @@ func AggregateRBACRules(o Object) []RBACRuleRow {
 			}
 		}
 	}
-	for _, raw := range o.List("spec", "rules") {
+	for _, raw := range rbacList(o, "rules") {
 		rule := Object{Raw: map[string]any{"x": raw}}
 		var verbs []string
 		for _, v := range rule.List("x", "verbs") {

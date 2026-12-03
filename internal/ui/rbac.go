@@ -52,7 +52,7 @@ func (m model) loadRBACRules(kind, ns, name string) (tea.Model, tea.Cmd) {
 	m.vs.rbacKind, m.vs.rbacNS, m.vs.rbacName, m.vs.rbacHead = kind, ns, name, ""
 	k, kc, ctx, pane, width := m.k, m.kubeconfig, m.context, m.logID, m.tableWidth()
 	fetch := func() tea.Msg {
-		o, err := k.Object(kc, ctx, kind, ns, name)
+		o, err := k.Object(kc, ctx, kube.RBACAPIKind(kind), ns, name)
 		if err != nil {
 			return rbacMsg{id: pane, err: err}
 		}
@@ -67,7 +67,7 @@ func (m model) loadRBACRules(kind, ns, name string) (tea.Model, tea.Cmd) {
 			if kube.BaseKind(roleKind) == "clusterroles" {
 				roleNS = ""
 			}
-			role, rerr := k.Object(kc, ctx, roleKind, roleNS, roleName)
+			role, rerr := k.Object(kc, ctx, kube.RBACAPIKind(roleKind), roleNS, roleName)
 			if rerr != nil {
 				return rbacMsg{id: pane, err: rerr}
 			}
@@ -95,7 +95,7 @@ func (m model) applyRBAC(msg rbacMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		if next, cmd, ok := m.popHist(); ok {
 			nm := next.(model)
-			nm.status = m.errLine(msg.err)
+			nm.status = nm.errLine(msg.err)
 			return nm, tea.Batch(cmd, nm.notify(toneErr, "cannot load rules"))
 		}
 		m.stage = "res"

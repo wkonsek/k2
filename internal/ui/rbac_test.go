@@ -61,7 +61,7 @@ func rbacCluster() *shell.Fake {
 		joined := strings.Join(args, " ")
 		named := func(kind string) string {
 			for i, a := range args {
-				if a == kind && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				if (a == kind || strings.HasPrefix(a, kind+".")) && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 					return args[i+1]
 				}
 			}
@@ -266,5 +266,111 @@ func TestRBACClusterBindingOpensClusterRole(t *testing.T) {
 			rows = append(rows, strings.Join(raw.(item).cells, " "))
 		}
 		t.Fatalf("expected * marks in %v", rows)
+	}
+}
+
+const realAPIRoleJSON = `{
+  "apiVersion":"rbac.authorization.k8s.io/v1",
+  "kind":"Role",
+  "metadata":{"name":"dynamic-serving","namespace":"cert-manager","creationTimestamp":"2026-01-15T10:00:00Z"},
+  "rules":[
+    {"apiGroups":[""],"resources":["secrets"],"verbs":["get","list","watch","update"]},
+    {"apiGroups":["certificates.k8s.io"],"resources":["certificatesigningrequests"],"verbs":["create"]}
+  ]
+}`
+
+const realAPIBindingJSON = `{
+  "apiVersion":"rbac.authorization.k8s.io/v1",
+  "kind":"RoleBinding",
+  "metadata":{"name":"cert-manager-webhook:dynamic-serving","namespace":"cert-manager","creationTimestamp":"2026-01-15T10:00:00Z"},
+  "roleRef":{"apiGroup":"rbac.authorization.k8s.io","kind":"Role","name":"dynamic-serving"},
+  "subjects":[{"kind":"ServiceAccount","name":"cert-manager-webhook","namespace":"cert-manager"}]
+}`
+
+func realAPICluster() *shell.Fake {
+	return &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		args := r.Args
+		joined := strings.Join(args, " ")
+		named := func(kind string) string {
+			for i, a := range args {
+				if (a == kind || strings.HasPrefix(a, kind+".")) && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+					return args[i+1]
+				}
+			}
+			return ""
+		}
+		switch {
+		case strings.Contains(joined, "get roles"):
+			if n := named("roles"); n == "dynamic-serving" {
+				return shell.OK(realAPIRoleJSON)
+			}
+			if named("roles") != "" {
+				return shell.Fail(1, "Error from server (NotFound): roles.rbac.authorization.k8s.io \""+named("roles")+"\" not found")
+			}
+			return shell.OK(`{"items":[` + realAPIRoleJSON + `]}`)
+		case strings.Contains(joined, "get rolebindings"):
+			if n := named("rolebindings"); n == "cert-manager-webhook:dynamic-serving" {
+				return shell.OK(realAPIBindingJSON)
+			}
+			if n := named("rolebindings"); n == "broken" {
+				return shell.OK(`{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"RoleBinding","metadata":{"name":"broken","namespace":"cert-manager"}}`)
+			}
+			if named("rolebindings") != "" {
+				return shell.Fail(1, "not found")
+			}
+			return shell.OK(`{"items":[` + realAPIBindingJSON + `,{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"RoleBinding","metadata":{"name":"broken","namespace":"cert-manager"}}]}`)
+		}
+		return shell.Fail(1, "not in this test: "+joined)
+	}}
+}
+
+func TestRBACRealAPIColumnsAndRules(t *testing.T) {
+	m := newTestModel(t, testEnv(t), realAPICluster())
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", ""
+	next, cmd := m.openResource("rolebindings")
+	m = settle(t, next.(model), cmd)
+	if m.stage != "res" || len(m.content.Items()) < 1 {
+		t.Fatalf("list: stage %q items %d status %q", m.stage, len(m.content.Items()), m.status)
+	}
+	id := ""
+	for _, raw := range m.content.Items() {
+		it := raw.(item)
+		if strings.Contains(it.id, "dynamic-serving") {
+			id = it.id
+			break
+		}
+	}
+	if id == "" {
+		t.Fatalf("no dynamic-serving row in %v", rowIDs(m))
+	}
+	role, _ := cellOf(t, m, id, "ROLE")
+	kind, _ := cellOf(t, m, id, "KIND")
+	subs, _ := cellOf(t, m, id, "SUBJECTS")
+	if role != "Role/dynamic-serving" || kind != "SvcAcct" || subs != "cert-manager/cert-manager-webhook" {
+		t.Fatalf("all-ns columns role %q kind %q subjects %q", role, kind, subs)
+	}
+
+	m = pressSettle(t, selectRow(t, m, id), "enter")
+	if m.stage != "rbac" || len(m.content.Items()) == 0 {
+		t.Fatalf("rules: stage %q items %d status %q err %q", m.stage, len(m.content.Items()), m.status, m.lastErr.text)
+	}
+	_ = rbacResource(t, m, "secrets")
+	_ = rbacResource(t, m, "certificatesigningrequests.certificates.k8s.io")
+}
+
+func TestRBACLoadErrorGoesToLog(t *testing.T) {
+	m := newTestModel(t, testEnv(t), realAPICluster())
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "cert-manager"
+	next, cmd := m.openResource("rolebindings")
+	m = settle(t, next.(model), cmd)
+	m = pressSettle(t, selectRow(t, m, "broken"), "enter")
+	if m.stage == "rbac" {
+		t.Fatalf("stayed on rules: status %q", m.status)
+	}
+	if !strings.Contains(m.lastErr.text, "no roleRef") || !strings.Contains(m.toast.text, "cannot load rules") {
+		t.Fatalf("error not logged: status %q lastErr %q toast %q", m.status, m.lastErr.text, m.toast.text)
+	}
+	if len(m.errLog) == 0 || !strings.Contains(m.errLog[len(m.errLog)-1].text, "no roleRef") {
+		t.Fatalf("errLog %+v", m.errLog)
 	}
 }

@@ -97,3 +97,65 @@ func TestRBACTableSpecs(t *testing.T) {
 		t.Fatal("specs not registered")
 	}
 }
+
+const realRoleJSON = `{"items":[{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"Role",
+	"metadata":{"name":"dynamic-serving","namespace":"cert-manager","creationTimestamp":"2026-01-15T10:00:00Z"},
+	"rules":[
+		{"apiGroups":[""],"resources":["secrets"],"verbs":["get","list","watch","update"]},
+		{"apiGroups":["certificates.k8s.io"],"resources":["certificatesigningrequests"],"verbs":["create"]}
+	]}]}`
+
+const realBindingJSON = `{"items":[{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"RoleBinding",
+	"metadata":{"name":"cert-manager-webhook:dynamic-serving","namespace":"cert-manager","creationTimestamp":"2026-01-15T10:00:00Z"},
+	"roleRef":{"apiGroup":"rbac.authorization.k8s.io","kind":"Role","name":"dynamic-serving"},
+	"subjects":[{"kind":"ServiceAccount","name":"cert-manager-webhook","namespace":"cert-manager"}]}]}`
+
+func TestRBACReadsRealAPIObjects(t *testing.T) {
+	role := objs(t, realRoleJSON)[0]
+	if RBACRuleCount(role) != "2" {
+		t.Fatalf("rules %s", RBACRuleCount(role))
+	}
+	rows := AggregateRBACRules(role)
+	if len(rows) != 2 {
+		t.Fatalf("rows %d %+v", len(rows), rows)
+	}
+	by := map[string]RBACRuleRow{}
+	for _, r := range rows {
+		by[r.Resource] = r
+	}
+	if by["secrets"].Marks[0] != "✓" || by["secrets"].Marks[1] != "✓" {
+		t.Fatalf("secrets %+v", by["secrets"])
+	}
+	if by["certificatesigningrequests.certificates.k8s.io"].Marks[3] != "✓" {
+		t.Fatalf("csr %+v", rows)
+	}
+	tab := TableFor("roles", []Object{role}, true)
+	if tab.Rows[0][2] != "2" {
+		t.Fatalf("roles table %v", tab.Rows)
+	}
+
+	bind := objs(t, realBindingJSON)[0]
+	if RoleRefLabel(bind) != "Role/dynamic-serving" {
+		t.Fatalf("role %q", RoleRefLabel(bind))
+	}
+	kind, name, grp := RoleRef(bind)
+	if kind != "Role" || name != "dynamic-serving" || grp != "rbac.authorization.k8s.io" {
+		t.Fatalf("ref %s %s %s", kind, name, grp)
+	}
+	if RBACSubjectKinds(bind) != "SvcAcct" || RBACSubjectNames(bind) != "cert-manager/cert-manager-webhook" {
+		t.Fatalf("subjects %q %q", RBACSubjectKinds(bind), RBACSubjectNames(bind))
+	}
+	bt := TableFor("rolebindings", []Object{bind}, true)
+	if bt.Rows[0][2] != "Role/dynamic-serving" || bt.Rows[0][3] != "SvcAcct" || bt.Rows[0][4] != "cert-manager/cert-manager-webhook" {
+		t.Fatalf("binding row %v", bt.Rows[0])
+	}
+}
+
+func TestRBACAPIKind(t *testing.T) {
+	if RBACAPIKind("roles") != "roles.rbac.authorization.k8s.io" || RBACAPIKind("clusterrolebindings") != "clusterrolebindings.rbac.authorization.k8s.io" {
+		t.Fatalf("%s %s", RBACAPIKind("roles"), RBACAPIKind("clusterrolebindings"))
+	}
+	if RBACAPIKind("pods") != "pods" {
+		t.Fatalf("pods %s", RBACAPIKind("pods"))
+	}
+}
