@@ -138,6 +138,7 @@ type Keys struct {
 
 	Xray             Binding
 	MultiLogs        Binding
+	Sanitize         Binding
 	Favorites        Binding
 	Theme            Binding
 	Login            Binding
@@ -211,7 +212,7 @@ func DefaultKeys() Keys {
 		Output: Binding{"ctrl+o"}, JQ: Binding{"ctrl+j"}, Complete: Binding{"tab"},
 		Yes: Binding{"y", "Y"}, No: Binding{"n", "N", "esc", "q"},
 
-		Xray: Binding{"X"}, MultiLogs: Binding{"M"}, Favorites: Binding{"b"}, Theme: Binding{"ctrl+t"},
+		Xray: Binding{"X"}, MultiLogs: Binding{"M"}, Sanitize: Binding{"u"}, Favorites: Binding{"b"}, Theme: Binding{"ctrl+t"},
 		Login:      Binding{"ctrl+l"},
 		Mark:       Binding{" "},
 		Profile:    Binding{"ctrl+p"},
@@ -335,6 +336,7 @@ var keyFields = []keyField{
 	{"no", func(k *Keys) *Binding { return &k.No }},
 	{"xray", func(k *Keys) *Binding { return &k.Xray }},
 	{"multi_logs", func(k *Keys) *Binding { return &k.MultiLogs }},
+	{"sanitize", func(k *Keys) *Binding { return &k.Sanitize }},
 	{"favorites", func(k *Keys) *Binding { return &k.Favorites }},
 	{"theme", func(k *Keys) *Binding { return &k.Theme }},
 	{"login", func(k *Keys) *Binding { return &k.Login }},
@@ -457,7 +459,7 @@ var screenKeys = func() map[string][]string {
 
 		"mlogs": with("vim", "wrap", "copy_mode", "log_filter", "all_namespaces"),
 
-		"pods": {"pod_logs", "previous", "shell", "describe", "port_forward", "delete", "edit", "scale", "set_image", "xray", "multi_logs",
+		"pods": {"pod_logs", "previous", "shell", "describe", "port_forward", "delete", "edit", "scale", "set_image", "xray", "multi_logs", "sanitize",
 			"label", "annotate", "copy_name", "copy_ref", "mark", "all_namespaces", "sort_next", "sort_prev", "sort_reverse"},
 
 		"favpicker": {"submit", "cancel", "scroll_down", "scroll_up", "fav_add", "fav_remove", "fav_up", "fav_down", "cmd_edit", "cmd_rename", "cmd_clone"},

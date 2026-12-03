@@ -178,6 +178,7 @@ On roles, clusterroles, rolebindings and clusterrolebindings, `enter` opens a ru
 | `S` | `keys.scale` | scale the deployment or statefulset that owns this pod |
 | `s` | `keys.shell` | shell in the pod, inside the pane (bash, else sh) |
 | `ctrl+d` | `keys.delete` | delete the pod (asks in a red popup), also with other panes or tabs open |
+| `u` | `keys.sanitize` | delete finished or evicted pods (Succeeded, Failed, Evicted, Completed, ContainerStatusUnknown, …) in the current namespace or all namespaces, honoring the filter. Red confirm lists the count and names; blocked in read-only. Progress and the result show in the status line |
 
 ### Containers (`enter` on a pod with several containers)
 

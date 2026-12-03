@@ -356,7 +356,7 @@ func (m model) legend() string {
 		parts = append(parts, m.tableLegend()...)
 	} else if m.stage == "workpods" {
 		parts = append(parts, pair(k.Describe.Short(), "describe"), pair(podForwardKey(k), "forward"), pair(k.Scale.Short(), "scale"), pair(k.Shell.Short(), "shell"), pair(k.SetImage.Short(), "image"), pair(k.Edit.Short(), "edit"), pair(k.Delete.Short(), "delete"),
-			pair(k.Xray.Short(), "xray"), pair(k.MultiLogs.Short(), "all logs"))
+			pair(k.Xray.Short(), "xray"), pair(k.MultiLogs.Short(), "all logs"), pair(k.Sanitize.Short(), "sanitize"))
 		parts = append(parts, m.tableLegend()...)
 	} else if m.stage == "res" {
 		parts = append(parts, pair(k.Describe.Short(), "describe"))

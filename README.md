@@ -382,7 +382,8 @@ lines to start with). A busy container loses no lines; the stream
 reconnects when it ends and stops when you leave. `p` switches to the
 previous container, `m` draws a separator, `1` and `2` open the last 30
 and 60 minutes in `less` with no line cap (not in stern). `s` opens a
-shell in the pane (bash, else sh). `F` port-forwards (`ctrl+f` still
+shell in the pane (bash, else sh). `u` deletes finished or evicted pods
+in the current scope (asks first, blocked in read-only). `F` port-forwards (`ctrl+f` still
 works). `S` scales the deployment or statefulset that owns the pod. On
 the pods list, `l` and `p` ask which container when a pod has several.
 

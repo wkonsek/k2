@@ -141,6 +141,7 @@
 #   approve: a
 #   xray: X
 #   multi_logs: M
+#   sanitize: u               # pods: delete finished / evicted pods in the current scope (asks first)
 #   xray_toggle: space
 #   xray_expand_all: "+"
 #   xray_collapse_all: "-"

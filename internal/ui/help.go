@@ -291,6 +291,7 @@ func (m model) viewSection() []helpSection {
 			r(k.SetImage, "set image"),
 			r(k.Xray, "owner tree"),
 			r(k.MultiLogs, "logs of marked pods"),
+			r(k.Sanitize, "delete finished pods"),
 		}
 		return []helpSection{{"Pods", append(rows, m.tableRows()...)}}
 	case "res":
