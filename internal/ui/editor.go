@@ -164,6 +164,49 @@ func (m model) editorExited(msg paneterm.ExitMsg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmd, m.mouseForShells())
 }
 
+func shellLeaveStatus(msg paneterm.ExitMsg) (string, bool) {
+	if msg.Err != nil {
+		return "shell: " + msg.Err.Error(), true
+	}
+	text := ""
+	if msg.T != nil {
+		text = msg.T.Plain()
+	}
+	if line := shellExecError(text); line != "" {
+		return "shell: " + line, true
+	}
+	return "shell closed", false
+}
+
+func shellExecError(text string) string {
+	low := strings.ToLower(text)
+	needles := []string{
+		"executable file not found",
+		"unable to upgrade connection",
+		"oci runtime",
+		"error: pod",
+		"error: container",
+		"error: unable to",
+	}
+	found := false
+	for _, n := range needles {
+		if strings.Contains(low, n) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return ""
+	}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			return line
+		}
+	}
+	return "exec failed"
+}
+
 func (m *model) finishEditor(msg paneterm.ExitMsg, focused bool) tea.Cmd {
 	ed := m.ed
 	if ed == nil || ed.t != msg.T || ed.done {
@@ -201,15 +244,23 @@ func (m *model) finishEditor(msg paneterm.ExitMsg, focused bool) tea.Cmd {
 		return nil
 	}
 	failed := msg.Code != 0 || msg.Err != nil
-	if (ed.kind == "edit" || ed.kind == "shell") && failed {
+	if ed.kind == "shell" {
+		m.ed = nil
+		status, alert := shellLeaveStatus(msg)
+		m.status = status
+		if alert && focused {
+			return m.notify(toneErr, status)
+		}
+		return nil
+	}
+	if ed.kind == "edit" && failed {
 		ed.done, ed.code, ed.screen = true, msg.Code, msg.T.Plain()
-		what := map[string]string{"edit": "kubectl edit", "shell": "shell"}[ed.kind]
-		m.status = fmt.Sprintf("%s failed (exit %d) · %s closes", what, msg.Code, m.cfg.Keys.Back.Label())
+		m.status = fmt.Sprintf("kubectl edit failed (exit %d) · %s closes", msg.Code, m.cfg.Keys.Back.Label())
 		if msg.Err != nil {
-			m.status = what + ": " + msg.Err.Error()
+			m.status = "kubectl edit: " + msg.Err.Error()
 		}
 		if focused {
-			return m.notify(toneErr, map[string]string{"edit": "edit ", "shell": "shell "}[ed.kind]+ed.name+" failed")
+			return m.notify(toneErr, "edit "+ed.name+" failed")
 		}
 		return nil
 	}

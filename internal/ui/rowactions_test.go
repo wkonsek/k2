@@ -625,14 +625,46 @@ func TestInlineShell(t *testing.T) {
 			}
 			continue
 		}
-		h.pump(func() bool { return h.m.ed != nil && h.m.ed.done }, "failed shell")
-		if !strings.Contains(h.m.status, "shell failed (exit 3)") {
-			t.Fatalf("status %q", h.m.status)
+		h.pump(func() bool { return h.m.ed == nil }, "shell exit 3")
+		if h.m.status != "shell closed" || h.m.stage != "workpods" {
+			t.Fatalf("after exit 3: %q %s ed=%v", h.m.status, h.m.stage, h.m.ed != nil)
 		}
-		h.keys("esc")
-		if h.m.ed != nil {
-			t.Fatal("back should close the failed shell")
-		}
+	}
+}
+
+func TestShellExitAnyCodeCloses(t *testing.T) {
+	cases := []struct {
+		name, script, want string
+	}{
+		{"zero", "#!/bin/sh\necho hi\nexit 0\n", "shell closed"},
+		{"nonzero", "#!/bin/sh\necho hi\nexit 3\n", "shell closed"},
+		{"eof", "#!/bin/sh\necho ready\ncat >/dev/null\nexit 0\n", "shell closed"},
+		{"missing-shell", "#!/bin/sh\necho 'error: unable to start container process: exec: \"bash\": executable file not found in $PATH'\nexit 126\n", "shell: error: unable to start container process"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, "kubectl"), []byte(tc.script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			h := newEdHarness(t, selectRow(t, actionModel(t, actionCluster()), "db-0"))
+			h.keys("s")
+			if !h.m.ed.live() || h.m.ed.kind != "shell" {
+				t.Fatalf("no shell: %s", h.m.status)
+			}
+			if tc.name == "eof" {
+				h.pump(func() bool { return strings.Contains(h.screen(), "ready") }, "output")
+				h.keys("ctrl+d")
+			}
+			h.pump(func() bool { return h.m.ed == nil }, "close")
+			if h.m.ed != nil {
+				t.Fatalf("still open done=%v status %q", h.m.ed.done, h.m.status)
+			}
+			if !strings.Contains(h.m.status, tc.want) {
+				t.Fatalf("status %q want %q", h.m.status, tc.want)
+			}
+		})
 	}
 }
 
