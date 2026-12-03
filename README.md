@@ -324,10 +324,12 @@ what they mean in tmux. k2 also has `h` (split down), `v` (split right),
 The sidebar never takes focus. It shows the focused pane's target,
 cluster info, token lifetime and forwards. Entries open in the focused
 pane with `C` `c` `n` `K` `U` `f`, or `:kubeconfig` (`:kc`), `:context`
-(`:ctx`), `:namespace` (`:ns`), `:kustomize` (`:k`), `:kubectl`,
-`:forwards` (`:pf`, `:fwd`). On OpenShift the namespace picker lists
-projects. Picking a namespace from a pod or resource list returns to that
-list.
+(`:ctx`), `:namespaces` (`:namespace`, `:ns`), `:kustomize` (`:k`), `:kubectl`,
+`:forwards` (`:pf`, `:fwd`). The namespace picker (also `n`) lists an
+all-namespaces row, marks the current one, and shows STATUS and AGE.
+Enter switches; describe, edit, yaml and delete work on a namespace row
+(delete not on all, not in read-only). On OpenShift it lists projects.
+Picking a namespace from a pod or resource list returns to that list.
 
 **`:` line.** Any resource name the cluster reports works
 (`:deployments`, `:subscriptions`, `:routes` …), plus your `aliases:` and

@@ -447,13 +447,15 @@ func (m model) viewSection() []helpSection {
 				r(k.Delete, "delete the selected kubeconfig file"),
 			}
 		}
-		return []helpSection{{"Pick a " + m.paneView(), append([]helpRow{
+		rows := []helpRow{
 			r(k.Select, "choose"),
 			{"/", "filter"},
-			r(k.Favorites, "favorites"),
-			r(k.CmdFavorites, "favorite commands"),
-			r(k.Back, "back"),
-		}, extra...)}}
+		}
+		if m.stage == "projects" {
+			rows = append(rows, r(k.Describe, "describe"), r(k.Edit, "edit"), r(k.Yaml, "yaml"), r(k.Delete, "delete"))
+		}
+		rows = append(rows, r(k.Favorites, "favorites"), r(k.CmdFavorites, "favorite commands"), r(k.Back, "back"))
+		return []helpSection{{"Pick a " + m.paneView(), append(rows, extra...)}}
 	}
 	return []helpSection{{"Actions", []helpRow{
 		r(k.Select, "open"),

@@ -60,6 +60,12 @@ func (m model) askDelete() (tea.Model, tea.Cmd) {
 	if refs := m.markedRefs(); len(refs) > 0 {
 		return m.askDeleteRefs(refs)
 	}
+	if m.stage == "projects" {
+		if it, ok := m.selectedItem(); ok && it.id == "*" {
+			m.status = "cannot delete all namespaces"
+			return m, m.notify(toneWarn, m.status)
+		}
+	}
 	kind, ns, name, ok := m.selectedRef()
 	if !ok {
 		return m, nil
@@ -81,6 +87,8 @@ func (m model) askDelete() (tea.Model, tea.Cmd) {
 			return editDoneMsg{what: "deleted " + name, err: m.k.DeletePod(kc, ctx, ns, name)}
 		}
 		s.details = append(s.details, "the pod's controller may start a new one")
+	} else if m.stage == "projects" {
+		s.cmd = m.kubectlAction("deleted namespace/"+name, "delete", "namespace", name)
 	} else {
 		s.cmd = m.kubectlAction("deleted "+kind+"/"+name, "delete", kind, name, "-n", ns)
 	}

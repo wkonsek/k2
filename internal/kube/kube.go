@@ -137,6 +137,43 @@ func (c Client) Projects(kubeconfig, context string) ([]string, error) {
 	return nil, fmt.Errorf("no projects")
 }
 
+func (c Client) Namespaces(kubeconfig, context string) ([]Object, error) {
+	try := [][]string{
+		{"kubectl", "--kubeconfig", kubeconfig, "--context", context, "get", "projects", "-o", "json"},
+		{"kubectl", "--kubeconfig", kubeconfig, "--context", context, "get", "ns", "-o", "json"},
+	}
+	var last error
+	for _, args := range try {
+		if _, err := c.Run.LookPath(args[0]); err != nil {
+			continue
+		}
+		out, err := shell.Combined(c.Run, args[0], args[1:]...)
+		if err != nil {
+			last = fmt.Errorf("%s", strings.TrimSpace(string(out)))
+			continue
+		}
+		objs, err := ParseObjects(out)
+		if err == nil && len(objs) > 0 {
+			return objs, nil
+		}
+	}
+	names, err := c.Projects(kubeconfig, context)
+	if err != nil {
+		if last != nil {
+			return nil, last
+		}
+		return nil, err
+	}
+	var objs []Object
+	for _, name := range names {
+		var o Object
+		o.Metadata.Name = name
+		o.Raw = map[string]any{"metadata": map[string]any{"name": name}}
+		objs = append(objs, o)
+	}
+	return objs, nil
+}
+
 func (c Client) UseProject(kubeconfig, context, project string) (string, string, error) {
 	if out, err := shell.Combined(c.Run, "kubectl", "--kubeconfig", kubeconfig, "config", "use-context", context); err != nil {
 		return "", "", cmdError(out, err)

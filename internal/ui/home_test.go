@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"k2/internal/shell"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestCtrlDOnHomeClosesPaneTabOrQuits(t *testing.T) {
@@ -140,6 +142,9 @@ func assertNamespaceTitles(t *testing.T, m model, current string) {
 	if m.stage != "projects" {
 		t.Fatalf("stage %q", m.stage)
 	}
+	if hdr := tableHeader(m.content, m.vs); !strings.Contains(hdr, "NAME") || !strings.Contains(hdr, "STATUS") || !strings.Contains(hdr, "AGE") {
+		t.Fatalf("header %q", hdr)
+	}
 	for _, raw := range m.content.Items() {
 		it := raw.(item)
 		want := it.id
@@ -149,10 +154,77 @@ func assertNamespaceTitles(t *testing.T, m model, current string) {
 		if it.id == current || (it.id == "*" && current == "") {
 			want = markSquare + " " + want
 		}
-		if it.title != want {
-			t.Fatalf("id %q title %q, want %q", it.id, it.title, want)
+		got := it.title
+		if len(it.cells) > 0 {
+			got = it.cells[0]
+		}
+		if got != want {
+			t.Fatalf("id %q name %q, want %q", it.id, got, want)
 		}
 	}
+}
+
+func TestNamespacesCommandOpensPicker(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nsJSONCluster())
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	m = open(t, m, "namespaces")
+	if m.stage != "projects" {
+		t.Fatalf("stage %q", m.stage)
+	}
+	assertNamespaceTitles(t, m, "shop")
+	ids := rowIDs(m)
+	if len(ids) < 3 || ids[0] != "*" {
+		t.Fatalf("all row should be first: %v", ids)
+	}
+	got := strings.Join(ids, " ")
+	if !strings.Contains(got, "shop") || !strings.Contains(got, "pay") {
+		t.Fatalf("rows %v", ids)
+	}
+	if it, ok := m.selectedItem(); !ok || it.id != "*" {
+		t.Fatal("all row not on top")
+	}
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"NAME", "STATUS", "AGE", "Active", "all namespaces", "describe", "yaml"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("view lacks %q:\n%s", want, view)
+		}
+	}
+	m = pressSettle(t, m, "d")
+	if m.stage != "projects" {
+		t.Fatalf("describe all: %s", m.stage)
+	}
+	m = pressSettle(t, m, "ctrl+d")
+	if m.dlg != nil {
+		t.Fatalf("delete all opened a dialog: %+v", m.dlg)
+	}
+	if !strings.Contains(m.status, "cannot delete") && !strings.Contains(m.toast.text, "cannot delete") {
+		t.Fatalf("delete all: status %q toast %q", m.status, m.toast.text)
+	}
+	m = pressSettle(t, selectRow(t, m, "shop"), "d")
+	if m.stage != "describe" {
+		t.Fatalf("describe shop: %s %s", m.stage, m.status)
+	}
+}
+
+func nsJSONCluster() *shell.Fake {
+	return &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		line := strings.Join(r.Args, " ")
+		switch {
+		case strings.Contains(line, "get projects -o json"), strings.Contains(line, "get ns -o json"):
+			return shell.OK(`{"items":[
+{"kind":"Namespace","metadata":{"name":"shop","creationTimestamp":"2026-10-01T10:00:00Z"},"status":{"phase":"Active"}},
+{"kind":"Namespace","metadata":{"name":"pay","creationTimestamp":"2026-10-02T10:00:00Z"},"status":{"phase":"Active"}}
+]}`)
+		case strings.Contains(line, "describe"):
+			return shell.OK("Name: shop\nStatus: Active\n")
+		case strings.Contains(line, "get") && strings.Contains(line, "-o yaml"):
+			return shell.OK("kind: Namespace\nmetadata:\n  name: shop\n")
+		case strings.Contains(line, "get projects"), strings.Contains(line, "get ns"):
+			return shell.OK("shop\npay\n")
+		default:
+			return shell.OK("")
+		}
+	}}
 }
 
 func TestEmptyNamespaceStaysOnTheList(t *testing.T) {

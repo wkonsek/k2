@@ -336,14 +336,14 @@ func (m *model) hydrate(sp state.Pane) paneSnap {
 		alt.stage = "fwds"
 		alt.status = "forwards"
 	case "projects":
-		projects, err := m.k.Projects(kc, ctx)
+		header, items, err := getNamespaceItems(m.k, kc, ctx, ns, m.tableWidth())
 		if err != nil {
 			fail(err)
 			break
 		}
-		items := namespaceItems(projects, ns)
-		alt.content.Title = "Namespace"
-		alt.content.SetItems(items)
+		alt.content.SetShowTitle(false)
+		alt.content.Title = header
+		setRows(&alt.content, header, items, alt.vs, "")
 		alt.stage = "projects"
 	case "contexts":
 		contexts, err := m.k.Contexts(kc)

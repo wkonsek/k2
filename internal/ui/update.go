@@ -498,7 +498,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return next, cmd
 			}
 			switch {
-			case km.Delete.Has(key) && (m.stage == "workpods" || m.stage == "res" || m.stage == "fwds"):
+			case km.Delete.Has(key) && (m.stage == "workpods" || m.stage == "res" || m.stage == "fwds" || m.stage == "projects"):
 				if next, cmd, blocked := m.readOnlyBlock("delete"); blocked {
 					return next, cmd
 				}
@@ -517,7 +517,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return next, cmd
 				}
 				return m.openPortForward()
-			case km.Describe.Has(key) && (m.stage == "workpods" || m.stage == "res"):
+			case km.Describe.Has(key) && (m.stage == "workpods" || m.stage == "res" || m.stage == "projects"):
 				return m.describeSelected()
 			case km.Decode.Has(key):
 				if m.stage == "res" && kube.IsSecretKind(m.kind) && m.content.SelectedItem() != nil {
@@ -532,6 +532,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m.cycleSecret()
 				}
 			case km.Edit.Has(key):
+				if m.stage == "projects" && m.content.SelectedItem() != nil {
+					if next, cmd, blocked := m.readOnlyBlock("edit"); blocked {
+						return next, cmd
+					}
+					m.status = "opening vim…"
+					return m.editSelected()
+				}
 				if (m.stage == "kust" || m.stage == "kdir") && m.content.SelectedItem() != nil {
 					if next, cmd, blocked := m.readOnlyBlock("edit"); blocked {
 						return next, cmd
@@ -751,6 +758,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if m.stage == "res" && kube.IsRBACKind(m.kind) {
 				return m.openSelectedRBACYAML()
+			}
+			if m.stage == "projects" {
+				return m.openNamespaceYAML()
 			}
 		case km.Select.Has(key):
 			if filtering {

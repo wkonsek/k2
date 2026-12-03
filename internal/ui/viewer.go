@@ -537,6 +537,12 @@ func (m model) editSelected() (tea.Model, tea.Cmd) {
 			ns = m.namespace
 		}
 	}
+	if m.stage == "projects" {
+		if it.id == "*" {
+			return m, nil
+		}
+		kind, ns, name = "namespaces", "", it.id
+	}
 	pane, kc, ctx := m.logID, m.kubeconfig, m.context
 	k := m.k
 	spin := m.startLoad("loading yaml", false)

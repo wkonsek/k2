@@ -84,7 +84,7 @@ func (m model) runCommand(raw string) (tea.Model, tea.Cmd) {
 		return m.openNamed("kube")
 	case "context", "ctx":
 		return m.openNamed("ctx")
-	case "namespace", "ns", "project", "projects", "proj", "o":
+	case "namespace", "namespaces", "ns", "project", "projects", "proj", "o":
 		return m.openNamed("proj")
 	case "pods", "pod", "po", "r":
 		return m.openCommandPods()

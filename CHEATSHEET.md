@@ -97,7 +97,7 @@ cuts them with `…`).
 |---|---|---|
 | `C` | `keys.kubeconfig` | pick a kubeconfig (`:kubeconfig`, `:kube`, `:kc`, `:c`) |
 | `c` | `keys.context` | pick a context (`:context`, `:ctx`). Returns to the previous view afterwards, like namespace |
-| `n` | `keys.namespace` | pick a namespace / OpenShift project (`:namespace`, `:ns`, `:project`, `:projects`, `:proj`, `:o`). From a pod list, resource list, pulse, helm or stern, k2 returns to that view afterwards (back does too); from home it returns home |
+| `n` | `keys.namespace` | pick a namespace / OpenShift project (`:namespaces`, `:namespace`, `:ns`, `:project`, `:projects`, `:proj`, `:o`). The list has an all-namespaces row, a mark on the current one, and STATUS / AGE. Enter switches. `d` describe, `e` edit, `y` yaml, `ctrl+d` delete (not the all row, not in read-only). From a pod list, resource list, pulse, helm or stern, k2 returns to that view afterwards (back does too); from home it returns home |
 | `K` | `keys.kustomize` | kustomize browser (`:kustomize`, `:kust`, `:kustomization`, `:k`) |
 | `U` | `keys.kubectl` | kubectl view (`:kubectl`, `:shell`, `:sh`) |
 | `f` | `keys.forwards` | running port-forwards (`:forwards`, `:pf`, `:fwd`, `:fwds`, `:f`) |

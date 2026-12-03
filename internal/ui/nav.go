@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"k2/internal/config"
 	"k2/internal/kube"
@@ -248,38 +249,99 @@ func (m *model) resetDrill() {
 	m.vs.parent, m.vs.parentSel = "", ""
 }
 
-func namespaceItems(projects []string, current string) []list.Item {
-	allTitle := "all namespaces"
+func namespaceName(current, name string) string {
+	if name == current {
+		return markSquare + " " + name
+	}
+	return name
+}
+
+func namespaceTable(objs []kube.Object, current string) kube.Table {
+	t := kube.Table{Headers: []string{"NAME", "STATUS", "AGE"}, ColorCol: 1}
+	all := "all namespaces"
 	if current == "" {
-		allTitle = markSquare + " all namespaces"
+		all = markSquare + " " + all
 	}
-	items := []list.Item{item{title: allTitle, id: "*"}}
-	for _, p := range projects {
-		title := p
-		if p == current {
-			title = markSquare + " " + p
+	t.Rows = append(t.Rows, []string{all, "", ""})
+	t.Refs = append(t.Refs, [2]string{"", "*"})
+	t.Born = append(t.Born, time.Time{})
+	for _, o := range objs {
+		name := o.Metadata.Name
+		status := o.Str("status", "phase")
+		if status == "" {
+			status = o.Status.Phase
 		}
-		items = append(items, item{title: title, id: p})
+		born := o.Metadata.CreationTimestamp
+		if born.IsZero() {
+			born = o.Time("metadata", "creationTimestamp")
+		}
+		age := "-"
+		if !born.IsZero() {
+			age = kube.Age(born)
+		}
+		if status == "" {
+			status = "-"
+		}
+		t.Rows = append(t.Rows, []string{namespaceName(current, name), status, age})
+		t.Refs = append(t.Refs, [2]string{"", name})
+		t.Born = append(t.Born, born)
 	}
+	return t
+}
+
+func packNamespaceItems(objs []kube.Object, current string, width int) (string, []list.Item) {
+	header, items, _ := packKube(namespaceTable(objs, current), width, "cluster")
+	return header, items
+}
+
+func namespaceItems(projects []string, current string) []list.Item {
+	var objs []kube.Object
+	for _, name := range projects {
+		var o kube.Object
+		o.Metadata.Name = name
+		objs = append(objs, o)
+	}
+	_, items := packNamespaceItems(objs, current, 80)
 	return items
 }
 
-func (m *model) showProjects(projects []string, err error) tea.Cmd {
+func getNamespaceItems(k kube.Client, kubeconfig, context, current string, width int) (string, []list.Item, error) {
+	objs, err := k.Namespaces(kubeconfig, context)
+	if err != nil {
+		return "", nil, err
+	}
+	header, items := packNamespaceItems(objs, current, width)
+	return header, items, nil
+}
+
+func (m *model) showProjectList(header string, items []list.Item, err error) tea.Cmd {
 	if err != nil {
 		m.status = m.errLine(err)
 		if text, ok := m.listFailure(err.Error()); ok {
 			m.status = text
 		}
 	}
-	items := namespaceItems(projects, m.namespace)
 	m.content.ResetFilter()
-	m.content.Title = "Namespace"
+	m.content.SetShowTitle(false)
+	m.content.Title = header
 	m.content.Select(0)
 	m.stage = "projects"
+	setRows(&m.content, header, items, m.vs, "")
 	if m.status == "" {
 		m.status = "default namespace"
 	}
-	return m.content.SetItems(items)
+	return nil
+}
+
+func (m *model) showProjects(projects []string, err error) tea.Cmd {
+	var objs []kube.Object
+	for _, name := range projects {
+		var o kube.Object
+		o.Metadata.Name = name
+		objs = append(objs, o)
+	}
+	header, items := packNamespaceItems(objs, m.namespace, m.tableWidth())
+	return m.showProjectList(header, items, err)
 }
 
 func (m model) jumpTarget(key string) string {

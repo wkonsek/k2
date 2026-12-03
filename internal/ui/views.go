@@ -395,6 +395,8 @@ func (m model) legend() string {
 	} else if m.stage == "kind" {
 		parts[1] = pair(k.Select.Label(), m.kindEnterHint())
 		parts = append(parts, pair("space", "use"), pair(k.HelmInstall.Short(), "create"), pair(k.Delete.Short(), "delete"), pair(k.Edit.Short(), "charts"), pair(k.KindToggle.Short(), m.kindToggleHint()), pair(k.KindProxy.Short(), "proxy"), pair(k.Watch.Short(), "refresh"))
+	} else if m.stage == "projects" {
+		parts = append(parts, pair(k.Describe.Short(), "describe"), pair(k.Edit.Short(), "edit"), pair(k.Yaml.Short(), "yaml"), pair(k.Delete.Short(), "delete"), pair("/", "filter"))
 	} else if m.stage == "pulse" {
 		parts[1] = pair("enter", "open")
 		parts = append(parts, pair("tab", "next"), pair(k.AllNamespaces.Short(), "all ns"))
@@ -696,7 +698,7 @@ func pageLines(lines []string, at, height int) []string {
 
 func (m model) rightBody(innerW int) string {
 	switch m.stage {
-	case "workpods", "res", "rbac", "xray", "helm", "helmhist":
+	case "workpods", "res", "rbac", "xray", "helm", "helmhist", "projects":
 		m.content.SetDelegate(rowDelegate{width: innerW, marks: m.vs.marks})
 		reflowList(&m.content, innerW)
 		head := dimStyle.Bold(true).Render(clipLine(tableHeader(m.content, m.vs), innerW))

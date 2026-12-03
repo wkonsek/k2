@@ -36,6 +36,11 @@ func (m model) selectedRef() (kind, ns, name string, ok bool) {
 			ns = m.namespace
 		}
 		return m.kind, ns, name, m.kind != ""
+	case "projects":
+		if it.id == "*" || it.id == "" {
+			return "", "", "", false
+		}
+		return "namespaces", "", it.id, true
 	case "xray":
 
 		if k := it.extra["kind"]; k != "" {
@@ -149,4 +154,27 @@ func describeKey(l string) string {
 		return itemStyle.Render(l)
 	}
 	return keyStyle.Render(k+":") + lipgloss.NewStyle().Foreground(th.Text).Render(v)
+}
+
+func (m model) openNamespaceYAML() (tea.Model, tea.Cmd) {
+	kind, ns, name, ok := m.selectedRef()
+	if !ok {
+		return m, nil
+	}
+	m.vs.vback = "projects"
+	m.dback = "projects"
+	m.subject = name
+	m.logText = ""
+	m.logStick, m.logAt = false, 0
+	m.stage = "yaml"
+	m.armWatch(kind, ns, name)
+	m.status = "yaml " + name
+	kc, ctx, pane, k := m.kubeconfig, m.context, m.logID, m.k
+	return m, tea.Batch(m.startLoad("loading yaml", false), func() tea.Msg {
+		text, err := k.YAML(kc, ctx, "namespaces", name, "")
+		if err != nil {
+			return yamlMsg{id: pane, err: err}
+		}
+		return yamlMsg{id: pane, text: text}
+	})
 }

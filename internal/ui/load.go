@@ -217,7 +217,7 @@ func (m model) openListAs(stage, kind string, toggled bool) (tea.Model, tea.Cmd)
 				return getResourceItems(k, kc, ctx, ns, kind, width)
 			})
 		case "projects":
-			msg.names, msg.err = k.Projects(kc, ctx)
+			msg.header, msg.items, msg.err = getNamespaceItems(k, kc, ctx, ns, width)
 		}
 		return msg
 	}
@@ -267,7 +267,7 @@ func (m *model) applyOpened(msg openedMsg) tea.Cmd {
 		m.load = load{}
 		switch msg.stage {
 		case "projects":
-			cmd = m.showProjects(msg.names, msg.err)
+			cmd = m.showProjectList(msg.header, msg.items, msg.err)
 		default:
 			cmd = m.showRows(msg)
 		}
