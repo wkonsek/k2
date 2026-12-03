@@ -274,7 +274,6 @@ type pulseSample struct {
 
 const (
 	pulseChartWindow = time.Hour
-	pulseChartStep   = time.Minute
 	pulseAxisEvery   = 10 * time.Minute
 )
 
@@ -283,12 +282,6 @@ func (m *model) notePulseSample(at time.Time, p kube.Pulse) {
 		at = now()
 	}
 	s := pulseSample{at: at, cpuUsed: p.CPUUsed, cpuOf: p.CPUOf, memUsed: p.MemUsed, memOf: p.MemOf, ok: p.Metrics}
-	if len(m.pulseHist) == 0 {
-		for i := int(pulseChartWindow / pulseChartStep); i >= 1; i-- {
-			t := at.Add(-time.Duration(i) * pulseChartStep)
-			m.pulseHist = append(m.pulseHist, pulseSample{at: t, cpuUsed: s.cpuUsed, cpuOf: s.cpuOf, memUsed: s.memUsed, memOf: s.memOf, ok: s.ok})
-		}
-	}
 	m.pulseHist = append(m.pulseHist, s)
 	cut := at.Add(-pulseChartWindow)
 	for len(m.pulseHist) > 0 && m.pulseHist[0].at.Before(cut) {
@@ -378,21 +371,32 @@ func renderPulseTile(t kube.PulseTile, width, _ int, selected bool) []string {
 			ghostW = w
 		}
 	}
-	contentW := liveW + ghostW
-	padL := max(0, (inner-contentW)/2)
-	border := dimStyle
-	numStyle := okStyle
+	focus := liveW
 	if t.Main == 0 {
-		numStyle = dimStyle
+		focus = ghostW
 	}
+	padL := max(0, (inner-focus)/2)
+	border := dimStyle
 	top := border.Render("┌") + dimStyle.Render(strings.Repeat("─", inner)) + border.Render("┐")
 	bot := border.Render("└") + dimStyle.Render(strings.Repeat("─", inner)) + border.Render("┘")
 	out := []string{top}
 	for r := 0; r < 3; r++ {
-		plainLive := live[r]
-		plainGhost := ghost[r]
-		gap := max(0, inner-padL-lipgloss.Width(plainLive)-lipgloss.Width(plainGhost))
-		painted := strings.Repeat(" ", padL) + numStyle.Render(plainLive) + dimStyle.Render(plainGhost) + strings.Repeat(" ", gap)
+		var painted string
+		if t.Main == 0 {
+			rest := max(0, inner-padL-ghostW)
+			painted = strings.Repeat(" ", padL) + pulseGhostStyle.Render(ghost[r]) + strings.Repeat(" ", rest)
+		} else {
+			gap := 0
+			if padL+liveW < inner {
+				gap = 1
+			}
+			rest := max(0, inner-padL-liveW-gap-ghostW)
+			painted = strings.Repeat(" ", padL) + pulseNumStyle.Render(live[r])
+			if gap > 0 && padL+liveW+gap+ghostW <= inner {
+				painted += strings.Repeat(" ", gap) + pulseGhostStyle.Render(ghost[r])
+			}
+			painted += strings.Repeat(" ", rest)
+		}
 		out = append(out, border.Render("│")+painted+border.Render("│"))
 	}
 	label := centerText(t.Label, inner)
@@ -548,6 +552,13 @@ func fitChartTitle(title string, inner int) string {
 	return t + strings.Repeat("─", max(0, inner-lipgloss.Width(t)))
 }
 
+func pulseSampleValue(s pulseSample, cpu bool) (used, of float64) {
+	if cpu {
+		return s.cpuUsed, s.cpuOf
+	}
+	return s.memUsed, s.memOf
+}
+
 func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, height int, st lipgloss.Style) []string {
 	if width < 1 || height < 1 {
 		return nil
@@ -558,48 +569,51 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 	}
 	vals := make([]float64, width)
 	filled := make([]bool, width)
+	maxV := 0.0
 	for _, s := range hist {
 		if !s.ok {
 			continue
 		}
-		off := s.at.Sub(start)
-		if off < 0 {
-			off = 0
+		used, of := pulseSampleValue(s, cpu)
+		if of > maxV {
+			maxV = of
 		}
-		if off > span {
+		if used > maxV {
+			maxV = used
+		}
+		off := s.at.Sub(start)
+		if off < 0 || off > span {
 			continue
 		}
 		x := int(off * time.Duration(width) / span)
 		if x >= width {
 			x = width - 1
 		}
-		used, of := s.memUsed, s.memOf
-		if cpu {
-			used, of = s.cpuUsed, s.cpuOf
+		if used < 0 {
+			used = 0
 		}
-		v := 0.0
-		if of > 0 {
-			v = used / of
-		} else if used > 0 {
-			v = 1
-		}
-		if v > 1 {
-			v = 1
-		}
-		if !filled[x] || v > vals[x] {
-			vals[x] = v
+		if !filled[x] || used > vals[x] {
+			vals[x] = used
 		}
 		filled[x] = true
 	}
+	if maxV <= 0 {
+		maxV = 1
+	}
 	rows := make([]string, height)
 	for y := 0; y < height; y++ {
-		thresh := 1 - float64(y+1)/float64(height)
 		var b strings.Builder
 		for x := 0; x < width; x++ {
-			if filled[x] && vals[x] > thresh+1e-9 {
-				b.WriteString(st.Render("█"))
-			} else if filled[x] && vals[x] > thresh-1.0/float64(height)+1e-9 && y == height-1 {
-				b.WriteString(st.Render("▂"))
+			if !filled[x] {
+				b.WriteByte(' ')
+				continue
+			}
+			h := int((vals[x]/maxV)*float64(height) + 0.5)
+			if vals[x] > 0 && h < 1 {
+				h = 1
+			}
+			if height-y <= h {
+				b.WriteString(st.Render("│"))
 			} else {
 				b.WriteByte(' ')
 			}

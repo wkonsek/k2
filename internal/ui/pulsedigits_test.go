@@ -16,8 +16,8 @@ func TestPulseNumberGlyphs(t *testing.T) {
 		if len(live) != 3 || len(ghost) != 3 {
 			t.Fatalf("%d: rows live %d ghost %d", n, len(live), len(ghost))
 		}
-		if lipgloss.Width(ghost[0]) < 3 || !strings.Contains(ghost[0], "┌") {
-			t.Fatalf("%d: ghost %q", n, ghost)
+		if ghost[0] != pulseGhostGlyph[0] || lipgloss.Width(ghost[0]) < 3 {
+			t.Fatalf("%d: ghost should be a plain slot %q", n, ghost)
 		}
 		if n == 0 && strings.TrimSpace(strings.Join(live, "")) != "" {
 			t.Fatalf("zero should be ghost only: %q", live)
@@ -32,10 +32,15 @@ func TestPulseNumberGlyphs(t *testing.T) {
 			}
 		}
 	}
-	live, ghost := pulseCountGlyphs(10)
-	if lipgloss.Width(live[0]+ghost[0]) < 9 {
-		t.Fatalf("10 too narrow: %q %q", live[0], ghost[0])
+	live, ghost := pulseCountGlyphs(9)
+	if strings.Contains(strings.Join(live, "\n"), pulseGhostGlyph[0]) {
+		t.Fatalf("live 9 includes the ghost slot: %q", live)
 	}
+	ten, _ := pulseCountGlyphs(10)
+	if lipgloss.Width(ten[0]) < 8 || lipgloss.Width(live[0]) >= lipgloss.Width(ten[0]) {
+		t.Fatalf("10 should be wider than 9: %q vs %q", ten[0], live[0])
+	}
+	_ = ghost
 	if !strings.Contains(strings.Join(pulseNumber(8, 3), "\n"), "┌") {
 		t.Fatalf("missing box drawing: %q", pulseNumber(8, 3))
 	}
@@ -94,26 +99,81 @@ func TestPulseLayoutSameInAllNamespaces(t *testing.T) {
 
 func TestPulseCharts(t *testing.T) {
 	end := time.Date(2026, 12, 3, 22, 40, 0, 0, time.Local)
-	var hist []pulseSample
-	for i := 60; i >= 0; i-- {
-		hist = append(hist, pulseSample{at: end.Add(-time.Duration(i) * time.Minute), cpuUsed: 68, cpuOf: 68, memUsed: 685 * 1024 * 1024, memOf: 685 * 1024 * 1024, ok: true})
+	hist := []pulseSample{
+		{at: end.Add(-20 * time.Minute), cpuUsed: 20, cpuOf: 100, memUsed: 200, memOf: 1000, ok: true},
+		{at: end.Add(-10 * time.Minute), cpuUsed: 50, cpuOf: 100, memUsed: 500, memOf: 1000, ok: true},
+		{at: end, cpuUsed: 68, cpuOf: 100, memUsed: 685 * 1024 * 1024, memOf: 685 * 1024 * 1024, ok: true},
 	}
-	cur := kube.Pulse{CPUUsed: 68, CPUOf: 68, MemUsed: 685 * 1024 * 1024, MemOf: 685 * 1024 * 1024, Metrics: true}
+	cur := kube.Pulse{CPUUsed: 68, CPUOf: 100, MemUsed: 685 * 1024 * 1024, MemOf: 685 * 1024 * 1024, Metrics: true}
 	lines := renderPulseCharts(hist, cur, 80, 8)
 	if len(lines) == 0 {
 		t.Fatal("no chart")
 	}
-	joined := strings.Join(lines, "\n")
-	if !strings.Contains(ansiStrip(joined), "Cpu 100%(68m/68m)") || !strings.Contains(ansiStrip(joined), "Memory 100%(685Mi/685Mi)") {
-		t.Fatalf("captions:\n%s", ansiStrip(joined))
+	joined := ansiStrip(strings.Join(lines, "\n"))
+	if !strings.Contains(joined, "Cpu 68%(68m/100m)") || !strings.Contains(joined, "Memory 100%(685Mi/685Mi)") {
+		t.Fatalf("captions:\n%s", joined)
 	}
-	if !strings.Contains(ansiStrip(joined), "21:40") && !strings.Contains(ansiStrip(joined), "22:40") && !strings.Contains(ansiStrip(joined), "22:30") {
-		t.Fatalf("missing time axis:\n%s", ansiStrip(joined))
+	if !strings.Contains(joined, "21:40") && !strings.Contains(joined, "22:40") && !strings.Contains(joined, "22:30") {
+		t.Fatalf("missing time axis:\n%s", joined)
 	}
-	for i, line := range lines {
+	var bars int
+	for _, line := range lines {
 		if lipgloss.Width(line) != 80 {
-			t.Fatalf("chart line %d width %d: %q", i, lipgloss.Width(line), ansiStrip(line))
+			t.Fatalf("chart line %d width %d: %q", lipgloss.Width(line), lipgloss.Width(line), ansiStrip(line))
 		}
+		plain := ansiStrip(line)
+		if strings.Contains(plain, "Cpu") || strings.Contains(plain, "Memory") || strings.ContainsAny(plain, "0123456789") && strings.Contains(plain, ":") {
+			continue
+		}
+		bars += strings.Count(plain, "│")
+	}
+	if bars < 2 || bars > 30 {
+		t.Fatalf("expected sparse per-sample bars, got %d in:\n%s", bars, joined)
+	}
+
+	var m model
+	m.notePulseSample(end, cur)
+	if len(m.pulseHist) != 1 {
+		t.Fatalf("history should start with the live sample, got %d", len(m.pulseHist))
+	}
+}
+
+func TestPulseChartBarsAreSparse(t *testing.T) {
+	end := time.Date(2026, 12, 3, 22, 50, 0, 0, time.Local)
+	start := end.Add(-time.Hour)
+	hist := []pulseSample{
+		{at: end.Add(-2 * time.Minute), cpuUsed: 40, cpuOf: 100, ok: true},
+		{at: end, cpuUsed: 80, cpuOf: 100, ok: true},
+	}
+	rows := pulseChartBars(hist, start, end, true, 40, 6, lipgloss.NewStyle())
+	if len(rows) != 6 {
+		t.Fatalf("rows %d", len(rows))
+	}
+	filled := 0
+	for _, ch := range rows[0] {
+		if ch != ' ' {
+			filled++
+		}
+	}
+	if filled != 0 {
+		t.Fatalf("top row should be empty for mid-height values: %q", rows[0])
+	}
+	bottom := rows[len(rows)-1]
+	n := 0
+	for _, ch := range bottom {
+		if ch == '│' {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("want 2 thin bars at sample times, got %d in %q", n, bottom)
+	}
+	if !strings.HasSuffix(strings.TrimRight(bottom, " "), "│") {
+		t.Fatalf("latest sample should sit at the right: %q", bottom)
+	}
+	empty := strings.Count(bottom, " ")
+	if empty < 30 {
+		t.Fatalf("chart should stay mostly empty: %q", bottom)
 	}
 }
 
