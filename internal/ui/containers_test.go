@@ -9,6 +9,7 @@ import (
 	"k2/internal/shell"
 
 	"github.com/charmbracelet/bubbles/list"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -401,5 +402,31 @@ func TestCommandPodsFromContainerLogs(t *testing.T) {
 	m = pressSettle(t, m, "q")
 	if !m.inContainers() || m.paneLabel(m.focus) != "Containers(shop/web-1)[4]" {
 		t.Fatalf("q after :pods: containers %v label %q", m.inContainers(), m.paneLabel(m.focus))
+	}
+}
+
+func TestContainersHideOverflowMarksWhenRowsFit(t *testing.T) {
+	m := containersModel(t, containerCluster())
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	m = next.(model)
+	if !m.inContainers() || len(m.content.Items()) != 4 {
+		t.Fatalf("containers %v items %d", m.inContainers(), len(m.content.Items()))
+	}
+	plain := ansi.Strip(m.View())
+	if m.content.ShowPagination() {
+		t.Fatalf("pager on a short containers list: pages=%d per=%d", m.content.Paginator.TotalPages, m.content.Paginator.PerPage)
+	}
+	for _, mark := range []string{"•", "∙"} {
+		if strings.Contains(plain, mark) {
+			t.Fatalf("pagination mark %q in containers view:\n%s", mark, plain)
+		}
+	}
+	for _, line := range strings.Split(plain, "\n") {
+		if !strings.Contains(line, "┃") {
+			continue
+		}
+		if strings.Contains(line, "…") {
+			t.Fatalf("overflow ellipsis in containers pane:\n%s", line)
+		}
 	}
 }

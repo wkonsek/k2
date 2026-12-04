@@ -78,8 +78,12 @@ func TestHelpFitsTheScreen(t *testing.T) {
 			if w > size[0] || bh > size[1] || len(rows) != bh {
 				t.Fatalf("%v %s: box %dx%d, %d rows", size, stage, w, bh, len(rows))
 			}
+			plainBox := strings.ReplaceAll(ansi.Strip(box), overlaySkip, " ")
+			if strings.ContainsAny(plainBox, "╭╮╰╯┌┐└┘╔╗╚╝") {
+				t.Fatalf("%v %s: help still has a frame:\n%s", size, stage, plainBox)
+			}
 			for _, r := range rows {
-				if ansi.StringWidth(r) != w {
+				if ansi.StringWidth(r) > w {
 					t.Fatalf("%v %s: row %d wide, box %d: %q", size, stage, ansi.StringWidth(r), w, ansi.Strip(r))
 				}
 			}
@@ -238,4 +242,12 @@ func TestHelpInEditorPane(t *testing.T) {
 		t.Fatal("esc did not close the help back to the editor")
 	}
 	h.m.killEditors()
+}
+
+func TestHelpUsesBorderlessShadow(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	m.width, m.height = 120, 35
+	h := helpAt(t, m, "workpods", "")
+	box, _, _ := h.helpBox()
+	assertSlantShadow(t, "help", box)
 }

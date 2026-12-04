@@ -549,7 +549,7 @@ func (m model) helpLayout() (lines []string, w, room int) {
 	if m.height >= 16 {
 		maxH = m.height - 2
 	}
-	room = max(min(len(lines), maxH-2), 1)
+	room = max(min(len(lines), maxH-4), 1)
 	return lines, w, room
 }
 
@@ -567,8 +567,18 @@ func (m model) helpBox() (string, int, int) {
 	default:
 		foot = dimStyle.Render(" " + keyList(k.Help, 1) + " close ")
 	}
-	box := drawBox(strings.Join(lines[top:end], "\n"), w, room+2, true, m.dlg.title, foot, false)
-	return box, w, room + 2
+	cardW := w - popupShadowExtend
+	if cardW < 5 {
+		cardW = w
+	}
+	fillW := max(1, cardW-len([]rune(kindEdge)))
+	if pad := fillW - ansi.StringWidth(foot); pad > 0 {
+		foot = strings.Repeat(" ", pad) + foot
+	}
+	body := append([]string{}, lines[top:end]...)
+	body = append(body, foot)
+	box := popupPaint(m.dlg.title, body, w, false)
+	return box, w, strings.Count(box, "\n") + 1
 }
 
 func (m model) helpKey(key string) (tea.Model, tea.Cmd) {

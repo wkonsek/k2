@@ -677,7 +677,11 @@ func (d rowDelegate) Render(w io.Writer, m list.Model, index int, li list.Item) 
 		if text == "" {
 			text = ansi.Strip(title)
 		}
-		fmt.Fprint(w, selectedItemStyle.Render(fitCell(text, inner))+tail)
+		row := selectedItemStyle.Render(fitCell(text, inner))
+		if pick {
+			row += tail
+		}
+		fmt.Fprint(w, row)
 		return
 	}
 	body := clipLine(title, inner)

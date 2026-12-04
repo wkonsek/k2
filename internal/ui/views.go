@@ -672,6 +672,7 @@ func (m model) rightBody(innerW int) string {
 		if len(m.forwards) > 0 {
 			head = dimStyle.Bold(true).Render(clipLine(" "+m.forwardHeader(), innerW)) + "\n"
 		}
+		fitListPager(&m.content)
 		return head + padBlock(m.content.View(), innerW, max(m.boxH-strings.Count(head, "\n"), 1))
 	case "kcmd":
 		return m.shellBody(innerW)
