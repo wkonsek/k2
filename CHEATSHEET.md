@@ -79,7 +79,7 @@ After `ctrl+a` plus an arrow, more arrows within 1 s keep moving (tmux
 style, each press renews the window); any other key ends it and works as
 usual. The sidebar is never focused. A click on a pane focuses it (`mouse.focus_on_click`, default on). The click that changes focus does not also run a row action; drag-select in an already focused shell still works.
 
-Pane frames follow `ui.borders` (`square` by default, `┌┐└┘`; `rounded` is the previous look). `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's line weight for both styles. Sidebar and header frames use the same corners, without the active weight.
+Pane frames follow `ui.borders` (`square` by default, `┌┐└┘`; `rounded` is the previous look). `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's line weight for both styles. The left and right sidebar use the same corners, without the active weight.
 
 `ctrl+d` (`keys.delete`) on **home**, with no prefix: closes the focused
 pane when the tab has another one, and does not ask. The last pane of the
@@ -104,8 +104,9 @@ without the prefix, as a global key: `keys.next_pane: [o, "direct O"]`
 The sidebar never takes focus: its targets open in the focused
 pane with these keys or `:` commands.
 It sits on the left unless `ui.sidebar_position` says `right`, `top` or
-`bottom`; at the top or bottom it is a strip a few rows high, on the
-right it lines up with the right edge.
+`bottom`; at the top or bottom it is a borderless strip with accent key
+chips, dim labels, a health dot on the context and a rule against the
+panes, on the right it lines up with the right edge.
 `ui.logo` picks the logo at the top: `wordmark` (default, the pixel
 `k2`) or `mountain` (a small pixel mountain over `k2`).
 `ui.logo_twinkle` (on by default) blinks a few pixels in the theme's bright color; `false` keeps the logo still.

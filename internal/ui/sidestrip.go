@@ -17,6 +17,7 @@ const (
 	stripLogo = 17
 	stripInfo = 26
 	stripFwds = 30
+	stripGap  = 2
 )
 
 func (m model) stripped() bool {
@@ -33,7 +34,7 @@ func (m model) stripH() int {
 		h = 24
 	}
 	room := h - 3 - m.tabBarRows() - 8
-	return min(stripRows+2, max(room, 3))
+	return min(stripRows+1, max(room, 3))
 }
 
 func (m model) mainOrigin() (x, y int) {
@@ -51,14 +52,48 @@ func (m model) mainOrigin() (x, y int) {
 }
 
 func (m model) sideStrip(w, h int) string {
-	inner, rows := max(w-4, 1), max(h-2, 1)
-	return lipgloss.NewStyle().
-		Width(max(w-2, 1)).
-		Height(rows).
-		Padding(0, 1).
-		Border(m.frameBorder(false)).
-		BorderForeground(th.Muted).
-		Render(crop(m.stripBody(inner, rows), inner, rows))
+	if w < 1 {
+		w = 1
+	}
+	if h < 1 {
+		return ""
+	}
+	rule := dimStyle.Render(strings.Repeat("─", w))
+	bodyH := h - 1
+	body := ""
+	if bodyH > 0 {
+		body = m.padStrip(crop(m.stripBody(w, bodyH), w, bodyH), w, bodyH)
+	}
+	if m.cfg.UI.SidebarPosition == "bottom" {
+		if body == "" {
+			return rule
+		}
+		return rule + "\n" + body
+	}
+	if body == "" {
+		return rule
+	}
+	return body + "\n" + rule
+}
+
+func (m model) padStrip(s string, w, h int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if s == "" {
+		lines = nil
+	}
+	out := make([]string, h)
+	for i := 0; i < h; i++ {
+		line := ""
+		if i < len(lines) {
+			line = lines[i]
+		}
+		out[i] = padVisual(line, w)
+	}
+	return strings.Join(out, "\n")
+}
+
+func (m model) stripBodyH() int {
+	return max(m.stripH()-1, 1)
 }
 
 type stripCol struct {
@@ -67,7 +102,7 @@ type stripCol struct {
 }
 
 func (m model) stripBody(inner, rows int) string {
-	sep := dimStyle.Render(" │ ")
+	sep := strings.Repeat(" ", stripGap)
 	info := m.stripInfo(stripInfo, rows)
 	fwds := m.stripFwds(stripFwds, rows)
 	logo, showInfo, showFwds, mid := stripCols(inner, len(info) > 0, len(fwds) > 0)
@@ -102,13 +137,13 @@ func stripCols(inner int, showInfo, showFwds bool) (logo, info, fwds bool, mid i
 	midW := func() int {
 		w := inner
 		if logo {
-			w -= stripLogo + 3
+			w -= stripLogo + stripGap
 		}
 		if info {
-			w -= stripInfo + 3
+			w -= stripInfo + stripGap
 		}
 		if fwds {
-			w -= stripFwds + 3
+			w -= stripFwds + stripGap
 		}
 		return w
 	}
@@ -121,9 +156,22 @@ func stripCols(inner int, showInfo, showFwds bool) (logo, info, fwds bool, mid i
 	return logo, info, fwds, max(midW(), 1)
 }
 
+func (m model) contextHealthDot() string {
+	ci := m.cinfo[infoKey(m.kubeconfig, m.context)]
+	switch {
+	case ci.v.Reachable:
+		return okStyle.Render("●")
+	case ci.done:
+		return errStyle.Render("●")
+	default:
+		return dimStyle.Render("●")
+	}
+}
+
 func (m model) stripMiddle(w, rows int) []string {
 	ctx, style := m.ctxLabel()
-	ident := []string{style.Render(ctx) + dimStyle.Render(" · ") + itemStyle.Render(or(m.namespace, "all namespaces"))}
+	head := m.contextHealthDot() + " " + style.Render(ctx) + dimStyle.Render(" · ") + itemStyle.Render(or(m.namespace, "all namespaces"))
+	ident := []string{head}
 	menu := m.stripMenu(w)
 	if m.kubeconfig != "" && len(menu)+2 <= rows {
 		ident = append(ident, dimStyle.Render(config.HomePath(m.kubeconfig)))
@@ -135,24 +183,30 @@ func (m model) stripMiddle(w, rows int) []string {
 	return lines
 }
 
+func headerKeyChip() lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(th.Bg).Background(th.Accent).Bold(true)
+}
+
 func (m model) stripMenu(w int) []string {
 	var lines []string
 	cur, curW := "", 0
+	chip := headerKeyChip()
 	for _, raw := range m.nav.Items() {
 		n := raw.(navItem)
 		k := strings.TrimSpace(n.key)
 		if k == "" {
 			k = "·"
 		}
-		item := keyStyle.Render(k) + itemStyle.Render(" "+n.title)
-		iw := ansi.StringWidth(k) + 1 + ansi.StringWidth(n.title)
-		if cur != "" && curW+2+iw > w {
+		key := " " + k + " "
+		item := chip.Render(key) + dimStyle.Render(" "+n.title)
+		iw := ansi.StringWidth(key) + 1 + ansi.StringWidth(n.title)
+		if cur != "" && curW+1+iw > w {
 			lines = append(lines, cur)
 			cur, curW = "", 0
 		}
 		if cur != "" {
-			cur += "  "
-			curW += 2
+			cur += " "
+			curW++
 		}
 		cur += item
 		curW += iw

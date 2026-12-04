@@ -115,9 +115,9 @@ func (m model) fwdOverflow() bool {
 	shown := m.forwards[:min(len(m.forwards), m.cfg.UI.ForwardDockRows)]
 	if m.stripped() {
 		_, mainW, _ := m.layout()
-		rows := max(m.stripH()-2, 1)
+		rows := m.stripBodyH()
 		lines := m.stripFwds(stripFwds, rows)
-		_, _, fwds, _ := stripCols(max(mainW-2, 1), len(m.stripInfo(stripInfo, rows)) > 0, len(lines) > 0)
+		_, _, fwds, _ := stripCols(max(mainW+2, 1), len(m.stripInfo(stripInfo, rows)) > 0, len(lines) > 0)
 		if !fwds {
 			return false
 		}

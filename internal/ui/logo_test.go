@@ -265,7 +265,7 @@ func TestMountainStrip(t *testing.T) {
 				t.Fatalf("%s:\n%s", pos, strings.Join(lines, "\n"))
 			}
 		}
-		if !strings.HasPrefix(lines[3], "k2 ") || !strings.HasPrefix(lines[4], tagline) {
+		if !strings.HasPrefix(lines[3], "k2") || !strings.HasPrefix(lines[4], tagline) {
 			t.Fatalf("%s:\n%s", pos, strings.Join(lines, "\n"))
 		}
 		short := strings.Split(ansi.Strip(m.stripBody(130, 4)), "\n")
