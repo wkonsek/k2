@@ -27,14 +27,14 @@ func TestSidebarPositionLayoutFills(t *testing.T) {
 		for _, sz := range [][2]int{{120, 35}, {80, 24}, {200, 60}, {70, 20}} {
 			m := placedModel(t, pos, sz[0], sz[1])
 			sideW, mainW, panelH := m.layout()
-			across := mainW + 2
+			across := mainW
 			if sideW > 0 {
 				across += sideW + 2
 			}
 			if across != sz[0] {
 				t.Errorf("%s %v: width %d", pos, sz, across)
 			}
-			if down := panelH + 2 + 1 + m.tabBarRows() + m.stripH(); down != sz[1] {
+			if down := panelH + 1 + m.tabBarRows() + m.stripH(); down != sz[1] {
 				t.Errorf("%s %v: height %d", pos, sz, down)
 			}
 			if (pos == "top" || pos == "bottom") != (sideW == 0 && m.stripH() > 0) {
@@ -77,8 +77,9 @@ func TestPaneOriginFollowsSidebar(t *testing.T) {
 		m := placedModel(t, pos, 120, 35)
 		x, y := m.mainOrigin()
 		lines := strings.Split(ansi.Strip(m.View()), "\n")
-		if got := []rune(lines[m.tabBarRows()+y])[x]; got != '╭' {
-			t.Errorf("%s: origin %d,%d is %q", pos, x, y, got)
+		want := []rune(m.frameGlyphs(true).tl)[0]
+		if got := []rune(lines[m.tabBarRows()+y])[x]; got != want {
+			t.Errorf("%s: origin %d,%d is %q, want %q", pos, x, y, got, want)
 		}
 		px, py, _ := m.popupRect()
 		if px <= x || py <= y {
@@ -113,7 +114,7 @@ func TestZoomHidesStrip(t *testing.T) {
 	for _, pos := range []string{"top", "bottom", "right"} {
 		m := placedModel(t, pos, 120, 35)
 		m.zoom = true
-		if sideW, mainW, _ := m.layout(); sideW != 0 || mainW != 118 || m.stripH() != 0 {
+		if sideW, mainW, _ := m.layout(); sideW != 0 || mainW != 120 || m.stripH() != 0 {
 			t.Errorf("%s: %d %d %d", pos, sideW, mainW, m.stripH())
 		}
 		if x, y := m.mainOrigin(); x != 0 || y != 0 {
@@ -129,7 +130,7 @@ func TestRightSidebarHugsTheEdge(t *testing.T) {
 	m := placedModel(t, "right", 120, 35)
 	sideW, _, panelH := m.layout()
 	w := sideW - 2
-	lines := strings.Split(ansi.Strip(m.sidebarBody(w, panelH-2)), "\n")
+	lines := strings.Split(ansi.Strip(m.sidebarBody(w, panelH-4)), "\n")
 	ends := func(suffix string) bool {
 		for _, l := range lines {
 			if strings.HasSuffix(l, suffix) && ansi.StringWidth(l) == w {
@@ -149,7 +150,7 @@ func TestRightSidebarHugsTheEdge(t *testing.T) {
 		}
 	}
 	left := placedModel(t, "left", 120, 35)
-	if plain := ansi.Strip(left.sidebarBody(w, panelH-2)); !strings.Contains(plain, "\nC  Kubeconfig\n") || !strings.Contains(plain, "\n■ 8080 → 80\n") {
+	if plain := ansi.Strip(left.sidebarBody(w, panelH-4)); !strings.Contains(plain, "\nC  Kubeconfig\n") || !strings.Contains(plain, "\n■ 8080 → 80\n") {
 		t.Fatalf("left sidebar changed:\n%s", plain)
 	}
 	for _, l := range strings.Split(ansi.Strip(m.sidebarBody(12, 40)), "\n") {

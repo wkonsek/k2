@@ -276,7 +276,7 @@ func (m model) popupRect() (x, y, w int) {
 	r := m.paneArea()
 	if !m.zoom {
 		px, py := m.mainOrigin()
-		ox, oy = px+1, oy+py+1
+		ox, oy = px, oy+py
 		if pr, ok := m.rects(m.tab)[m.logID]; ok {
 			r = pr
 		}

@@ -13,7 +13,7 @@ import (
 
 func wrapLog() string {
 	var b strings.Builder
-	for i := 1; i <= 60; i++ {
+	for i := 1; i <= 80; i++ {
 		switch i {
 		case 30:
 			b.WriteString("ERROR " + strings.Repeat("payload-segment ", 30) + "END\n")
@@ -65,7 +65,7 @@ func TestWrapToggleInLogs(t *testing.T) {
 		}
 
 		m = pressSettle(t, m, "G")
-		if s := ansi.Strip(m.View()); !strings.Contains(s, "line 60") {
+		if s := ansi.Strip(m.View()); !strings.Contains(s, "line 80") {
 			t.Fatalf("G with wrap on does not reach the end:\n%s", s)
 		}
 		m = pressSettle(t, m, "g")

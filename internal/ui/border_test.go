@@ -94,8 +94,11 @@ func TestDimInactive(t *testing.T) {
 		m.kubeconfig, m.context = "/kc", "kind-dev"
 		next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 		m = press(t, next.(model), "ctrl+a", "v")
-		views := strings.Split(m.View(), "\n")
-		top := views[m.tabBarRows()+1]
+		ox, oy := m.mainOrigin()
+		top := strings.Split(m.View(), "\n")[m.tabBarRows()+oy]
+		if ox > 0 {
+			top = ansi.Cut(top, ox, ansi.StringWidth(top))
+		}
 		unfocused := top[:strings.Index(top, "2 ")]
 		want := sgr(th.Accent)
 		if dim {
@@ -120,7 +123,11 @@ func TestDimInactive(t *testing.T) {
 	m.kubeconfig, m.context = "/kc", "prod-eu"
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = press(t, next.(model), "ctrl+a", "v")
-	top := strings.Split(m.View(), "\n")[m.tabBarRows()+1]
+	ox, oy := m.mainOrigin()
+	top := strings.Split(m.View(), "\n")[m.tabBarRows()+oy]
+	if ox > 0 {
+		top = ansi.Cut(top, ox, ansi.StringWidth(top))
+	}
 	unfocused := top[:strings.LastIndex(top, "2 ")]
 	if !sameColor(colorBefore(unfocused, "prod-eu"), sgr(th.Danger)) || colorBefore(unfocused, "╭") != sgr(th.Danger) {
 		t.Fatal("prod pane must stay red")

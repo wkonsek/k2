@@ -73,7 +73,7 @@ func TestMarkedRowsKeepColumnAlignment(t *testing.T) {
 		for _, ns := range []string{"kube-system", "shop"} {
 			if i := strings.Index(line, ns); i >= 0 && strings.Contains(line, "Running") || strings.Contains(line, "CrashLoop") {
 				if strings.Contains(line, ns) && (strings.Contains(line, "Running") || strings.Contains(line, "CrashLoop")) {
-					nsCols = append(nsCols, i)
+					nsCols = append(nsCols, ansi.StringWidth(line[:i]))
 				}
 			}
 		}

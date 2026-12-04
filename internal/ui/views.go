@@ -22,7 +22,7 @@ func (m model) panel(focused bool, width int) lipgloss.Style {
 	_, _, panelH := m.layout()
 	return lipgloss.NewStyle().
 		Width(width).
-		Height(panelH).
+		Height(panelH-2).
 		Padding(1, 1).
 		Border(m.frameBorder(focused)).
 		BorderForeground(border)
@@ -690,23 +690,20 @@ func (m model) screen() string {
 		return m.zoomView()
 	}
 	sideW, mainW, panelH := m.layout()
-	leftFocus := false
 	area := m.paneArea()
 	innerW, innerH := area.W, area.H
-	rightBody := padLines(m.renderNode(m.tabs[m.tab].root, innerW, innerH), innerH)
-	activeRight := true
-	right := m.panelBox(activeRight && !leftFocus, mainW, panelH).Render(rightBody)
+	right := padBlock(padLines(m.renderNode(m.tabs[m.tab].root, innerW, innerH), innerH), mainW, panelH)
 	var body string
 	switch m.cfg.UI.SidebarPosition {
 	case "top":
-		body = lipgloss.JoinVertical(lipgloss.Left, m.sideStrip(mainW+2, m.stripH()), right)
+		body = lipgloss.JoinVertical(lipgloss.Left, m.sideStrip(mainW, m.stripH()), right)
 	case "bottom":
-		body = lipgloss.JoinVertical(lipgloss.Left, right, m.sideStrip(mainW+2, m.stripH()))
+		body = lipgloss.JoinVertical(lipgloss.Left, right, m.sideStrip(mainW, m.stripH()))
 	case "right":
-		sidebar := m.panel(leftFocus, sideW).Render(crop(m.sidebarBody(sideW-2, panelH-2), sideW-2, panelH-2))
+		sidebar := m.panel(false, sideW).Render(crop(m.sidebarBody(sideW-2, panelH-4), sideW-2, panelH-4))
 		body = lipgloss.JoinHorizontal(lipgloss.Top, right, sidebar)
 	default:
-		sidebar := m.panel(leftFocus, sideW).Render(crop(m.sidebarBody(sideW-2, panelH-2), sideW-2, panelH-2))
+		sidebar := m.panel(false, sideW).Render(crop(m.sidebarBody(sideW-2, panelH-4), sideW-2, panelH-4))
 		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, right)
 	}
 	return clampWidth(m.withTabBar(lipgloss.JoinVertical(lipgloss.Left, body, m.legend())), max(1, m.width))
@@ -827,18 +824,6 @@ func (m model) frameBorder(accent bool) lipgloss.Border {
 		Top: g.h, Bottom: g.h, Left: g.v, Right: g.v,
 		TopLeft: g.tl, TopRight: g.tr, BottomLeft: g.bl, BottomRight: g.br,
 	}
-}
-
-func (m model) panelBox(focused bool, width, height int) lipgloss.Style {
-	border := th.Muted
-	if focused {
-		border = m.accent()
-	}
-	return lipgloss.NewStyle().
-		Width(width).
-		Height(height).
-		Border(m.frameBorder(focused)).
-		BorderForeground(border)
 }
 
 func borderStyle(active, hot bool) lipgloss.Style {

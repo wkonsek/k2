@@ -188,7 +188,7 @@ func (m model) layout() (sideW, mainW, panelH int) {
 	}
 	if m.zoom {
 		sideW = 0
-		mainW = w - 2
+		mainW = w
 		if mainW < 16 {
 			mainW = 16
 		}
@@ -199,27 +199,27 @@ func (m model) layout() (sideW, mainW, panelH int) {
 		return
 	}
 	if m.stripped() {
-		mainW = w - 2
+		mainW = w
 		if mainW < 16 {
 			mainW = 16
 		}
-		panelH = h - 3 - m.tabBarRows() - m.stripH()
+		panelH = h - 1 - m.tabBarRows() - m.stripH()
 		if panelH < 8 {
 			panelH = 8
 		}
 		return
 	}
 	sideW = m.cfg.UI.SidebarWidth
-	chrome := sideW + 4
+	chrome := sideW + 2
 	if w-chrome < 36 {
 		sideW = min(sideW, m.cfg.UI.SidebarNarrowWidth)
-		chrome = sideW + 4
+		chrome = sideW + 2
 	}
 	mainW = w - chrome
 	if mainW < 16 {
 		mainW = 16
 	}
-	panelH = h - 3 - m.tabBarRows()
+	panelH = h - 1 - m.tabBarRows()
 	if panelH < 8 {
 		panelH = 8
 	}

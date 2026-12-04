@@ -559,9 +559,9 @@ func (m model) shellOrigin() (x, y, w, h int) {
 		return 0, m.tabBarRows(), w, h
 	}
 	px, py := m.mainOrigin()
-	x, y = px+3, m.tabBarRows()+py+2
+	x, y = px+2, m.tabBarRows()+py+1
 	if r, ok := m.rects(m.tab)[m.logID]; ok {
-		x, y = px+r.X+3, m.tabBarRows()+py+r.Y+2
+		x, y = px+r.X+2, m.tabBarRows()+py+r.Y+1
 	}
 	return x, y, w, h
 }

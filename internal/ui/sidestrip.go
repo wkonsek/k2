@@ -35,7 +35,7 @@ func (m model) stripH() int {
 	if h < 1 {
 		h = 24
 	}
-	room := h - 3 - m.tabBarRows() - 8
+	room := h - 1 - m.tabBarRows() - 8
 	return min(stripRows, max(room, 3))
 }
 

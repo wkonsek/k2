@@ -18,25 +18,9 @@ func (m model) paneHitRects() map[string]layout.Rect {
 	}
 	ox, oy := m.mainOrigin()
 	oy += m.tabBarRows()
-	area := m.paneArea()
 	out := map[string]layout.Rect{}
 	for id, r := range m.rects(m.tab) {
-		sr := layout.Rect{X: ox + 1 + r.X, Y: oy + 1 + r.Y, W: r.W, H: r.H}
-		if r.X == 0 {
-			sr.X--
-			sr.W++
-		}
-		if r.X+r.W >= area.W {
-			sr.W++
-		}
-		if r.Y == 0 {
-			sr.Y--
-			sr.H++
-		}
-		if r.Y+r.H >= area.H {
-			sr.H++
-		}
-		out[id] = sr
+		out[id] = layout.Rect{X: ox + r.X, Y: oy + r.Y, W: r.W, H: r.H}
 	}
 	return out
 }
