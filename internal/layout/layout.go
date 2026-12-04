@@ -170,6 +170,10 @@ func (n *Node) Valid() bool {
 
 type Rect struct{ X, Y, W, H int }
 
+func (r Rect) Contains(x, y int) bool {
+	return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
+}
+
 func (n *Node) Rects(r Rect) map[string]Rect {
 	out := map[string]Rect{}
 	n.place(r, out)

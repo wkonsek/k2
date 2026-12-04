@@ -865,3 +865,25 @@ func TestPulseHistory(t *testing.T) {
 		t.Fatalf("expected a warning for 12s")
 	}
 }
+
+func TestMouseFocusOnClick(t *testing.T) {
+	c, w := Parse([]byte(""))
+	if len(w) != 0 || !c.Mouse.FocusOnClick {
+		t.Fatalf("default %+v warnings %v", c.Mouse, w)
+	}
+	c, w = Parse([]byte("mouse:\n  focus_on_click: false\n"))
+	if len(w) != 0 || c.Mouse.FocusOnClick {
+		t.Fatalf("off %+v warnings %v", c.Mouse, w)
+	}
+	c, w = Parse([]byte("mouse:\n  focus_on_click: true\n"))
+	if len(w) != 0 || !c.Mouse.FocusOnClick {
+		t.Fatalf("on %+v warnings %v", c.Mouse, w)
+	}
+	c, w = Parse([]byte("mouse:\n  focus_on_click: maybe\n  clicky: true\n"))
+	if !c.Mouse.FocusOnClick {
+		t.Fatalf("bad value must keep default: %+v", c.Mouse)
+	}
+	if len(w) != 2 {
+		t.Fatalf("warnings %v", w)
+	}
+}

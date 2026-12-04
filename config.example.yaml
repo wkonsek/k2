@@ -69,6 +69,8 @@
 #   restart_backoff: 1    # seconds, 1..30
 #   max_restarts: 10      # 0..1000, 0 means no limit
 #   health_every: 5       # seconds, 0..300, 0 means off
+# mouse:
+#   focus_on_click: true   # click a pane to focus it; that click does not also run a row action
 # ui:
 #   background: transparent   # transparent | theme
 #   context_themes:           # first match wins. context and kubeconfig are globs, * matches /

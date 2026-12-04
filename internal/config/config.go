@@ -160,6 +160,10 @@ func (u UI) PaintBackground(light bool) bool {
 	return light && !u.BackgroundSet
 }
 
+type Mouse struct {
+	FocusOnClick bool
+}
+
 type Config struct {
 	Theme         string
 	MaxPanes      int
@@ -178,6 +182,7 @@ type Config struct {
 	CommandFavs   []CommandFavorite
 	PortForward   PortForward
 	UI            UI
+	Mouse         Mouse
 	Keys          Keys
 	Custom        theme.Palette
 }
@@ -196,6 +201,7 @@ func Default() Config {
 		Editor:        Editor{OpenFolder: "code"},
 		PortForward:   PortForward{AutoRestart: false, RestartBackoff: 1, MaxRestarts: 10, HealthEvery: 5},
 		UI:            UI{Logo: "wordmark", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "left", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true},
+		Mouse:         Mouse{FocusOnClick: true},
 		Keys:          DefaultKeys(),
 	}
 }
@@ -337,6 +343,8 @@ func Parse(data []byte) (Config, []string) {
 			p.portForward(val, &cfg.PortForward)
 		case "ui":
 			p.uiSection(val, &cfg.UI, &cfg.ContextThemes)
+		case "mouse":
+			p.mouse(val, &cfg.Mouse)
 		case "keys":
 			p.keys(val, &cfg.Keys)
 		case "profiles":
@@ -1025,6 +1033,22 @@ func missingColors(p theme.Palette) []string {
 		}
 	}
 	return missing
+}
+
+func (p *parser) mouse(n *yaml.Node, m *Mouse) {
+	if n.Kind != yaml.MappingNode {
+		p.warn("mouse: expected a mapping (line %d, using defaults)", n.Line)
+		return
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i].Value, n.Content[i+1]
+		switch k {
+		case "focus_on_click":
+			p.boolean("mouse."+k, v, &m.FocusOnClick)
+		default:
+			p.warn("mouse: unknown setting %q (have focus_on_click)", k)
+		}
+	}
 }
 
 func (p *parser) boolean(key string, n *yaml.Node, dst *bool) {

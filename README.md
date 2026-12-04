@@ -323,6 +323,7 @@ what they mean in tmux. k2 also has `h` (split down), `v` (split right),
 - `ctrl+arrows` or the prefix plus arrows move to the nearest pane; more
   arrows within 1 s keep moving.
 - `ctrl+a o` cycles panes, `ctrl+a ;` jumps back, `ctrl+a z` or `Z` zooms.
+- A click on a pane focuses it (`mouse.focus_on_click`, on by default). That click does not also act on a row; drag-select in a focused shell still works.
 - `]` / `[` switch tabs on their own (inside inputs and vim use
   `ctrl+a n` / `ctrl+a p`).
 - `ctrl+a ,` renames a tab (empty restores the automatic name).

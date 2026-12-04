@@ -356,10 +356,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case shellDragTickMsg:
 		return m.shellDragTick(msg)
 	case tea.MouseMsg:
-		if m.dlg != nil && m.dlg.act == "help" {
-			return m.helpWheel(msg)
-		}
-		return m.shellWheel(msg)
+		return m.handleMouse(msg)
 
 	case tea.KeyMsg:
 		km := m.cfg.Keys
