@@ -200,11 +200,12 @@ func TestForwardsListWithoutNew(t *testing.T) {
 		}
 	}
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"STATUS  PORTS    TARGET   NAMESPACE  CONTEXT", "alive   8080→80  svc/web  shop       /kc · kind-dev"} {
+	for _, want := range []string{"STATUS", "PORTS", "TARGET", "NAMESPACE", "CONTEXT", "alive", "8080→80", "svc/web", "shop", "/kc · kind-dev"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view lacks %q:\n%s", want, view)
 		}
 	}
+	assertForwardsFillWidth(t, m, "list view")
 	if l := ansi.Strip(m.legend()); strings.Contains(l, "new") || !strings.Contains(l, "^d delete") || !strings.Contains(l, "D delete all") {
 		t.Fatalf("legend %q", l)
 	}
@@ -232,5 +233,86 @@ func TestOverlay(t *testing.T) {
 		if ansi.StringWidth(l) != 8 {
 			t.Fatalf("width of %q", l)
 		}
+	}
+}
+
+func TestForwardsListFillsWidth(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	m.forwards = append(m.forwards, forwardFor(os.Getpid(), "8080", "80", "svc", "web"))
+	n, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = press(t, n.(model), "f")
+	if m.stage != "fwds" {
+		t.Fatalf("open forwards: %s", m.stage)
+	}
+	assertForwardsFillWidth(t, m, "wide 120")
+
+	n, _ = m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
+	m = n.(model)
+	if m.stage != "fwds" {
+		t.Fatalf("after 200: %s", m.stage)
+	}
+	assertForwardsFillWidth(t, m, "wide 200")
+
+	wide := m.tableWidth()
+	m = pressSettle(t, m, "ctrl+a", "%")
+	if len(m.panes) < 2 {
+		t.Fatalf("expected a split, stage %s panes %d", m.stage, len(m.panes))
+	}
+	m.focusPane(0)
+	if m.stage != "fwds" {
+		t.Fatalf("refocus forwards: %s focus %d", m.stage, m.focus)
+	}
+	if m.tableWidth() >= wide {
+		t.Fatalf("split pane width %d, want less than %d", m.tableWidth(), wide)
+	}
+	assertForwardsFillWidth(t, m, "split")
+}
+
+func assertForwardsFillWidth(t *testing.T, m model, label string) {
+	t.Helper()
+	if m.stage != "fwds" || len(m.forwards) == 0 {
+		t.Fatalf("%s: stage %s forwards %d", label, m.stage, len(m.forwards))
+	}
+	budget := m.tableWidth()
+	widths := m.forwardWidths(m.forwards)
+	used := 1
+	for i, w := range widths {
+		used += w
+		if i > 0 {
+			used += 2
+		}
+	}
+	if used != budget {
+		t.Fatalf("forwards use %d, want table width %d; widths %v", used, budget, widths)
+	}
+	natural := make([]int, len(forwardCols))
+	for i, h := range forwardCols {
+		natural[i] = ansi.StringWidth(h)
+	}
+	for _, f := range m.forwards {
+		for i, c := range m.forwardCells(f) {
+			if i < len(natural) {
+				natural[i] = max(natural[i], ansi.StringWidth(c))
+			}
+		}
+	}
+	var gained []int
+	for i := range widths {
+		if i == 0 || widths[i] <= 0 {
+			continue
+		}
+		if widths[i] <= natural[i] {
+			t.Fatalf("column %d did not take leftover: %v natural %v", i, widths, natural)
+		}
+		gained = append(gained, widths[i]-natural[i])
+	}
+	for i := 1; i < len(gained); i++ {
+		if d := gained[i] - gained[0]; d > 1 || d < -1 {
+			t.Fatalf("leftover not spread evenly: %v natural %v gained %v", widths, natural, gained)
+		}
+	}
+	head := " " + m.forwardHeader()
+	if ansi.StringWidth(head) != budget {
+		t.Fatalf("header width %d, want %d: %q", ansi.StringWidth(head), budget, head)
 	}
 }

@@ -101,16 +101,45 @@ func fwdReason(f forward.Forward) string {
 }
 
 func (m model) forwardWidths(fs []forward.Forward) []int {
+	return m.forwardWidthsAt(fs, m.tableWidth())
+}
+
+func (m model) forwardWidthsAt(fs []forward.Forward, width int) []int {
 	w := make([]int, len(forwardCols))
 	for i, h := range forwardCols {
 		w[i] = ansi.StringWidth(h)
 	}
 	for _, f := range fs {
 		for i, c := range m.forwardCells(f) {
-			w[i] = max(w[i], ansi.StringWidth(c))
+			if i < len(w) {
+				w[i] = max(w[i], ansi.StringWidth(c))
+			}
 		}
 	}
-	return w
+	n := len(w)
+	if n == 0 {
+		return w
+	}
+	budget := width - 1 - (n-1)*2
+	if budget < n {
+		budget = n
+	}
+	sum := 0
+	for _, x := range w {
+		sum += x
+	}
+	if sum >= budget {
+		return w
+	}
+	flex := append([]int(nil), w...)
+	if len(flex) > 0 {
+		flex[0] = 0
+	}
+	flex = giveLeftover(flex, forwardCols, 0, budget-sum)
+	if len(flex) > 0 {
+		flex[0] = w[0]
+	}
+	return flex
 }
 
 func forwardRow(cells []string, widths []int) string {
@@ -118,7 +147,7 @@ func forwardRow(cells []string, widths []int) string {
 	for i, c := range cells {
 		parts[i] = fitCell(c, widths[i])
 	}
-	return strings.TrimRight(strings.Join(parts, "  "), " ")
+	return strings.Join(parts, "  ")
 }
 
 type fwdDelegate struct{ width int }
@@ -156,8 +185,12 @@ func (m model) forwardHeader() string {
 }
 
 func (m model) forwardItems() []list.Item {
+	return m.forwardItemsAt(m.tableWidth())
+}
+
+func (m model) forwardItemsAt(width int) []list.Item {
 	fs := m.forwards
-	widths := m.forwardWidths(fs)
+	widths := m.forwardWidthsAt(fs, width)
 	items := make([]list.Item, len(fs))
 	for i, f := range fs {
 		up := ""

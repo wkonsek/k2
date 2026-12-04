@@ -149,6 +149,11 @@ func (m *model) fitContent(mainW, panelH int) {
 		if stage == "fwds" {
 			lst.SetShowTitle(false)
 			lst.SetDelegate(fwdDelegate{width: listW})
+			if len(m.forwards) > 0 {
+				idx := lst.Index()
+				lst.SetItems(m.forwardItemsAt(listW))
+				lst.Select(idx)
+			}
 			return
 		}
 		lst.SetShowTitle(true)
