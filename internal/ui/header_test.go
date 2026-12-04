@@ -49,9 +49,6 @@ func TestHeaderStripIsBorderless(t *testing.T) {
 				if strings.TrimSpace(l) == "" {
 					continue
 				}
-				if !strings.HasPrefix(l, "  ") {
-					t.Fatalf("%s %s line %d not indented: %q", borders, pos, i, l)
-				}
 				if !strings.HasSuffix(l, "  ") && !strings.HasSuffix(l, " ") {
 					t.Fatalf("%s %s line %d missing right margin: %q", borders, pos, i, l)
 				}
@@ -158,9 +155,6 @@ func TestHeaderStripTruncatesInsideMargin(t *testing.T) {
 			continue
 		}
 		runes := []rune(l)
-		if len(runes) < stripPad || string(runes[:stripPad]) != "  " {
-			t.Fatalf("line %d missing left margin: %q", i, l)
-		}
 		for _, r := range runes[len(runes)-stripPad:] {
 			if r != ' ' {
 				t.Fatalf("line %d content in the right margin: %q", i, l)
@@ -181,5 +175,100 @@ func TestHomeForwardCardUsesSquareMark(t *testing.T) {
 	}
 	if !strings.Contains(m.View(), okStyle.Render(markSquare)) && !strings.Contains(m.View(), errStyle.Render(markSquare)) {
 		t.Fatalf("forward status should use the square mark:\n%s", plain)
+	}
+}
+
+func firstContentCol(line string) int {
+	for i, r := range []rune(ansi.Strip(line)) {
+		if r != ' ' {
+			return i
+		}
+	}
+	return -1
+}
+
+func colOf(line, sub string) int {
+	i := strings.Index(line, sub)
+	if i < 0 {
+		return -1
+	}
+	return ansi.StringWidth(line[:i])
+}
+
+func TestHeaderLogoAndLegendAlign(t *testing.T) {
+	cases := []struct {
+		pos      string
+		w, h     int
+		split    bool
+		wantLeft int
+		hasLogo  bool
+	}{
+		{"top", 140, 40, false, 0, true},
+		{"top", 140, 40, true, 0, true},
+		{"top", 120, 28, false, 0, true},
+		{"top", 100, 24, false, 0, false},
+		{"top", 70, 24, false, 0, false},
+		{"bottom", 140, 40, false, 0, true},
+		{"left", 140, 40, false, 2, true},
+		{"left", 140, 40, true, 2, true},
+		{"right", 140, 40, false, 0, false},
+	}
+	for _, c := range cases {
+		m := headerModel(t, "square", c.pos, c.w, c.h, c.split)
+		plain := ansi.Strip(m.View())
+		lines := strings.Split(plain, "\n")
+		logoCol, tagCol := -1, -1
+		for _, l := range lines {
+			if i := colOf(l, wordmark[0]); i >= 0 && logoCol < 0 {
+				logoCol = i
+			}
+			if i := colOf(l, tagline); i >= 0 && tagCol < 0 {
+				tagCol = i
+			}
+		}
+		if c.hasLogo && (logoCol != c.wantLeft || tagCol != c.wantLeft) {
+			t.Fatalf("%s %dx%d split=%v: logo at %d, tagline at %d, want %d\n%s", c.pos, c.w, c.h, c.split, logoCol, tagCol, c.wantLeft, plain)
+		}
+		leg := strings.TrimRight(ansi.Strip(m.legend()), "\n")
+		if got := firstContentCol(leg); got != c.wantLeft {
+			t.Fatalf("%s %dx%d split=%v: legend starts at %d, want %d: %q", c.pos, c.w, c.h, c.split, got, c.wantLeft, leg)
+		}
+		if c.wantLeft == 0 {
+			x, y := m.mainOrigin()
+			row := lines[m.tabBarRows()+y]
+			if x != 0 {
+				t.Fatalf("%s %dx%d: pane origin x=%d", c.pos, c.w, c.h, x)
+			}
+			got := []rune(row)[x]
+			want := []rune(m.frameGlyphs(true).tl)[0]
+			if c.split {
+				want = []rune(m.frameGlyphs(false).tl)[0]
+			}
+			if got != want {
+				t.Fatalf("%s %dx%d split=%v: pane frame at %d is %q, want %q\n%s", c.pos, c.w, c.h, c.split, x, got, want, row)
+			}
+		}
+		if !m.stripped() {
+			continue
+		}
+		for i, l := range strings.Split(strings.TrimRight(ansi.Strip(m.sideStrip(m.width, m.stripH())), "\n"), "\n") {
+			if strings.TrimSpace(l) == "" {
+				continue
+			}
+			runes := []rune(l)
+			for _, r := range runes[len(runes)-stripPad:] {
+				if r != ' ' {
+					t.Fatalf("%s %dx%d: header right margin line %d %q", c.pos, c.w, c.h, i, l)
+				}
+			}
+		}
+		runes := []rune(leg)
+		if len(runes) >= stripPad {
+			for _, r := range runes[len(runes)-stripPad:] {
+				if r != ' ' {
+					t.Fatalf("%s %dx%d: legend right margin %q", c.pos, c.w, c.h, leg)
+				}
+			}
+		}
 	}
 }

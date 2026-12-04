@@ -286,14 +286,24 @@ func pair(k, v string) string {
 	return keyStyle.Render(k) + " " + dimStyle.Render(v)
 }
 
-func fitLegend(parts []string, width int) string {
+func (m model) legendLeftPad() int {
+	if !m.zoom && m.cfg.UI.SidebarPosition == "left" {
+		return stripPad
+	}
+	return 0
+}
+
+func fitLegend(parts []string, width, leftPad int) string {
 	if len(parts) == 0 {
 		return ""
 	}
 	if width < 1 {
 		width = 1
 	}
-	inner := max(width-2*stripPad, 1)
+	if leftPad < 0 {
+		leftPad = 0
+	}
+	inner := max(width-leftPad-stripPad, 1)
 	s := strings.Join(parts, dimStyle.Render("    "))
 	for _, gap := range []string{"    ", "   ", "  "} {
 		s = strings.Join(parts, dimStyle.Render(gap))
@@ -302,11 +312,11 @@ func fitLegend(parts []string, width int) string {
 		}
 	}
 	s = clipLine(s, inner)
-	return padVisual(strings.Repeat(" ", stripPad)+s, width)
+	return padVisual(strings.Repeat(" ", leftPad)+s, width)
 }
 
 func (m model) legendLine(parts []string) string {
-	return fitLegend(parts, max(1, m.width))
+	return fitLegend(parts, max(1, m.width), m.legendLeftPad())
 }
 
 func (m model) legend() string {

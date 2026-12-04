@@ -60,16 +60,15 @@ func (m model) sideStrip(w, h int) string {
 	if h < 1 {
 		return ""
 	}
-	inner := max(w-2*stripPad, 1)
+	inner := max(w-stripPad, 1)
 	return padStripSides(m.padStrip(crop(m.stripBody(inner, h), inner, h), inner, h), w)
 }
 
 func padStripSides(s string, w int) string {
-	left := strings.Repeat(" ", stripPad)
 	lines := strings.Split(s, "\n")
 	out := make([]string, len(lines))
 	for i, line := range lines {
-		out[i] = padVisual(left+line, w)
+		out[i] = padVisual(line, w)
 	}
 	return strings.Join(out, "\n")
 }
