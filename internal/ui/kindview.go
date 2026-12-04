@@ -28,6 +28,7 @@ const (
 	kindIconStep    = "›"
 	kindIconSel     = "▸"
 	kindTileSafe    = 1
+	kindCardPad     = 2
 	kindBarCells    = 5
 	kindSplitMin    = 54
 	kindStatGap     = 3
@@ -84,6 +85,10 @@ func kindCardWidth(innerW int) int {
 		return 1
 	}
 	return innerW
+}
+
+func kindCardInner(width int) int {
+	return max(1, width-lipgloss.Width(kindEdge)-2*kindCardPad)
 }
 
 func kindStatColWidth(inner int) int {
@@ -596,11 +601,14 @@ func kindPaintCard(lines []string, width int, tn tone, selected, proxy bool) str
 	}
 	bg := kindCardFill(tn, selected, proxy)
 	edge := kindEdgeStyle(tn, selected).Background(bg).Render(kindEdge)
-	inner := max(1, width-lipgloss.Width(kindEdge))
-	blank := kindFillLine("", inner, bg)
+	fillW := max(1, width-lipgloss.Width(kindEdge))
+	textW := max(1, fillW-2*kindCardPad)
+	pad := strings.Repeat(" ", kindCardPad)
+	blank := kindFillLine("", fillW, bg)
 	out := []string{edge + blank}
 	for _, line := range lines {
-		out = append(out, edge+kindFillLine(line, inner, bg))
+		body := pad + padVisual(clipLine(line, textW), textW)
+		out = append(out, edge+kindFillLine(body, fillW, bg))
 	}
 	out = append(out, edge+blank)
 	return strings.Join(out, "\n")
@@ -969,7 +977,7 @@ func (m model) kindTileContent(t kindTile, selected bool, inner int) []string {
 	if iw < 1 {
 		iw = 1
 	}
-	title = kindJoinRight(title, iconSt.Render(icon), inner, iw+kindTileSafe)
+	title = kindJoinRight(title, iconSt.Render(icon), inner, iw)
 	var lines []string
 	lines = append(lines, title, status)
 	if inner >= kindSplitMin {
@@ -986,7 +994,7 @@ func (m model) kindTileContent(t kindTile, selected bool, inner int) []string {
 }
 
 func (m model) renderKindTile(t kindTile, selected bool, width, contentH int, lines []string) string {
-	inner := max(8, width-2)
+	inner := max(8, kindCardInner(width))
 	if lines == nil {
 		lines = m.kindTileContent(t, selected, inner)
 	}
@@ -998,14 +1006,7 @@ func (m model) renderKindTile(t kindTile, selected bool, width, contentH int, li
 			lines = lines[:contentH]
 		}
 	}
-	padded := make([]string, len(lines))
-	for i, line := range lines {
-		if lipgloss.Width(line) > inner {
-			line = clipLine(line, inner)
-		}
-		padded[i] = " " + padVisual(line, inner)
-	}
-	return kindPaintCard(padded, width, kindCardTone(t), selected, false)
+	return kindPaintCard(lines, width, kindCardTone(t), selected, false)
 }
 
 func (m model) kindStatusIcon(status string) string {

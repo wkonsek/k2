@@ -142,3 +142,35 @@ func TestHomeUnknownMetricsAreDashes(t *testing.T) {
 		t.Fatalf("unknown pods should not invent a count:\n%s", plain)
 	}
 }
+
+func TestHomeFwdBadgeHasRightPadding(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	seedHomeFixture(&m)
+	var dead forward.Forward
+	for _, f := range m.forwards {
+		if !forward.Up(f) {
+			dead = f
+			break
+		}
+	}
+	if dead.Pod == "" {
+		t.Fatal("no dead forward")
+	}
+	card := ansi.Strip(m.homeFwdCard(dead, 80))
+	if !strings.Contains(card, "dead") {
+		t.Fatalf("missing dead badge:\n%s", card)
+	}
+	want := "dead" + strings.Repeat(" ", kindCardPad)
+	if line := cardBadgeLine(card, "dead"); line == "" || widthSuffix(line, kindCardPad) != strings.Repeat(" ", kindCardPad) {
+		t.Fatalf("dead badge should sit %d spaces from the right edge (want suffix %q):\n%s", kindCardPad, want, card)
+	}
+	// also not flush: the last non-space should not be at the very end
+	for _, line := range strings.Split(card, "\n") {
+		if !strings.Contains(line, "dead") {
+			continue
+		}
+		if strings.HasSuffix(line, "dead") {
+			t.Fatalf("badge hugs the right edge:\n%q", line)
+		}
+	}
+}

@@ -157,7 +157,7 @@ func (m model) kindProxyContent(selected bool, inner int) []string {
 		title = titleStyle.Bold(true).Render(name)
 	}
 	badge := warnStyle.Render(kindIconProxy + " " + kindProxyBadge)
-	title = kindJoinRight(title, badge, inner, lipgloss.Width(badge)+kindTileSafe)
+	title = kindJoinRight(title, badge, inner, lipgloss.Width(badge))
 	cache := "—"
 	if m.kindProxy.CacheOK {
 		cache = kube.FormatBytes(m.kindProxy.CacheBytes)
@@ -197,16 +197,9 @@ func kindProxyTone(m model) tone {
 }
 
 func (m model) renderKindProxy(selected bool, width int) string {
-	inner := max(8, width-2)
+	inner := max(8, kindCardInner(width))
 	lines := m.kindProxyContent(selected, inner)
-	padded := make([]string, len(lines))
-	for i, line := range lines {
-		if lipgloss.Width(line) > inner {
-			line = clipLine(line, inner)
-		}
-		padded[i] = " " + padVisual(line, inner)
-	}
-	return kindPaintCard(padded, width, kindProxyTone(m), selected, true)
+	return kindPaintCard(lines, width, kindProxyTone(m), selected, true)
 }
 
 func (m model) kindProxyBusyMsg() (tea.Model, tea.Cmd) {

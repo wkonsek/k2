@@ -1222,6 +1222,16 @@ func TestKindChartValueFilesOrder(t *testing.T) {
 	os.Remove(files[0])
 }
 
+func cardBadgeLine(view, badge string) string {
+	want := badge + strings.Repeat(" ", kindCardPad)
+	for _, line := range strings.Split(ansi.Strip(view), "\n") {
+		if widthSuffix(line, ansi.StringWidth(want)) == want {
+			return line
+		}
+	}
+	return ""
+}
+
 func widthSuffix(s string, n int) string {
 	s = ansi.Strip(s)
 	w := ansi.StringWidth(s)
@@ -1265,7 +1275,7 @@ func TestKindActiveBadgeCorner(t *testing.T) {
 		t.Fatalf("tiles %+v", tiles)
 	}
 	tileW := kindCardWidth(40)
-	inner := max(8, tileW-2)
+	inner := max(8, kindCardInner(tileW))
 	active := m.kindTileContent(tiles[0], true, inner)
 	idle := m.kindTileContent(tiles[1], false, inner)
 	if len(active) < 2 || len(idle) < 2 {
@@ -1278,12 +1288,19 @@ func TestKindActiveBadgeCorner(t *testing.T) {
 			t.Fatalf("line width %d want %d: %q", ansi.StringWidth(line), inner, line)
 		}
 	}
-	badgeW := ansi.StringWidth(kindIconActive) + kindTileSafe
-	if widthSuffix(a0, badgeW) != kindIconActive+" " {
-		t.Fatalf("filled hexagon should sit one space from the right border:\n%q", a0)
+	if !strings.HasSuffix(strings.TrimRight(a0, " "), kindIconActive) {
+		t.Fatalf("filled hexagon should sit on the title line:\n%q", a0)
 	}
-	if widthSuffix(i0, badgeW) != kindIconIdle+" " {
-		t.Fatalf("idle hexagon should sit one space from the right border:\n%q", i0)
+	if !strings.HasSuffix(strings.TrimRight(i0, " "), kindIconIdle) {
+		t.Fatalf("idle hexagon should sit on the title line:\n%q", i0)
+	}
+	activeCard := ansi.Strip(m.renderKindTile(tiles[0], true, tileW, 0, nil))
+	idleCard := ansi.Strip(m.renderKindTile(tiles[1], false, tileW, 0, nil))
+	if line := cardBadgeLine(activeCard, kindIconActive); line == "" || widthSuffix(line, kindCardPad) != strings.Repeat(" ", kindCardPad) {
+		t.Fatalf("filled hexagon should sit %d spaces from the right edge:\n%s", kindCardPad, activeCard)
+	}
+	if line := cardBadgeLine(idleCard, kindIconIdle); line == "" || widthSuffix(line, kindCardPad) != strings.Repeat(" ", kindCardPad) {
+		t.Fatalf("idle hexagon should sit %d spaces from the right edge:\n%s", kindCardPad, idleCard)
 	}
 	if strings.Contains(a1, kindIconActive) || strings.Contains(a1, "active") || strings.Contains(i1, kindIconIdle) || strings.Contains(i1, "active") {
 		t.Fatalf("status line should not carry the badge:\n%q\n%q", a1, i1)
@@ -1297,20 +1314,23 @@ func TestKindActiveBadgeCorner(t *testing.T) {
 	if strings.Contains(i0, kindIconActive) || strings.Contains(i0, "active") {
 		t.Fatalf("idle tile should not show the filled hexagon or active word:\n%q", i0)
 	}
-	wideInner := max(8, kindCardWidth(80)-2)
+	wideW := kindCardWidth(80)
+	wideInner := max(8, kindCardInner(wideW))
 	wideActive := padPlain(ansi.Strip(m.kindTileContent(tiles[0], true, wideInner)[0]), wideInner)
 	wideIdle := padPlain(ansi.Strip(m.kindTileContent(tiles[1], false, wideInner)[0]), wideInner)
 	if !strings.Contains(wideActive, longName+" "+kindIconActive+" active") {
 		t.Fatalf("wide active card should show the name and ⬢ active on the left:\n%q", wideActive)
 	}
-	if widthSuffix(wideActive, badgeW) != kindIconActive+" " {
-		t.Fatalf("wide card should still keep the filled hexagon one space from the right border:\n%q", wideActive)
-	}
 	if strings.Contains(wideIdle, "active") || strings.Contains(wideIdle, kindIconActive) {
 		t.Fatalf("wide idle card should only show the name on the left:\n%q", wideIdle)
 	}
-	if widthSuffix(wideIdle, badgeW) != kindIconIdle+" " {
-		t.Fatalf("wide idle card should keep the empty hexagon one space from the right border:\n%q", wideIdle)
+	wideActiveCard := ansi.Strip(m.renderKindTile(tiles[0], true, wideW, 0, nil))
+	wideIdleCard := ansi.Strip(m.renderKindTile(tiles[1], false, wideW, 0, nil))
+	if line := cardBadgeLine(wideActiveCard, kindIconActive); line == "" || widthSuffix(line, kindCardPad) != strings.Repeat(" ", kindCardPad) {
+		t.Fatalf("wide card should keep the filled hexagon %d spaces from the right edge:\n%s", kindCardPad, wideActiveCard)
+	}
+	if line := cardBadgeLine(wideIdleCard, kindIconIdle); line == "" || widthSuffix(line, kindCardPad) != strings.Repeat(" ", kindCardPad) {
+		t.Fatalf("wide idle card should keep the empty hexagon %d spaces from the right edge:\n%s", kindCardPad, wideIdleCard)
 	}
 	view := ansi.Strip(m.kindBody(80))
 	if !strings.Contains(view, longName+" "+kindIconActive+" active") {

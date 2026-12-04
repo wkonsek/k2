@@ -288,7 +288,7 @@ func (m model) homeMetricLines(inner int, charts bool) []string {
 }
 
 func (m model) homeContextCard(width int) string {
-	inner := max(1, width-lipgloss.Width(kindEdge))
+	inner := kindCardInner(width)
 	var lines []string
 	lines = append(lines, m.homeHeaderLines(inner)...)
 	lines = append(lines, "")
@@ -324,7 +324,7 @@ func homeFwdTarget(f forward.Forward) string {
 }
 
 func (m model) homeFwdCard(f forward.Forward, width int) string {
-	inner := max(1, width-lipgloss.Width(kindEdge))
+	inner := kindCardInner(width)
 	up := forward.Up(f)
 	tn := toneErr
 	dot := errStyle.Render(homeFwdDot)
@@ -418,7 +418,7 @@ func homeHintRows(items []homeHint, width int) []string {
 }
 
 func (m model) homeShortcutCard(width int) string {
-	inner := max(1, width-lipgloss.Width(kindEdge))
+	inner := kindCardInner(width)
 	var lines []string
 	for i, g := range m.homeHintGroups() {
 		if i > 0 {
