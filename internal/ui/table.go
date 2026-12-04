@@ -12,6 +12,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -622,9 +623,23 @@ func (d dirDelegate) Render(w io.Writer, m list.Model, index int, li list.Item) 
 	fmt.Fprint(w, itemStyle.Render("  "+name))
 }
 
+const rowMarkW = 2
+
+func rowBodyWidth(pick bool, width int) int {
+	if !pick || width <= rowMarkW {
+		return width
+	}
+	return width - rowMarkW
+}
+
+func rowMarkTint() lipgloss.Color {
+	return mixHex(th.Bg, th.Accent, 1, 8)
+}
+
 type rowDelegate struct {
 	width int
 	marks map[string]bool
+	pick  bool
 }
 
 func (d rowDelegate) Height() int { return 1 }
@@ -638,35 +653,35 @@ func (d rowDelegate) Render(w io.Writer, m list.Model, index int, li list.Item) 
 	if !ok {
 		return
 	}
-	mark := ""
-	if len(d.marks) > 0 {
-		mark = "  "
-		if d.marks[it.id] {
-			mark = markSquare + " "
-		}
-	}
 	title, plain := it.title, it.plain
 	if len(it.cells) > 0 && len(it.widths) > 0 {
 		title, plain = paintRow(it.cells, it.widths, it.heads, it.colorCol, it.flex, it.dimCol, it.ageIdx, it.tones, it.meters)
+	}
+	pick := d.pick || len(d.marks) > 0
+	inner := rowBodyWidth(pick, d.width)
+	marked := d.marks[it.id]
+	tail := strings.Repeat(" ", rowMarkW)
+	if marked && pick {
+		tail = " " + okStyle.Render(markSquare)
 	}
 	if index == m.Index() {
 		text := ansi.Strip(plain)
 		if text == "" {
 			text = ansi.Strip(title)
 		}
-		text = fitCell(mark+text, d.width)
-		fmt.Fprint(w, selectedItemStyle.Render(text))
+		fmt.Fprint(w, selectedItemStyle.Render(fitCell(text, inner))+tail)
 		return
 	}
-	if mark == "" {
-		fmt.Fprint(w, clipLine(title, d.width))
+	body := clipLine(title, inner)
+	if marked && pick {
+		fmt.Fprint(w, kindFillLine(body, inner, rowMarkTint())+tail)
 		return
 	}
-	dot := dimStyle.Render(mark)
-	if d.marks[it.id] {
-		dot = okStyle.Render(markSquare + " ")
+	if pick {
+		fmt.Fprint(w, padVisual(body, inner)+tail)
+		return
 	}
-	fmt.Fprint(w, clipLine(dot+title, d.width))
+	fmt.Fprint(w, clipLine(title, d.width))
 }
 
 func getResourceItems(k kube.Client, kubeconfig, context, namespace, kind string, width int) (string, []list.Item, error) {

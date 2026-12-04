@@ -302,7 +302,7 @@ func TestPodMetricsBars(t *testing.T) {
 		w          int
 		bar, value bool
 		cols       bool
-	}{{200, true, true, true}, {115, true, false, true}, {110, false, true, true}, {80, false, false, false}} {
+	}{{200, true, true, true}, {117, true, false, true}, {112, false, true, true}, {80, false, false, false}} {
 		m := resize(t, actionModel(t, f), size.w, 30)
 		m = tickOnce(t, m)
 		view := ansi.Strip(m.View())

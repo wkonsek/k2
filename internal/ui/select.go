@@ -15,8 +15,12 @@ type objRef struct {
 	kind, ns, name string
 }
 
+func (m model) canMarkRows() bool {
+	return (m.stage == "workpods" || m.stage == "res") && !m.inContainers()
+}
+
 func (m model) canClearMarks() bool {
-	return (m.stage == "workpods" || m.stage == "res") && !m.inContainers() && len(m.vs.marks) > 0
+	return m.canMarkRows() && len(m.vs.marks) > 0
 }
 
 func (m model) markCount() int { return len(m.vs.marks) }

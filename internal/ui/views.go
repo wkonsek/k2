@@ -619,9 +619,10 @@ func pageLines(lines []string, at, height int) []string {
 func (m model) rightBody(innerW int) string {
 	switch m.stage {
 	case "workpods", "res", "rbac", "xray", "helm", "helmhist", "projects":
-		m.content.SetDelegate(rowDelegate{width: innerW, marks: m.vs.marks})
-		reflowList(&m.content, innerW)
-		head := dimStyle.Bold(true).Render(clipLine(tableHeader(m.content, m.vs), innerW))
+		pick := m.canMarkRows()
+		m.content.SetDelegate(rowDelegate{width: innerW, marks: m.vs.marks, pick: pick})
+		reflowList(&m.content, rowBodyWidth(pick, innerW))
+		head := dimStyle.Bold(true).Render(padVisual(clipLine(tableHeader(m.content, m.vs), rowBodyWidth(pick, innerW)), innerW))
 		if len(m.content.Items()) == 0 && !m.load.active() {
 			if hint := m.emptyHint(); hint != "" {
 

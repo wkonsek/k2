@@ -117,7 +117,7 @@ First start writes a commented config to `~/.k2/config.yaml`. Then:
 | `~` | kind clusters (`:kind`); `q` goes back to where you were |
 | `?` | help for the current view |
 | `Q`, `:q` | quit; your shell switches to the focused pane's cluster |
-| `space` | select rows; `ctrl+d` deletes them, `M` tails those pods; `q` / `esc` clears the selection (press again to go back) |
+| `space` | select rows (right-edge marker + a light tint; columns stay lined up); `ctrl+d` deletes them, `M` tails those pods; `q` / `esc` clears the selection (press again to go back) |
 | `ctrl+p` | save this layout as a profile (`:profile save dev`, `k2 --profile dev`) |
 | `:fresh` | close every tab and pane, leave one home pane (`k2 --fresh` does it at start) |
 

@@ -124,8 +124,21 @@ func (m *model) fitContent(mainW, panelH int) {
 		lst.SetSize(listW, listH)
 		if stage == "workpods" || stage == "res" || stage == "rbac" || stage == "xray" || stage == "helm" || stage == "helmhist" {
 			lst.SetShowTitle(false)
-			lst.SetDelegate(rowDelegate{width: listW})
-			reflowList(lst, listW)
+			vs := m.vs
+			if id != m.logID {
+				for i := range m.panes {
+					if m.panes[i].logID == id {
+						vs = m.panes[i].vs
+						break
+					}
+				}
+			}
+			pick := (stage == "workpods" || stage == "res") && func() bool {
+				_, _, ok := parseContainerSel(vs.podSel)
+				return !ok
+			}()
+			lst.SetDelegate(rowDelegate{width: listW, marks: vs.marks, pick: pick})
+			reflowList(lst, rowBodyWidth(pick, listW))
 			return
 		}
 		if stage == "kdir" || stage == "kust" {

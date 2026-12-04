@@ -156,7 +156,7 @@ Columns use the full pane width; extra space goes mainly to NAME and NAMESPACE.
 
 | Key | Config | What it does |
 |---|---|---|
-| `space` (` `) | `keys.mark` | select or unselect the row. `ctrl+d` deletes every selected row, `M` tails exactly those pods. With nothing selected, both keys keep their old behaviour. With rows selected, `q` or `esc` clears them all (`cleared N selections`); press again to go back or to clear a filter |
+| `space` (` `) | `keys.mark` | select or unselect the row. A selected row keeps its columns lined up: a small `■` sits at the right edge and the row gets a subtle tint, distinct from the cursor highlight (a cursor on a selected row shows both). `ctrl+d` deletes every selected row, `M` tails exactly those pods. With nothing selected, both keys keep their old behaviour. With rows selected, `q` or `esc` clears them all (`cleared N selections`); press again to go back or to clear a filter |
 | `k`, `up` | `keys.scroll_up` | previous row |
 | `pgdown`, `}` | `keys.page_down` | page down |
 | `pgup`, `{` | `keys.page_up` | page up |
