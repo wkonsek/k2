@@ -32,6 +32,7 @@ type Pulse struct {
 	CPUApprox                                                        bool
 	MemApprox                                                        bool
 	Metrics                                                          bool
+	Cluster                                                          ClusterPulse
 	Problems                                                         []string
 	FailPods, FailDeployments, FailStatefulSets, FailDaemonSets      []string
 	FailJobs, FailCronJobs, FailPVCs, RestartPods, FailNodes, FailNS []string
@@ -42,6 +43,8 @@ type PulseTile struct {
 	Main, Fail             int
 	Healthy, Total         int
 	Alert                  bool
+	Unknown                bool
+	Text, Caption          string
 	Names                  []string
 	Needle                 string
 }

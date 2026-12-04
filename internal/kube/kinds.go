@@ -20,6 +20,7 @@ var kindNames = map[string]string{
 	"crd": "customresourcedefinitions", "crds": "customresourcedefinitions", "customresourcedefinition": "customresourcedefinitions", "customresourcedefinitions": "customresourcedefinitions",
 	"route": "routes", "routes": "routes",
 	"no": "nodes", "node": "nodes", "nodes": "nodes",
+	"co": "clusteroperators", "clusteroperator": "clusteroperators", "clusteroperators": "clusteroperators",
 	"role": "roles", "roles": "roles",
 	"clusterrole": "clusterroles", "clusterroles": "clusterroles",
 	"rolebinding": "rolebindings", "rolebindings": "rolebindings",
@@ -36,6 +37,7 @@ var kindGroups = map[string]string{
 	"customresourcedefinitions": "apiextensions.k8s.io",
 	"routes":                    "route.openshift.io",
 	"nodes":                     "",
+	"clusteroperators":          "config.openshift.io",
 	"roles":                     "rbac.authorization.k8s.io", "clusterroles": "rbac.authorization.k8s.io",
 	"rolebindings": "rbac.authorization.k8s.io", "clusterrolebindings": "rbac.authorization.k8s.io",
 }

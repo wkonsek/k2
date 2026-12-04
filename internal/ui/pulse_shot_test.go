@@ -59,6 +59,27 @@ func TestPulseFixtureShowsHealthSparkAndDelta(t *testing.T) {
 	}
 }
 
+func clusterPulse(end time.Time) kube.ClusterPulse {
+	gi := float64(1024 * 1024 * 1024)
+	return kube.ClusterPulse{
+		Fetched: true, At: end,
+		Version: "v1.29.3",
+		Since:   end.Add(-13 * 24 * time.Hour),
+		Nodes:   3, NodeReady: 2, NodeNotReady: 1, NodePressure: 1, NodesKnown: true,
+		PressureNames: []string{"n2"},
+		NotReadyNames: []string{"n3"},
+		CPUReq:        4200, CPUUsed: 1800, CPUAlloc: 8000,
+		MemReq: 7 * gi, MemUsed: 4 * gi, MemAlloc: 16 * gi,
+		Metrics: true, UsageKnown: true, ReqKnown: true, AllocKnown: true,
+		WarnHour: 6, WarnTop: "BackOff", WarnKnown: true,
+		RestartsHour: 4, RestartWorst: "shop/web-2", RestartsKnown: true,
+		PVCPending: 1, PVCKnown: true,
+		TLSExpiring: 1, TLSNames: []string{"shop/api-tls"}, TLSKnown: true,
+		Readyz: true, ReadyzKnown: true,
+		Operators: true, OpKnown: true, OpDegraded: 1, OpNames: []string{"authentication"},
+	}
+}
+
 func shopPulse() kube.Pulse {
 	return kube.Pulse{
 		Pods: 12, Ready: 9, Failed: 3, Running: 9,
@@ -104,6 +125,9 @@ func pulseShotModel(t *testing.T, cur kube.Pulse, ns string, end time.Time) mode
 	m.pulseHist = nil
 	seedPulseHistory(&m, cur, end, ns == "")
 	m.pulse = cur
+	if !m.pulse.Cluster.Fetched {
+		m.pulse.Cluster = clusterPulse(end)
+	}
 	m.status = pulseTitle(ns) + " · refreshed every " + plural(max(1, m.cfg.UI.RefreshEvery), "second", "seconds")
 	m.load = load{}
 	key := infoKey(m.kubeconfig, m.context)
@@ -170,5 +194,27 @@ func seedPulseHistory(m *model, cur kube.Pulse, end time.Time, all bool) {
 			p.MemUsed = cur.MemUsed
 		}
 		m.notePulseSample(end.Add(-time.Duration(n-1-i)*step), p)
+	}
+}
+
+func TestPulseClusterRowShot(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	end := time.Date(2026, 12, 3, 22, 40, 0, 0, time.Local)
+	old := now
+	now = func() time.Time { return end }
+	t.Cleanup(func() { now = old })
+
+	m := pulseShotModel(t, shopPulse(), "shop", end)
+	plain := ansi.Strip(m.View())
+	for _, want := range []string{"Pulses(shop)", "Cluster", "Nodes", "CPU", "Memory", "Events", "Restarts", "TLS", "API", "Operators", "v1.29.3", "BackOff", "13d"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("cluster pulse lacks %q:\n%s", want, plain)
+		}
+	}
+	if dir := os.Getenv("K2_SHOT"); dir != "" {
+		if err := os.WriteFile(dir+"/k2-pulse-cluster.ansi", []byte(m.View()), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -724,7 +724,16 @@ func TestPulse(t *testing.T) {
 
 func TestPulseEnterOpensFailing(t *testing.T) {
 	m := open(t, appModel(t, appCluster(t)), "pulse")
-	m.vs.pulseSel = 0
+	m.vs.pulseSel = -1
+	for i, tle := range m.pulseTiles() {
+		if tle.ID == "pods" {
+			m.vs.pulseSel = i
+			break
+		}
+	}
+	if m.vs.pulseSel < 0 {
+		t.Fatal("no pods tile")
+	}
 	m = pressSettle(t, m, "enter")
 	if m.stage != "workpods" {
 		t.Fatalf("enter pods: %s %s", m.stage, m.status)

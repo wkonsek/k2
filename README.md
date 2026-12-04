@@ -679,18 +679,27 @@ favorite_commands:
   - {command: "xray deploy web"}
 ```
 
-**Pulse** (`:pulse`). A 4x3 tile grid refreshed every `ui.refresh_every`
-seconds: pods, deployments, statefulsets, daemonsets, jobs, cronjobs,
-persistent volumes, PVCs, HPAs, ingresses, network policies and service
-accounts. Each tile has thin line digits on a tinted block, a delta since
-the last refresh, a 30-minute sparkline and a health bar (ready / desired
-or bound; kinds without a health notion stay neutral). Unhealthy tiles
-turn yellow or red. CPU and memory sit under the grid as block-character
-area charts (against limits when metrics-server is there), covering
-`pulse.history` (two hours by default). k2 samples the current context in
-the background so those charts are already filled when you open pulse. `tab` / arrows
-move, enter opens that list (failing items when there are any). In all
-namespaces (`0`) the same tiles show cluster-wide totals.
+**Pulse** (`:pulse`). A cluster health row and a 4x3 resource tile grid,
+refreshed every `ui.refresh_every` seconds. The cluster row shows uptime
+and the kube-apiserver version, nodes ready/total (pressure and NotReady
+flagged), CPU and memory requests vs actual usage (overcommit is marked),
+warning events in the last hour with the top reason, container restarts in
+the last hour with the worst pod, PVC Pending/Lost, TLS secrets expiring
+within 30 days, API `/readyz`, and on OpenShift, degraded or progressing
+ClusterOperators. Tiles that the current RBAC cannot list degrade to a
+dash or hide. Below that: pods, deployments, statefulsets, daemonsets,
+jobs, cronjobs, persistent volumes, PVCs, HPAs, ingresses, network
+policies and service accounts. Each resource tile has thin line digits on
+a tinted block, a delta since the last refresh, a 30-minute sparkline and
+a health bar (ready / desired or bound; kinds without a health notion stay
+neutral). Unhealthy tiles turn yellow or red. CPU and memory sit under
+the grid as block-character area charts (against limits when
+metrics-server is there), covering `pulse.history` (two hours by default).
+k2 samples the current context in the background so those charts are
+already filled when you open pulse. `tab` / arrows move, enter opens that
+list (failing items when there are any). In all namespaces (`0`) the
+resource tiles show cluster-wide totals; the cluster row is always
+cluster-wide.
 
 
 **Kustomize** (`K`). Every file and directory is listed (only `.git`,

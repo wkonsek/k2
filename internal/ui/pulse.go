@@ -51,10 +51,9 @@ func pulseCmd(k kube.Client, pane string, token int, refresh bool, kc, ctx, ns s
 			msg.err = err
 			return msg
 		}
-		if ns == "" {
-			if extra, err := k.PulseCluster(kc, ctx); err == nil {
-				objs = append(objs, extra...)
-			}
+		cluster, _ := k.PulseCluster(kc, ctx)
+		if len(cluster) > 0 {
+			objs = append(objs, cluster...)
 		}
 		events, _ := k.WarningEvents(kc, ctx, ns)
 		usage, err := k.TopPods(kc, ctx, ns)
@@ -62,6 +61,7 @@ func pulseCmd(k kube.Client, pane string, token int, refresh bool, kc, ctx, ns s
 			usage = nil
 		}
 		msg.pulse = kube.BuildPulse(objs, events, usage)
+		msg.pulse.Cluster = k.PulseHealth(kc, ctx, ns, objs, events, cluster, usage, msg.at)
 		return msg
 	}
 }
@@ -89,7 +89,7 @@ func (m *model) applyPulse(msg pulseMsg) tea.Cmd {
 		}
 		m.pulse = msg.pulse
 		m.notePulseSample(msg.at, msg.pulse)
-		tiles := msg.pulse.Tiles(msg.ns == "")
+		tiles := append(msg.pulse.Cluster.Tiles(), msg.pulse.Tiles(msg.ns == "")...)
 		if m.vs.pulseSel >= len(tiles) {
 			m.vs.pulseSel = max(0, len(tiles)-1)
 		}
@@ -124,6 +124,14 @@ func (m *model) pulseTick() []tea.Cmd {
 }
 
 func (m model) pulseTiles() []kube.PulseTile {
+	return append(m.pulse.Cluster.Tiles(), m.pulse.Tiles(m.namespace == "")...)
+}
+
+func (m model) clusterPulseTiles() []kube.PulseTile {
+	return m.pulse.Cluster.Tiles()
+}
+
+func (m model) resourcePulseTiles() []kube.PulseTile {
 	return m.pulse.Tiles(m.namespace == "")
 }
 
@@ -140,21 +148,69 @@ func (m *model) movePulse(delta int) {
 
 func (m model) pulseColCount() int {
 	w, h := m.paneBox(m.logID)
-	_, cols := layoutPulseTiles(m.pulseTiles(), max(8, w-2), max(6, h-3), m.vs.pulseSel)
+	innerW, innerH := max(8, w-2), max(6, h-3)
+	cluster := m.clusterPulseTiles()
+	if m.vs.pulseSel < len(cluster) {
+		return max(1, pulseClusterColCount(innerW, len(cluster)))
+	}
+	_, cols := layoutPulseTiles(m.resourcePulseTiles(), innerW, innerH, 0)
 	return max(1, cols)
 }
 
 func (m *model) movePulseRow(dir int) {
-	tiles := m.pulseTiles()
-	if len(tiles) == 0 {
+	cluster := m.clusterPulseTiles()
+	res := m.resourcePulseTiles()
+	nC, nR := len(cluster), len(res)
+	if nC+nR == 0 {
 		return
 	}
-	cols := m.pulseColCount()
-	next := m.vs.pulseSel + dir*cols
-	if next < 0 || next >= len(tiles) {
+	w, h := m.paneBox(m.logID)
+	innerW, innerH := max(8, w-2), max(6, h-3)
+	cCols := max(1, pulseClusterColCount(innerW, nC))
+	_, rCols := layoutPulseTiles(res, innerW, innerH, 0)
+	rCols = max(1, rCols)
+	sel := m.vs.pulseSel
+	if sel < nC {
+		next := sel + dir*cCols
+		if next < 0 {
+			return
+		}
+		if next >= nC {
+			if dir < 0 || nR == 0 {
+				return
+			}
+			col := sel % cCols
+			if col >= rCols {
+				col = rCols - 1
+			}
+			m.vs.pulseSel = nC + col
+			return
+		}
+		m.vs.pulseSel = next
 		return
 	}
-	m.vs.pulseSel = next
+	idx := sel - nC
+	next := idx + dir*rCols
+	if next >= nR {
+		return
+	}
+	if next < 0 {
+		if dir > 0 || nC == 0 {
+			return
+		}
+		col := idx % rCols
+		if col >= cCols {
+			col = cCols - 1
+		}
+		row := (nC - 1) / cCols
+		dest := row*cCols + col
+		if dest >= nC {
+			dest = nC - 1
+		}
+		m.vs.pulseSel = dest
+		return
+	}
+	m.vs.pulseSel = nC + next
 }
 
 func (m model) pulseKey(key string) (tea.Model, tea.Cmd, bool) {
@@ -188,6 +244,9 @@ func (m model) openPulseTile() (tea.Model, tea.Cmd) {
 		m.vs.pulseSel = 0
 	}
 	t := tiles[m.vs.pulseSel]
+	if t.Stage == "" {
+		return m, nil
+	}
 	if t.Stage == "projects" {
 		return m.openNamed("proj")
 	}
@@ -346,6 +405,15 @@ func pulseCountDelta(hist []pulseSample, id string) int {
 }
 
 func pulseTileTone(t kube.PulseTile) tone {
+	if t.Unknown {
+		return toneMuted
+	}
+	if t.Alert && t.Fail > 0 && (t.Healthy <= 0 || t.Fail*2 >= max(t.Total, 1)) {
+		return toneErr
+	}
+	if t.Alert {
+		return toneWarn
+	}
 	if t.Total <= 0 {
 		return toneMuted
 	}
@@ -383,6 +451,106 @@ func pulseColCountFor(width, n int) int {
 	default:
 		return 1
 	}
+}
+
+func pulseClusterColCount(width, n int) int {
+	if n < 1 {
+		return 1
+	}
+	maxCols := max(1, (width+1)/13)
+	if maxCols > 10 {
+		maxCols = 10
+	}
+	if n <= maxCols {
+		return n
+	}
+	if n == 10 && maxCols >= 5 {
+		return 5
+	}
+	return maxCols
+}
+
+func pulseClusterParts(width int) (bar bool, h int) {
+	h = 5
+	if width >= 10 {
+		bar = true
+		h++
+	}
+	return
+}
+
+func pulseTextBlock(s string, rows int) []string {
+	if rows < 1 {
+		rows = 1
+	}
+	out := make([]string, rows)
+	out[rows/2] = s
+	return out
+}
+
+func layoutClusterTiles(tiles []kube.PulseTile, width, height, sel int, extras []pulseTileExtra) (lines []string, cols int) {
+	if width < 8 || len(tiles) == 0 {
+		return nil, 1
+	}
+	cols = pulseClusterColCount(width, len(tiles))
+	if cols > len(tiles) {
+		cols = len(tiles)
+	}
+	gap := 1
+	base := (width - (cols-1)*gap) / cols
+	extraW := (width - (cols-1)*gap) - base*cols
+	widths := make([]int, cols)
+	for i := 0; i < cols; i++ {
+		widths[i] = base
+		if i < extraW {
+			widths[i]++
+		}
+	}
+	_, baseH := pulseClusterParts(widths[0])
+	rowsN := (len(tiles)-1)/cols + 1
+	pad := 0
+	if (baseH+2)*rowsN+(rowsN-1) <= height {
+		pad = 1
+	}
+	tileH := baseH + 2*pad
+	var grid []string
+	for i := 0; i < len(tiles); i += cols {
+		end := min(len(tiles), i+cols)
+		rowTiles := tiles[i:end]
+		var bodies [][]string
+		var ws []int
+		for j, t := range rowTiles {
+			w := widths[j]
+			bar, _ := pulseClusterParts(w)
+			var ex pulseTileExtra
+			if i+j < len(extras) {
+				ex = extras[i+j]
+			}
+			bodies = append(bodies, renderPulseTile(t, ex, w, sel == i+j, false, bar, true, pad))
+			ws = append(ws, w)
+		}
+		for r := 0; r < tileH; r++ {
+			var b strings.Builder
+			for j, body := range bodies {
+				if j > 0 {
+					b.WriteString(" ")
+				}
+				line := ""
+				if r < len(body) {
+					line = body[r]
+				}
+				b.WriteString(padVisual(line, ws[j]))
+			}
+			grid = append(grid, padVisual(b.String(), width))
+		}
+		if i+cols < len(tiles) {
+			rows := (len(tiles)-1)/cols + 1
+			if tileH*rows+(rows-1) <= height {
+				grid = append(grid, strings.Repeat(" ", width))
+			}
+		}
+	}
+	return grid, cols
 }
 
 func layoutPulseTiles(tiles []kube.PulseTile, width, height, sel int, extras ...[]pulseTileExtra) (lines []string, cols int) {
@@ -427,7 +595,7 @@ func layoutPulseTiles(tiles []kube.PulseTile, width, height, sel int, extras ...
 			if i+j < len(extra) {
 				ex = extra[i+j]
 			}
-			bodies = append(bodies, renderPulseTile(t, ex, w, sel == i+j, spark, bar, pad))
+			bodies = append(bodies, renderPulseTile(t, ex, w, sel == i+j, spark, bar, false, pad))
 			ws = append(ws, w)
 		}
 		for r := 0; r < tileH; r++ {
@@ -546,7 +714,7 @@ func pulseFillStyle(tn tone, selected bool) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(fg).Background(bg).Bold(true)
 }
 
-func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, spark, bar bool, pad int) []string {
+func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, spark, bar, caption bool, pad int) []string {
 	if width < 1 {
 		return nil
 	}
@@ -554,7 +722,9 @@ func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, s
 	fill := pulseFillStyle(tn, selected)
 	num := pulseNumber(t.Main, 3)
 	delta := ""
-	if ex.delta > 0 {
+	if t.Text != "" {
+		num = pulseTextBlock(t.Text, 3)
+	} else if ex.delta > 0 {
 		delta = "▲" + fmt.Sprintf("%d", ex.delta)
 	} else if ex.delta < 0 {
 		delta = "▼" + fmt.Sprintf("%d", -ex.delta)
@@ -633,6 +803,9 @@ func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, s
 		}
 		out = append(out, st.Render(label))
 	}
+	if caption {
+		out = append(out, dimStyle.Render(centerText(t.Caption, width)))
+	}
 	for i, line := range out {
 		if lipgloss.Width(line) > width {
 			line = ansi.Truncate(line, width, "")
@@ -691,28 +864,52 @@ func (m model) pulseBody(innerW int) string {
 		_, h = m.paneBox(m.logID)
 	}
 	bodyH := max(6, h)
-	tiles := m.pulseTiles()
+	cluster := m.clusterPulseTiles()
+	res := m.resourcePulseTiles()
+	extras := m.pulseTileExtras()
 	chartH := 8
 	if bodyH < 30 {
 		chartH = max(5, bodyH/4)
 	}
 	gridH := max(8, bodyH-chartH-1)
-	grid, _ := layoutPulseTiles(tiles, innerW, gridH, m.vs.pulseSel, m.pulseTileExtras())
 	var b strings.Builder
-	for _, line := range grid {
+	used := 0
+	if len(cluster) > 0 {
+		ch := max(6, gridH/3)
+		if len(res) == 0 {
+			ch = gridH
+		}
+		cgrid, _ := layoutClusterTiles(cluster, innerW, ch, m.vs.pulseSel, extras)
+		for _, line := range cgrid {
+			b.WriteString(line + "\n")
+		}
+		used += len(cgrid)
+		if len(res) > 0 && len(cgrid) > 0 {
+			b.WriteString(strings.Repeat(" ", innerW) + "\n")
+			used++
+		}
+	}
+	rSel := m.vs.pulseSel - len(cluster)
+	var rex []pulseTileExtra
+	if len(extras) > len(cluster) {
+		rex = extras[len(cluster):]
+	}
+	rgrid, _ := layoutPulseTiles(res, innerW, max(0, gridH-used), rSel, rex)
+	for _, line := range rgrid {
 		b.WriteString(line + "\n")
 	}
-	if pad := gridH - len(grid); pad > 0 {
+	used += len(rgrid)
+	if pad := gridH - used; pad > 0 {
 		b.WriteString(strings.Repeat("\n", min(1, pad)))
 	}
-	charts := renderPulseCharts(m.pulseHist, m.pulse, innerW, pulseChartHeight(bodyH, len(grid)))
+	charts := renderPulseCharts(m.pulseHist, m.pulse, innerW, pulseChartHeight(bodyH, used))
 	for i, line := range charts {
 		b.WriteString(line)
 		if i < len(charts)-1 {
 			b.WriteString("\n")
 		}
 	}
-	return strings.TrimRight(b.String(), "\n")
+	return padLines(strings.TrimRight(b.String(), "\n"), bodyH)
 }
 
 func pulseUsageCaption(what string, used, of float64, text func(float64) string) string {
