@@ -386,7 +386,7 @@ line (the requested node image tag while a create is running, omitted if
 unknown), CPU as cores + share of host CPUs (`1.4c (7%)`, color follows
 that share) and a history chart covering `pulse.history` (two hours by default), RAM usage + percent and a
 matching chart (text only when stopped or the pane is narrow), installed
-catalog charts wrapped across lines, a `⇄ registry proxy` or `⇄ direct`
+catalog charts wrapped across lines, a `↔ registry proxy` or `↔ direct`
 row when the node's containerd drop-in can be read (omitted if unknown),
 and the kubeconfig. On a wide pane, k8s, CPU and RAM sit in columns
 under the tiles; a narrow pane stacks those rows, and a very narrow pane
@@ -468,7 +468,7 @@ One shared pull-through cache for all kind clusters, using
 token auth). `p` asks, then runs it on the `kind`
 Docker network as `k2-registry-proxy`, with cached layers and its CA in
 `~/.k2/kind-cache` (`cache/` and `ca/`). It shows as its own card with a
-`⇄ registry proxy` badge: status, uptime, cache size, registries. Not a
+`↔ registry proxy` badge: status, uptime, cache size, registries. Not a
 cluster: `space` and `e` do nothing there. `ctrl+d` removes only the
 container; deleting a cluster never touches it. Settings live under
 `kind.registry_proxy` (`image`, `container`, `cache_dir`, `registries`).

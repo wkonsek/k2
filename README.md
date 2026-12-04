@@ -531,7 +531,7 @@ follows the host share) and a history chart covering `pulse.history` (two hours 
 percent and a matching chart, come from `docker stats` (cluster `MemPerc`
 is the sum of the node containers; stopped clusters and narrow panes
 show the text only), plus installed catalog charts (wrapped onto extra
-lines). A `⇄ registry proxy` or `⇄ direct` row shows whether that cluster's
+lines). A `↔ registry proxy` or `↔ direct` row shows whether that cluster's
 containerd drop-in points at the registry proxy (probed from a running node;
 omitted if unknown). Then the kubeconfig path. Status uses square icons (`■` running, `□`
 stopped). The active cluster shows `⬢ active` next to its name on the left
@@ -625,7 +625,7 @@ and the proxy CA live in `~/.k2/kind-cache` (`cache/`, `ca/`), so they
 survive restarts and new clusters. Its nginx timeouts are 1200s with
 request buffering off, so multi-GB layers are not cut mid-pull (a proxy
 started before needs `ctrl+d` and `p` to pick that up). The proxy gets its own card with a
-`⇄ registry proxy` badge (status, live uptime, cache size on disk,
+`↔ registry proxy` badge (status, live uptime, cache size on disk,
 registries); `enter` follows `docker logs --tail 200 -f`, `ctrl+d` removes
 the container and keeps the cache dir, and deleting a cluster never
 touches it. `s` on the proxy card stops it (asks) or starts it again.

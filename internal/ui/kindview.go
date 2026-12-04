@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -195,6 +196,20 @@ func (m *model) ensureKindJob(name, status, step string) *kindJob {
 		j.started = now()
 	}
 	return j
+}
+
+func stripKindEmoji(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r == '\u200d' || r == '\ufe0f' || r == '\ufe0e' {
+			continue
+		}
+		if ansi.StringWidth(string(r)) > 1 {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return strings.TrimSpace(strings.Join(strings.Fields(b.String()), " "))
 }
 
 func kindStep(line string) string {
@@ -1274,7 +1289,7 @@ func (m *model) applyKindLine(msg kindLineMsg) {
 		j.step = step
 	}
 	if msg.line != "" {
-		j.last = strings.TrimSpace(msg.line)
+		j.last = stripKindEmoji(strings.TrimSpace(msg.line))
 		if j.log != "" && !strings.HasSuffix(j.log, "\n") {
 			j.log += "\n"
 		}

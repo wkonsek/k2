@@ -347,7 +347,7 @@ func TestKindProxyCardRendersDistinctFromClusters(t *testing.T) {
 	m := newTestModel(t, testEnv(t), &shell.Fake{})
 	m.kindProxy = kube.ProxyStatus{State: "running", StartedAt: now().Add(-3 * time.Hour), Registries: []string{"quay.io"}, CacheOK: true, CacheBytes: 3 << 20}
 	out := ansi.Strip(m.renderKindProxy(true, 90))
-	for _, want := range []string{"▸  k2-registry-proxy", "⇄ registry proxy", "up 3h", "3.0", "docker.io, quay.io", "http://k2-registry-proxy:3128/"} {
+	for _, want := range []string{"▸  k2-registry-proxy", "↔ registry proxy", "up 3h", "3.0", "docker.io, quay.io", "http://k2-registry-proxy:3128/"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("card lacks %q:\n%s", want, out)
 		}

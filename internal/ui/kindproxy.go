@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	kindIconProxy  = "⇄"
+	kindIconProxy  = "↔"
 	kindProxyBadge = "registry proxy"
 	kindProxyLog   = "registry-proxy"
 )

@@ -2509,16 +2509,39 @@ func TestKindImageVersionOnCreate(t *testing.T) {
 
 func TestKindIconPrefixWidth(t *testing.T) {
 	want := kindInfoCol()
-	for _, icon := range []string{kindIconK8s, kindIconCharts, kindIconProxy, kindIconKube, "WW", ""} {
-		if got := lipgloss.Width(kindIconPrefix(icon)); got != want && icon != "WW" && icon != "" {
+	for _, icon := range []string{kindIconK8s, kindIconCharts, kindIconProxy, kindIconKube} {
+		if w := lipgloss.Width(icon); w != 1 {
+			t.Fatalf("%q width %d, want 1", icon, w)
+		}
+		if w := ansi.StringWidth(icon); w != 1 {
+			t.Fatalf("%q ansi width %d, want 1", icon, w)
+		}
+		if got := lipgloss.Width(kindIconPrefix(icon)); got != want {
 			t.Fatalf("%q prefix width %d want %d", icon, got, want)
 		}
+	}
+	if kindIconProxy == "⇄" {
+		t.Fatal("registry icon should be a reliably single-width glyph, not ⇄")
 	}
 	if got := lipgloss.Width(kindIconPrefix("WW")); got != want {
 		t.Fatalf("wide icon prefix %d want %d", got, want)
 	}
 	if got := lipgloss.Width(kindIconPrefix("")); got != want {
 		t.Fatalf("empty prefix %d want %d", got, want)
+	}
+}
+
+func TestStripKindEmoji(t *testing.T) {
+	in := "• Waiting ≤ 5m0s for control-plane = Ready ⏳"
+	got := stripKindEmoji(in)
+	if strings.Contains(got, "⏳") || ansi.StringWidth(got) != len([]rune(got)) {
+		t.Fatalf("still has wide glyphs: %q width %d", got, ansi.StringWidth(got))
+	}
+	if !strings.Contains(got, "Waiting ≤ 5m0s for control-plane = Ready") {
+		t.Fatalf("stripped too much: %q", got)
+	}
+	if stripKindEmoji("• Installing CNI 🔌") != "• Installing CNI" {
+		t.Fatalf("cni %q", stripKindEmoji("• Installing CNI 🔌"))
 	}
 }
 
