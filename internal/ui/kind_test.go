@@ -221,12 +221,12 @@ func TestKindListView(t *testing.T) {
 		t.Fatalf("stage %s status %q", m.stage, m.status)
 	}
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"k2", "dev", "~/.kube/k2", "running", "up 1h", "k8s", "v1.33.1", "control-plane", "workers", "pods", "CPU", "0.04c (0.2%)", "RAM", "1.4 GiB", kindIconRunning, kindIconKube, kindIconActive, kindIconIdle, kindIconSel} {
+	for _, want := range []string{"k2", "dev", "~/.kube/k2", "running", "up 1h", kindIconK8s, "v1.33.1", "control-plane", "workers", "pods", "CPU", "0.04c (0.2%)", "RAM", "1.4 GiB", kindIconRunning, kindIconKube, kindIconActive, kindIconIdle, kindIconSel} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("tiles lack %q:\n%s", want, view)
 		}
 	}
-	for _, want := range []string{"k8s  v1.33.1", "control-plane", "workers", "pods 14", kindIconKube + "  ~/.kube/k2"} {
+	for _, want := range []string{kindIconK8s + "  v1.33.1", "control-plane", "workers", "pods 14", kindIconKube + "  ~/.kube/k2"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("tile lines lack %q:\n%s", want, view)
 		}
@@ -826,7 +826,7 @@ func TestKindUsageAndChartsOnTile(t *testing.T) {
 	m.kindCatalog = map[string][]string{"k2": {"metallb", "argocd"}}
 	m.stage = "kind"
 	view := ansi.Strip(m.kindBody(80))
-	for _, want := range []string{kindIconRunning, "running · up 2h", "k8s  v1.33.1", "control-plane", "workers", "pods", "CPU  0.04c (0.2%)", "RAM  1.4 GiB (40%)", kindIconCharts + "  metallb, argocd"} {
+	for _, want := range []string{kindIconRunning, "running · up 2h", kindIconK8s + "  v1.33.1", "control-plane", "workers", "pods", "CPU  0.04c (0.2%)", "RAM  1.4 GiB (40%)", kindIconCharts + "  metallb, argocd"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("tile lacks %q:\n%s", want, view)
 		}
@@ -1501,7 +1501,7 @@ func TestKindCardsSplitAndNarrow(t *testing.T) {
 	var split bool
 	for _, line := range wide {
 		plain := ansi.Strip(line)
-		if strings.Contains(plain, "k8s") && strings.Contains(plain, "CPU") {
+		if (strings.Contains(plain, kindIconK8s) || strings.Contains(plain, "v1.33.1")) && strings.Contains(plain, "CPU") {
 			split = true
 			break
 		}
@@ -1512,7 +1512,7 @@ func TestKindCardsSplitAndNarrow(t *testing.T) {
 	narrow := m.kindTileContent(m.kindTiles()[0], true, 40)
 	for _, line := range narrow {
 		plain := ansi.Strip(line)
-		if strings.Contains(plain, "k8s") && strings.Contains(plain, "CPU") {
+		if (strings.Contains(plain, kindIconK8s) || strings.Contains(plain, "v1.33.1")) && strings.Contains(plain, "CPU") {
 			t.Fatalf("narrow card should stack details, got %q", plain)
 		}
 	}
@@ -2502,7 +2502,83 @@ func TestKindImageVersionOnCreate(t *testing.T) {
 	}
 	m.kindJobs["k2"].op.image = ""
 	view = ansi.Strip(m.kindBody(80))
-	if strings.Contains(view, "k8s") {
+	if strings.Contains(view, "k8s") || strings.Contains(view, kindIconK8s) {
 		t.Fatalf("unknown version should omit the k8s field:\n%s", view)
 	}
+}
+
+func TestKindIconPrefixWidth(t *testing.T) {
+	want := kindInfoCol()
+	for _, icon := range []string{kindIconK8s, kindIconCharts, kindIconProxy, kindIconKube, "WW", ""} {
+		if got := lipgloss.Width(kindIconPrefix(icon)); got != want && icon != "WW" && icon != "" {
+			t.Fatalf("%q prefix width %d want %d", icon, got, want)
+		}
+	}
+	if got := lipgloss.Width(kindIconPrefix("WW")); got != want {
+		t.Fatalf("wide icon prefix %d want %d", got, want)
+	}
+	if got := lipgloss.Width(kindIconPrefix("")); got != want {
+		t.Fatalf("empty prefix %d want %d", got, want)
+	}
+}
+
+func infoValueCol(line, value string) int {
+	plain := ansi.Strip(line)
+	i := strings.Index(plain, value)
+	if i < 0 {
+		return -1
+	}
+	return lipgloss.Width(plain[:i])
+}
+
+func TestKindCardInfoValuesAlign(t *testing.T) {
+	withKindCLIs(t)
+	f := kindFake(t, []string{"k2"})
+	m := appModel(t, f)
+	m.vs.kindNames = []string{"k2"}
+	m.vs.kindNodes = map[string]kube.KindNodes{"k2": {Planes: 1, Running: 1, Total: 1, Version: "v1.33.1", Uptime: "up 2h"}}
+	m.kindUsage = map[string]kube.KindUsage{"k2": {CPU: 4.2, MemUsed: 1503238554, MemPct: 40, OK: true}}
+	m.kindCatalog = map[string][]string{"k2": nil}
+	m.kindProxyUse = map[string]kube.KindProxyUse{"k2": kube.KindProxyDirect}
+	m.stage = "kind"
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := max(8, kindCardInner(80))
+	if inner < kindSplitMin {
+		t.Fatalf("inner %d", inner)
+	}
+	lines := m.kindTileContent(m.kindTiles()[0], false, inner)
+	values := []string{"v1.33.1", "none", "direct", config.HomePath(kube.KindKubeconfig("k2", home))}
+	cols := map[string]int{}
+	for _, line := range lines {
+		for _, val := range values {
+			if c := infoValueCol(line, val); c >= 0 {
+				cols[val] = c
+			}
+		}
+	}
+	for _, val := range values {
+		if _, ok := cols[val]; !ok {
+			t.Fatalf("missing %q in card:\n%s", val, strings.Join(lines, "\n"))
+		}
+	}
+	want := cols[values[0]]
+	for val, c := range cols {
+		if c != want {
+			t.Fatalf("value %q starts at col %d, %q at %d:\n%s", values[0], want, val, c, strings.Join(mapLines(lines), "\n"))
+		}
+	}
+	if want != kindInfoCol() {
+		t.Fatalf("values start at col %d, want icon column %d:\n%s", want, kindInfoCol(), strings.Join(mapLines(lines), "\n"))
+	}
+}
+
+func mapLines(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = ansi.Strip(l)
+	}
+	return out
 }

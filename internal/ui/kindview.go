@@ -24,7 +24,10 @@ const (
 	kindIconActive  = "⬢"
 	kindIconIdle    = "⬡"
 	kindIconKube    = "⊚"
+	kindIconK8s     = "⎈"
 	kindIconCharts  = "▦"
+	kindIconCol     = 1
+	kindIconGap     = 2
 	kindIconStep    = "›"
 	kindIconSel     = "▸"
 	kindTileSafe    = 1
@@ -53,8 +56,25 @@ func kindSpinGlyph(beat int) string {
 	return frames[beat%len(frames)]
 }
 
+func kindInfoCol() int {
+	return kindIconCol + kindIconGap
+}
+
+func kindIconPrefix(icon string) string {
+	target := kindInfoCol()
+	w := lipgloss.Width(icon)
+	if w < 1 {
+		w = 0
+	}
+	pad := target - w
+	if pad < 1 {
+		pad = 1
+	}
+	return icon + strings.Repeat(" ", pad)
+}
+
 func kindLabel(icon, text string) string {
-	return icon + "  " + text
+	return kindIconPrefix(icon) + text
 }
 
 func kindJoinRight(left, right string, inner, reserve int) string {
@@ -876,14 +896,14 @@ func (m model) kindInfoColumns(t kindTile, inner int, ws []int, gap, pad int) []
 	}
 	cols := make([][]string, 3)
 	if ver := kindVersion(t); ver != "" {
-		cols[0] = append(cols[0], clipLine(dimStyle.Render("k8s  ")+itemStyle.Render(ver), ws[0]))
+		cols[0] = append(cols[0], clipLine(dimStyle.Render(kindIconPrefix(kindIconK8s))+itemStyle.Render(ver), ws[0]))
 	}
 	busy := t.status == "deploying" || t.status == "deleting"
 	if busy {
 		var lines []string
 		k8s := ""
 		if ver := kindVersion(t); ver != "" {
-			k8s = clipLine(dimStyle.Render("k8s  ")+itemStyle.Render(ver), max(8, inner/3))
+			k8s = clipLine(dimStyle.Render(kindIconPrefix(kindIconK8s))+itemStyle.Render(ver), max(8, inner/3))
 		}
 		if t.step != "" {
 			step := clipLine(dimStyle.Render(kindLabel(kindIconStep, ""))+itemStyle.Render(t.step), inner)
