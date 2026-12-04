@@ -98,7 +98,7 @@ func TestBuildClusterPulse(t *testing.T) {
 	if !p.PVCKnown || p.PVCPending != 1 || p.PVCLost != 0 {
 		t.Fatalf("pvc %+v", p)
 	}
-	if !p.TLSKnown || p.TLSExpiring != 1 || len(p.TLSNames) != 1 || !strings.Contains(p.TLSNames[0], "shop/api-tls") {
+	if !p.TLSKnown || p.TLSExpiring != 1 || len(p.TLSNames) != 1 || p.TLSNames[0] != "shop/api-tls" || p.TLSCaption != "10d shop/api-tls" {
 		t.Fatalf("tls %+v", p)
 	}
 	if !p.Operators || !p.OpKnown || p.OpDegraded != 1 || p.OpProgressing != 0 || len(p.OpNames) != 1 || p.OpNames[0] != "authentication" {
@@ -124,7 +124,14 @@ func TestBuildClusterPulse(t *testing.T) {
 	if got["restarts"].Main != 1 || got["restarts"].Caption != "shop/web-2" {
 		t.Fatalf("restarts tile %+v", got["restarts"])
 	}
-	if got["pvcissues"].Main != 1 || got["tls"].Main != 1 || got["api"].Text != "ok" {
+	if got["events"].Label != "warnings 1h" || got["restarts"].Label != "restarts 1h" || got["pvcissues"].Label != "pvc issues" {
+		t.Fatalf("labels events=%q restarts=%q pvc=%q", got["events"].Label, got["restarts"].Label, got["pvcissues"].Label)
+	}
+	tlsTile := got["tls"]
+	if tlsTile.Label != "tls secrets < 30" || tlsTile.Main != 1 || tlsTile.Fail != 0 || !tlsTile.Alert || tlsTile.Caption != "10d shop/api-tls" {
+		t.Fatalf("tls tile %+v", tlsTile)
+	}
+	if got["pvcissues"].Main != 1 || got["api"].Text != "ok" {
 		t.Fatalf("issue tiles %+v", got)
 	}
 	if got["operators"].Main != 1 || got["operators"].Caption != "authentication" {
@@ -274,4 +281,17 @@ func jsonString(t *testing.T, pemText string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestCertSoonLabel(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	if got := certSoonLabel(now.Add(2*time.Hour), now); got != "today" {
+		t.Fatalf("soon %q", got)
+	}
+	if got := certSoonLabel(now.Add(-time.Hour), now); got != "today" {
+		t.Fatalf("expired %q", got)
+	}
+	if got := certSoonLabel(now.Add(3*24*time.Hour+time.Hour), now); got != "3d" {
+		t.Fatalf("3d %q", got)
+	}
 }

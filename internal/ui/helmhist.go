@@ -104,6 +104,7 @@ func (m model) histHint() string {
 }
 
 func (m *model) showHist(pick string) {
+	m.vs.listed = true
 	h := m.vs.hist
 	if h == nil {
 		return

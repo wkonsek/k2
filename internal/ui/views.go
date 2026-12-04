@@ -625,9 +625,17 @@ func (m model) rightBody(innerW int) string {
 		m.content.SetDelegate(rowDelegate{width: innerW, marks: m.vs.marks, pick: pick})
 		reflowList(&m.content, rowBodyWidth(pick, innerW))
 		head := dimStyle.Bold(true).Render(padVisual(clipLine(tableHeader(m.content, m.vs), rowBodyWidth(pick, innerW)), innerW))
-		if len(m.content.Items()) == 0 && !m.load.active() {
+		if len(m.content.Items()) == 0 {
+			if m.load.active() || !m.vs.listed {
+				msg := "loading"
+				if m.load.what != "" {
+					msg = m.load.what
+				} else if m.kind != "" {
+					msg = "loading " + m.kind
+				}
+				return head + "\n" + dimStyle.Render(clipLine(msg+"\u2026", innerW))
+			}
 			if hint := m.emptyHint(); hint != "" {
-
 				return head + "\n" + dimStyle.Render(clipLine(hint, innerW))
 			}
 		}

@@ -74,7 +74,7 @@ func clusterPulse(end time.Time) kube.ClusterPulse {
 		WarnHour: 6, WarnTop: "BackOff", WarnKnown: true,
 		RestartsHour: 4, RestartWorst: "shop/web-2", RestartsKnown: true,
 		PVCPending: 1, PVCKnown: true,
-		TLSExpiring: 1, TLSNames: []string{"shop/api-tls"}, TLSKnown: true,
+		TLSExpiring: 1, TLSNames: []string{"shop/api-tls"}, TLSCaption: "10d shop/api-tls", TLSKnown: true,
 		Readyz: true, ReadyzKnown: true,
 		Operators: true, OpKnown: true, OpDegraded: 1, OpNames: []string{"authentication"},
 	}
@@ -207,7 +207,7 @@ func TestPulseClusterRowShot(t *testing.T) {
 
 	m := pulseShotModel(t, shopPulse(), "shop", end)
 	plain := ansi.Strip(m.View())
-	for _, want := range []string{"Pulses(shop)", "Cluster", "Nodes", "CPU", "Memory", "Events", "Restarts", "TLS", "API", "Operators", "v1.29.3", "BackOff", "13d"} {
+	for _, want := range []string{"Pulses(shop)", "Cluster", "Nodes", "CPU", "Memory", "warnings 1h", "restarts 1h", "pvc issues", "tls secrets < 30", "10d shop/api-tls", "API", "Operators", "v1.29.3", "BackOff", "13d"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("cluster pulse lacks %q:\n%s", want, plain)
 		}

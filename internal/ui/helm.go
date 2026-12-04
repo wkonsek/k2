@@ -115,6 +115,7 @@ func (m model) helmHint() string {
 }
 
 func (m *model) showHelm(pick string) {
+	m.vs.listed = true
 	all := m.helmNS() == ""
 	t := kube.HelmTable(m.vs.helm, all)
 	ns := m.helmNS()

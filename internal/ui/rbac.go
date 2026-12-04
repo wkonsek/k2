@@ -108,6 +108,7 @@ func (m model) applyRBAC(msg rbacMsg) (tea.Model, tea.Cmd) {
 		m.status = "rules " + msg.head
 	}
 	m.content.Title = msg.header
+	m.vs.listed = true
 	m.content.SetItems(msg.items)
 	m.content.Select(0)
 	m.content.ResetFilter()

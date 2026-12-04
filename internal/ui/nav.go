@@ -315,6 +315,7 @@ func getNamespaceItems(k kube.Client, kubeconfig, context, current string, width
 }
 
 func (m *model) showProjectList(header string, items []list.Item, err error) tea.Cmd {
+	m.vs.listed = true
 	if err != nil {
 		m.status = m.errLine(err)
 		if text, ok := m.listFailure(err.Error()); ok {

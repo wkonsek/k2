@@ -178,6 +178,7 @@ func keyName(k string) string {
 }
 
 func (m *model) showXray(pick string) {
+	m.vs.listed = true
 	x := m.vs.xray
 	if x == nil {
 		return

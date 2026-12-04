@@ -702,6 +702,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.goHome()
 		case km.Back.Has(key):
 			if m.cancelLoad() {
+				if !m.vs.listed && (m.stage == "workpods" || m.stage == "res" || m.stage == "projects") {
+					if next, cmd, ok := m.screenBack(); ok {
+						return next, cmd
+					}
+				}
 				return m, nil
 			}
 			if m.canClearMarks() {

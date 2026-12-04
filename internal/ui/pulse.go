@@ -250,18 +250,38 @@ func (m model) openPulseTile() (tea.Model, tea.Cmd) {
 	if t.Stage == "projects" {
 		return m.openNamed("proj")
 	}
+	if t.ID == "tls" {
+		m.namespace = ""
+		if len(t.Names) == 1 {
+			if !m.histSkip {
+				m.rememberView()
+			}
+			ns, name := splitObjRef(t.Names[0])
+			return m.openSecret(ns, name, false)
+		}
+	}
 	next, cmd := m.openList(t.Stage, t.Kind)
 	nm, ok := next.(model)
 	if !ok {
 		return next, cmd
 	}
-	if t.Fail > 0 && len(t.Names) > 0 {
+	if t.ID == "tls" {
+		nm.namespace = ""
+	}
+	if len(t.Names) > 0 && (t.Fail > 0 || t.Alert) {
 		nm.vs.failIDs = append([]string{}, t.Names...)
 	}
 	if t.Needle != "" && (t.Fail > 0 || t.Alert) {
 		nm.vs.failText = t.Needle
 	}
 	return nm, cmd
+}
+
+func splitObjRef(ref string) (ns, name string) {
+	if i := strings.LastIndex(ref, "/"); i >= 0 {
+		return ref[:i], ref[i+1:]
+	}
+	return "", ref
 }
 
 func filterPulseItems(items []list.Item, ids []string, needle string) []list.Item {

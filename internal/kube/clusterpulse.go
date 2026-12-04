@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +48,7 @@ type ClusterPulse struct {
 
 	TLSExpiring int
 	TLSNames    []string
+	TLSCaption  string
 	TLSKnown    bool
 
 	Readyz, ReadyzKnown bool
@@ -317,11 +319,23 @@ func BuildClusterPulse(in ClusterPulseIn) ClusterPulse {
 	default:
 		p.TLSKnown = true
 		deadline := now.Add(time.Duration(CertSoonDays) * 24 * time.Hour)
+		type soon struct {
+			ref string
+			exp time.Time
+		}
+		var soonest []soon
 		for _, o := range in.TLS {
-			if exp, soon := secretExpiresBy(o, deadline); soon {
+			if exp, ok := secretExpiresBy(o, deadline); ok {
 				p.TLSExpiring++
-				p.TLSNames = append(p.TLSNames, objRef(o)+" "+AgeAt(exp, now))
+				soonest = append(soonest, soon{ref: objRef(o), exp: exp})
 			}
+		}
+		sort.SliceStable(soonest, func(i, j int) bool { return soonest[i].exp.Before(soonest[j].exp) })
+		for _, s := range soonest {
+			p.TLSNames = append(p.TLSNames, s.ref)
+		}
+		if len(soonest) > 0 {
+			p.TLSCaption = certSoonLabel(soonest[0].exp, now) + " " + soonest[0].ref
 		}
 	}
 
@@ -396,7 +410,7 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	tiles = append(tiles, resourceTile("cpu", "CPU", p.CPUUsed, p.CPUReq, p.CPUAlloc, p.CPUOver, p.UsageKnown, p.ReqKnown, p.AllocKnown, true))
 	tiles = append(tiles, resourceTile("ram", "Memory", p.MemUsed, p.MemReq, p.MemAlloc, p.MemOver, p.UsageKnown, p.ReqKnown, p.AllocKnown, false))
 
-	ev := PulseTile{ID: "events", Label: "Events", Kind: "events", Stage: "res", Main: p.WarnHour, Caption: p.WarnTop}
+	ev := PulseTile{ID: "events", Label: "warnings 1h", Kind: "events", Stage: "res", Main: p.WarnHour, Caption: p.WarnTop}
 	if !p.WarnKnown {
 		ev.Unknown, ev.Text = true, "-"
 	} else {
@@ -410,7 +424,7 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	}
 	tiles = append(tiles, ev)
 
-	rst := PulseTile{ID: "restarts", Label: "Restarts", Kind: "pods", Stage: "workpods", Main: p.RestartsHour, Caption: p.RestartWorst}
+	rst := PulseTile{ID: "restarts", Label: "restarts 1h", Kind: "pods", Stage: "workpods", Main: p.RestartsHour, Caption: p.RestartWorst}
 	if p.RestartWorst != "" {
 		rst.Names = []string{p.RestartWorst}
 		rst.Needle = p.RestartWorst
@@ -429,7 +443,7 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	tiles = append(tiles, rst)
 
 	issues := p.PVCPending + p.PVCLost
-	pvc := PulseTile{ID: "pvcissues", Label: "PVCs", Kind: "persistentvolumeclaims", Stage: "res", Main: issues, Fail: issues, Names: p.PVCNames}
+	pvc := PulseTile{ID: "pvcissues", Label: "pvc issues", Kind: "persistentvolumeclaims", Stage: "res", Main: issues, Fail: issues, Names: p.PVCNames}
 	if !p.PVCKnown {
 		pvc.Unknown, pvc.Text = true, "-"
 		pvc.Main, pvc.Fail = 0, 0
@@ -445,15 +459,14 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	}
 	tiles = append(tiles, pvc)
 
-	tls := PulseTile{ID: "tls", Label: "TLS", Kind: "secrets", Stage: "res", Main: p.TLSExpiring, Fail: p.TLSExpiring, Names: p.TLSNames}
+	tls := PulseTile{ID: "tls", Label: "tls secrets < " + fmt.Sprint(CertSoonDays), Kind: "secrets", Stage: "res", Main: p.TLSExpiring, Names: p.TLSNames}
 	if !p.TLSKnown {
 		tls.Unknown, tls.Text = true, "-"
-		tls.Main, tls.Fail = 0, 0
+		tls.Main = 0
 	} else if p.TLSExpiring > 0 {
 		tls.Alert, tls.Total = true, p.TLSExpiring
-		if len(p.TLSNames) > 0 {
-			tls.Caption = p.TLSNames[0]
-		} else {
+		tls.Caption = p.TLSCaption
+		if tls.Caption == "" {
 			tls.Caption = "expiring"
 		}
 	} else {
@@ -608,6 +621,17 @@ func topKey(n map[string]int) string {
 		}
 	}
 	return best
+}
+
+func certSoonLabel(exp, now time.Time) string {
+	if exp.IsZero() {
+		return ""
+	}
+	d := exp.Sub(now)
+	if d <= 24*time.Hour {
+		return "today"
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
 func secretExpiresBy(o Object, deadline time.Time) (time.Time, bool) {

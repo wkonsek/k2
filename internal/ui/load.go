@@ -155,7 +155,13 @@ type openedMsg struct {
 }
 
 func (m *model) beginList(stage, kind string) {
-	if (m.stage != "workpods" && m.stage != "res") || (stage != "workpods" && stage != "res") || (m.stage == stage && m.kind == kind) {
+	m.vs.listed = false
+	toList := stage == "workpods" || stage == "res"
+	fromList := m.stage == "workpods" || m.stage == "res"
+	if m.stage == stage && m.kind == kind && toList {
+		return
+	}
+	if !toList || (!fromList && m.stage != "pulse") {
 		return
 	}
 	m.stage = stage
@@ -276,6 +282,7 @@ func (m *model) applyOpened(msg openedMsg) tea.Cmd {
 }
 
 func (m *model) showRows(msg openedMsg) tea.Cmd {
+	m.vs.listed = true
 	label := m.namespace
 	if label == "" {
 		label = "all namespaces"

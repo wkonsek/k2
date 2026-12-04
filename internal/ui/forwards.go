@@ -17,6 +17,7 @@ import (
 )
 
 func (m *model) showForwards() tea.Cmd {
+	m.vs.listed = true
 	if m.stage != "fwds" {
 		m.rememberView()
 	}

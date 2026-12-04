@@ -112,6 +112,7 @@ type viewState struct {
 	pulseSel int
 	failIDs  []string
 	failText string
+	listed   bool
 }
 
 type kmark struct {
