@@ -30,7 +30,7 @@ func TestSplitRightSideBySide(t *testing.T) {
 		t.Fatalf("panes %d pos %d target %s/%s", len(m.panes), m.tabPos(m.logID), m.context, m.namespace)
 	}
 	view := ansi.Strip(m.View())
-	if lineWith(view, "╭ 1 kc:kind-dev · home", "╭ 2 kc:kind-dev · home") == "" {
+	if lineWith(view, "╭ 1 kc:kind-dev · home", "┏ 2 kc:kind-dev · home") == "" {
 		t.Fatalf("panes not side by side:\n%s", view)
 	}
 	if got := m.tableWidth(); got >= wide || got < wide/2-4 {
@@ -39,7 +39,7 @@ func TestSplitRightSideBySide(t *testing.T) {
 
 	m = press(t, m, "ctrl+a", "h")
 	view = ansi.Strip(m.View())
-	if lineWith(view, "╭ 1 kc:kind-dev · home", "╭ 2 kc:kind-dev · home") == "" || lineWith(view, "│", "╭ 3 ") == "" {
+	if lineWith(view, "╭ 1 kc:kind-dev · home", "╭ 2 kc:kind-dev · home") == "" || lineWith(view, "│", "┏ 3 ") == "" {
 		t.Fatalf("layout:\n%s", view)
 	}
 	if m.status != "pane 3/3" {
@@ -55,7 +55,7 @@ func TestSplitDownStacksAtTheBottom(t *testing.T) {
 		t.Fatalf("new pane at position %d", got)
 	}
 	view := ansi.Strip(m.View())
-	for i, want := range []string{"╭ 1 ", "╭ 2 ", "╭ 3 ", "╭ 4 "} {
+	for i, want := range []string{"╭ 1 ", "╭ 2 ", "╭ 3 ", "┏ 4 "} {
 		if strings.Count(view, want) != 1 {
 			t.Fatalf("pane %d missing:\n%s", i+1, view)
 		}

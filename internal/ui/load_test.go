@@ -74,7 +74,7 @@ func TestOpenPodsShowsSpinnerThenTable(t *testing.T) {
 	}
 	now = func() time.Time { return t0.Add(800 * time.Millisecond) }
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "╭ 1 kc:kind-dev · home · ") || !strings.Contains(view, "loading pods… 0.8s") {
+	if !strings.Contains(view, "┏ 1 kc:kind-dev · home · ") || !strings.Contains(view, "loading pods… 0.8s") {
 		t.Fatalf("no spinner in the header:\n%s", view)
 	}
 	if !strings.Contains(view, "/kc") || !strings.Contains(view, "shop") {

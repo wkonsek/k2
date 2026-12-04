@@ -74,13 +74,13 @@ func TestPaneTitleEverywhere(t *testing.T) {
 	m = press(t, m, "ctrl+a", "h")
 	m.context = "kind-other"
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"╭ 1 kind-kindest · home", "╭ 2 kind-other · home"} {
+	for _, want := range []string{"╭ 1 kind-kindest · home", "┏ 2 kind-other · home"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view lacks %q:\n%s", want, view)
 		}
 	}
 	m = press(t, m, "Z")
-	if view = ansi.Strip(m.View()); !m.zoom || !strings.Contains(view, "╭ 2 kind-other · home") {
+	if view = ansi.Strip(m.View()); !m.zoom || !strings.Contains(view, "┏ 2 kind-other · home") {
 		t.Errorf("fullscreen title:\n%s", view)
 	}
 }

@@ -66,7 +66,7 @@ func TestToastRenderedInBorder(t *testing.T) {
 		lines := strings.Split(ansi.Strip(out), "\n")
 		var bottoms []string
 		for _, l := range lines {
-			if strings.Contains(l, "╰") && strings.Contains(l, "╯") {
+			if (strings.Contains(l, "╰") && strings.Contains(l, "╯")) || (strings.Contains(l, "┗") && strings.Contains(l, "┛")) {
 				bottoms = append(bottoms, l)
 			}
 		}
@@ -75,7 +75,8 @@ func TestToastRenderedInBorder(t *testing.T) {
 			t.Fatalf("%s: toast not in exactly one bottom border:\n%s", name, joined)
 		}
 		styled := toneStyle(toneOK).Bold(true).Render(" ✓ secret decoded ")
-		if !strings.Contains(out, styled) || !strings.Contains(ansi.Strip(out), "✓ secret decoded ━━╯") {
+		plain := ansi.Strip(out)
+		if !strings.Contains(out, styled) || (!strings.Contains(plain, "✓ secret decoded ━━┛") && !strings.Contains(plain, "✓ secret decoded ━━╯")) {
 			t.Fatalf("%s: toast not right-aligned in the ok color", name)
 		}
 		m.notify(toneErr, "apply failed")

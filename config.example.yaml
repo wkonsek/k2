@@ -89,8 +89,8 @@
 #   toasts: true
 #   toast_seconds: 3          # 1..30
 #   editor_inline: true       # in-pane vim; no frames when zoomed or alone. false always opens vim fullscreen
-#   active_border: thick      # thick (default) | normal | double; focused pane line weight, for square and rounded
-#   borders: square           # square (default, ┌┐└┘) | rounded; active_border sets the focused pane's weight
+#   active_border: thick      # thick (default, ┏┓┗┛━┃) | normal | double (╔╗╚╝═║); full focused-pane frame, for square and rounded
+#   borders: square           # square (default, ┌┐└┘) | rounded; active_border sets the focused pane's frame weight
 #   dim_inactive: false
 #   cluster_info: true
 #   pod_metrics: true         # CPU / MEM on pods and nodes

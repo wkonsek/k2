@@ -38,8 +38,8 @@ func TestActiveBorderKeepsLayout(t *testing.T) {
 					t.Fatalf("%s %v %v changes the layout:\n%s\n---\n%s", style, size, keys, got, base)
 				}
 				if style == "thick" {
-					if strings.ContainsAny(got, "┏┓┗┛") || !strings.Contains(got, "━") || !strings.Contains(got, "┃") {
-						t.Fatalf("thick should be heavy with round corners:\n%s", got)
+					if !strings.Contains(got, "┏") || !strings.Contains(got, "━") || !strings.Contains(got, "┃") {
+						t.Fatalf("thick should be a full heavy frame:\n%s", got)
 					}
 				} else if n := strings.Count(got, "╔"); n != 1 {
 					t.Fatalf("%s %v %v: %d focused corners\n%s", style, size, keys, n, got)

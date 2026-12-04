@@ -770,8 +770,9 @@ type boxGlyphs struct{ tl, tr, bl, br, h, v string }
 
 var (
 	roundGlyphs  = boxGlyphs{"╭", "╮", "╰", "╯", "─", "│"}
-	doubleGlyphs = boxGlyphs{"╔", "╗", "╚", "╝", "═", "║"}
 	squareGlyphs = boxGlyphs{"┌", "┐", "└", "┘", "─", "│"}
+	thickGlyphs  = boxGlyphs{"┏", "┓", "┗", "┛", "━", "┃"}
+	doubleGlyphs = boxGlyphs{"╔", "╗", "╚", "╝", "═", "║"}
 )
 
 func (m model) squareBorders() bool {
@@ -779,21 +780,20 @@ func (m model) squareBorders() bool {
 }
 
 func (m model) frameGlyphs(active bool) boxGlyphs {
-	g := squareGlyphs
+	thin := squareGlyphs
 	if !m.squareBorders() {
-		g = roundGlyphs
+		thin = roundGlyphs
 	}
 	if !active {
-		return g
+		return thin
 	}
 	switch m.cfg.UI.ActiveBorder {
 	case "thick":
-		g.h, g.v = "━", "┃"
-		return g
+		return thickGlyphs
 	case "double":
 		return doubleGlyphs
 	default:
-		return g
+		return thin
 	}
 }
 
