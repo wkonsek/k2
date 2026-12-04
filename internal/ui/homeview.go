@@ -132,6 +132,9 @@ func (m model) homeCardTone() tone {
 	if m.context == "" {
 		return toneMuted
 	}
+	if m.goneReason() != "" {
+		return toneErr
+	}
 	if m.dangerous() {
 		return toneErr
 	}
@@ -178,6 +181,11 @@ func (m model) homeHeaderLines(inner int) []string {
 	lines := []string{st.Render(clipLine(ctx, inner))}
 	kc := config.HomePath(or(m.kubeconfig, "no kubeconfig"))
 	lines = append(lines, dimStyle.Render(clipLine(kc, inner)))
+	if why := m.goneReason(); why != "" {
+		lines[0] = errStyle.Bold(true).Render(clipLine(ctx, inner))
+		lines = append(lines, errStyle.Render(clipLine(why, inner)), dimStyle.Render(clipLine(m.goneHint(), inner)))
+		return lines
+	}
 	lines = append(lines, itemStyle.Render(clipLine(or(m.namespace, "all namespaces"), inner)))
 	return lines
 }
@@ -190,7 +198,9 @@ func (m model) homeDigitRows(inner int, tiles []kube.PulseTile, ws []int, gap, p
 			st, ok := m.currentHomeStat()
 			known = ok && ((tile.ID == "pods" && st.havePods) || (tile.ID == "nodes" && st.haveNodes))
 		}
-		if !known {
+		if (tile.ID == "pods" || tile.ID == "nodes") && m.goneReason() != "" {
+			cols[i] = goneDigits(ws[i])
+		} else if !known {
 			cols[i] = kindDashDigits(ws[i])
 		} else {
 			cols[i] = kindPulseDigits(tile, ws[i])
@@ -472,7 +482,7 @@ func (m model) homeBody(innerW int) string {
 	width := kindCardWidth(innerW)
 	var blocks []string
 	blocks = append(blocks, m.homeContextCard(width))
-	if status := strings.TrimSpace(m.status); status != "" && status != "pick an action" {
+	if status := m.homeStatus(strings.TrimSpace(m.status)); status != "" && status != "pick an action" {
 		blocks = append(blocks, strings.Repeat(" ", width))
 		for _, row := range wrapLine(status, width) {
 			blocks = append(blocks, dimStyle.Render(clipLine(row, width)))
@@ -505,4 +515,35 @@ func (m model) homeBody(innerW int) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func goneDigits(width int) []string {
+	width = max(width, 1)
+	fill := pulseFillStyle(toneErr, false)
+	out := make([]string, 3)
+	for r := range out {
+		cell := strings.Repeat(" ", width)
+		if r == 1 {
+			cell = centerText("gone", width)
+		}
+		out[r] = fill.Render(cell)
+	}
+	return out
+}
+
+func (m model) homeStatus(s string) string {
+	low := strings.ToLower(s)
+	raw := klogAlert.MatchString(s)
+	for _, n := range []string{"couldn't get current server api group list", "unable to connect to the server", "connection refused"} {
+		if strings.Contains(low, n) {
+			raw = true
+		}
+	}
+	if !raw {
+		return s
+	}
+	if why := m.goneReason(); why != "" {
+		return why
+	}
+	return "api unreachable"
 }

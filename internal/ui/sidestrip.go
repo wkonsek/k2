@@ -158,6 +158,8 @@ func stripCols(inner int, showInfo, showFwds bool) (logo, info, fwds bool, mid i
 func (m model) contextHealthDot() string {
 	ci := m.cinfo[infoKey(m.kubeconfig, m.context)]
 	switch {
+	case m.goneReason() != "":
+		return errStyle.Render(healthMark)
 	case ci.v.Reachable:
 		return okStyle.Render(healthMark)
 	case ci.done:
@@ -169,7 +171,11 @@ func (m model) contextHealthDot() string {
 
 func (m model) stripMiddle(w, rows int) []string {
 	ctx, style := m.ctxLabel()
-	head := m.contextHealthDot() + " " + style.Render(ctx) + dimStyle.Render(" · ") + itemStyle.Render(or(m.namespace, "all namespaces"))
+	where := itemStyle.Render(or(m.namespace, "all namespaces"))
+	if why := m.goneReason(); why != "" {
+		where = errStyle.Render(why) + dimStyle.Render(" · "+m.goneHint())
+	}
+	head := m.contextHealthDot() + " " + style.Render(ctx) + dimStyle.Render(" · ") + where
 	ident := []string{head}
 	menu := m.stripMenu(w)
 	if m.kubeconfig != "" && len(menu)+2 <= rows {

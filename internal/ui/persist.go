@@ -238,6 +238,12 @@ func hasKindPane(panes []state.Pane) bool {
 
 func (m *model) hydrate(sp state.Pane) paneSnap {
 	base := freshPane(m.cfg.Keys)
+	if m.goneSeen == nil {
+		m.goneSeen = map[string]bool{}
+	}
+	if sp.Kubeconfig != "" && sp.Context != "" {
+		m.goneSeen[infoKey(sp.Kubeconfig, sp.Context)] = true
+	}
 	alt := *m
 	alt.content = base.content
 	alt.portInput = base.portInput

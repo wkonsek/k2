@@ -55,6 +55,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		}
+		if m.beat%2 == 0 {
+			m.refreshGone()
+		}
 		var cmds []tea.Cmd
 		cmds = append(cmds, tick(), m.clusterInfoCmd(), m.tokenCmd())
 		m.tokenClock()

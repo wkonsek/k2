@@ -354,6 +354,8 @@ type model struct {
 	spin               spinner.Model
 	version            string
 	cinfo              map[string]clusterInfo
+	gone               map[string]string
+	goneSeen           map[string]bool
 	cinfoKey           string
 	tok                tokenState
 	kcp                *kcPane
@@ -563,7 +565,12 @@ func initialModel(opts Options) model {
 			status += fmt.Sprintf("  (+%d more)", len(warnings)-1)
 		}
 	}
+	goneSeen := map[string]bool{}
+	if st.Kubeconfig != "" && st.Context != "" {
+		goneSeen[infoKey(st.Kubeconfig, st.Context)] = true
+	}
 	m := model{
+		goneSeen:    goneSeen,
 		streams:     newLogStreams(),
 		nav:         nav,
 		content:     content,

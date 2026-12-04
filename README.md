@@ -1054,6 +1054,11 @@ expired, press ^l or :login` in red. An unreachable cluster shows
 host`). `unknown resource: <name>` appears only when the cluster answered
 and has no such resource.
 
+If a pane's kubeconfig file is deleted (say, by `kind delete`) or its
+context disappears from it, the header and home card turn red with
+`kubeconfig removed` or `context removed`, pods and nodes read `gone`, and
+`C pick a kubeconfig` hints the way out. The pane is not switched.
+
 `ctrl+l` or `:login` opens a box: paste the new token and it replaces
 that user's `token` in the kubeconfig (or rewrites `tokenFile`, when that
 is where the token lives). The token is not printed afterwards. In the

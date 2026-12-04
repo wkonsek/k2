@@ -199,6 +199,9 @@ func (m model) ctxLabel() (string, lipgloss.Style) {
 		ctx = skull + " " + ctx
 		style = errStyle
 	}
+	if m.goneReason() != "" {
+		style = errStyle
+	}
 	return ctx, style
 }
 
@@ -213,6 +216,12 @@ func (m model) identityBlock(inner int) string {
 		for _, part := range wrapText(config.HomePath(m.kubeconfig), inner) {
 			line(dimStyle.Render(part))
 		}
+	}
+	if why := m.goneReason(); why != "" {
+		line(errStyle.Render(why))
+		line(dimStyle.Render(m.goneHint()))
+		line("")
+		return b.String()
 	}
 	ns := or(m.namespace, "all namespaces")
 	for _, part := range wrapText(ns, inner) {

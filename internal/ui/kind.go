@@ -1652,6 +1652,7 @@ func (m *model) applyKindDeleted(msg kindDeleteMsg) tea.Cmd {
 			return
 		}
 		delete(m.kindJobs, msg.name)
+		m.refreshGone()
 		var names []string
 		for _, n := range m.vs.kindNames {
 			if n != msg.name {
