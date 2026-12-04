@@ -182,6 +182,12 @@ func (m model) applyForward(msg fwdMsg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(m.notify(toneOK, "forward "+what), ownerCmd(m.k, msg.f))
 }
 
+const (
+	popupShadowInset  = 2
+	popupShadowExtend = 2
+	overlaySkip       = "\x1e"
+)
+
 func popupFill(hot bool) lipgloss.Color {
 	if hot {
 		return mixHex(th.Bg, th.Danger, 1, 7)
@@ -191,6 +197,10 @@ func popupFill(hot bool) lipgloss.Color {
 
 func popupShadow(bg lipgloss.Color) lipgloss.Color {
 	return mixHex(bg, lipgloss.Color("#000000"), 1, 3)
+}
+
+func popupShadowGlyph(ch string, sh lipgloss.Color) string {
+	return lipgloss.NewStyle().Foreground(sh).Render(ch)
 }
 
 func popupPaint(title string, body []string, width int, hot bool) string {
@@ -203,7 +213,7 @@ func popupPaint(title string, body []string, width int, hot bool) string {
 	}
 	bg := popupFill(hot)
 	sh := popupShadow(bg)
-	cardW := width - 1
+	cardW := width - popupShadowExtend
 	if cardW < 5 {
 		cardW = width
 	}
@@ -216,10 +226,30 @@ func popupPaint(title string, body []string, width int, hot bool) string {
 	}
 	rows = append(rows, edge+kindFillLine("", fillW, bg))
 	if cardW < width {
+		solid := kindFillLine(" ", 1, sh)
 		for i, r := range rows {
-			rows[i] = r + kindFillLine(" ", 1, sh)
+			if i == 0 {
+				continue
+			}
+			if i == 1 {
+				rows[i] = r + popupShadowGlyph("▝", sh)
+				continue
+			}
+			rows[i] = r + solid
 		}
-		rows = append(rows, kindFillLine(strings.Repeat(" ", width), width, sh))
+		n := cardW - popupShadowInset + popupShadowExtend
+		var foot strings.Builder
+		foot.WriteString(strings.Repeat(overlaySkip, popupShadowInset))
+		if n >= 2 {
+			foot.WriteString(popupShadowGlyph("▖", sh))
+			if mid := n - 2; mid > 0 {
+				foot.WriteString(kindFillLine(strings.Repeat(" ", mid), mid, sh))
+			}
+			foot.WriteString(popupShadowGlyph("▗", sh))
+		} else if n == 1 {
+			foot.WriteString(solid)
+		}
+		rows = append(rows, foot.String())
 	}
 	return strings.Join(rows, "\n")
 }
@@ -304,13 +334,34 @@ func overlay(screen, box string, x, y int) string {
 		if row < 0 || row >= len(lines) {
 			continue
 		}
+		skip := 0
+		for strings.HasPrefix(b, overlaySkip) {
+			b = strings.TrimPrefix(b, overlaySkip)
+			skip++
+		}
+		px := x + skip
 		base := lines[row]
+		limit := ansi.StringWidth(base)
+		if px < 0 {
+			b = ansi.TruncateLeft(b, -px, "")
+			px = 0
+		}
 		bw := ansi.StringWidth(b)
-		left := ansi.Truncate(base, x, "")
-		if pad := x - ansi.StringWidth(left); pad > 0 {
+		if limit > 0 && px >= limit {
+			continue
+		}
+		if limit > 0 && px+bw > limit {
+			b = ansi.Truncate(b, limit-px, "")
+			bw = ansi.StringWidth(b)
+		}
+		if bw < 1 {
+			continue
+		}
+		left := ansi.Truncate(base, px, "")
+		if pad := px - ansi.StringWidth(left); pad > 0 {
 			left += strings.Repeat(" ", pad)
 		}
-		right := ansi.TruncateLeft(base, x+bw, "")
+		right := ansi.TruncateLeft(base, px+bw, "")
 		reset := ""
 		if strings.Contains(base, "\x1b[") || strings.Contains(b, "\x1b[") {
 			reset = "\x1b[0m"
