@@ -161,6 +161,7 @@ func TestTabKeysDirectAndPrefixed(t *testing.T) {
 		t.Fatalf(": line: tab %d value %q", m.tab, m.cmd.Value())
 	}
 	m = press(t, m, "esc")
+	m.width = 240
 	if l := ansi.Strip(m.legend()); !strings.Contains(l, "[/] tabs") {
 		t.Fatalf("legend %q", l)
 	}

@@ -15,8 +15,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-const homeFwdDot = "●"
-
 var k8sStatusMsg = regexp.MustCompile(`"message"\s*:\s*"((?:\\.|[^"\\])*)"`)
 
 func k8sStatusMessage(s string) string {
@@ -362,11 +360,11 @@ func (m model) homeFwdCard(f forward.Forward, width int) string {
 	inner := kindCardInner(width)
 	up := forward.Up(f)
 	tn := toneErr
-	dot := errStyle.Render(homeFwdDot)
+	dot := errStyle.Render(markSquare)
 	state := errStyle.Render("dead")
 	if up {
 		tn = toneOK
-		dot = okStyle.Render(homeFwdDot)
+		dot = okStyle.Render(markSquare)
 		state = dimStyle.Render(forward.Age(f.Started))
 	}
 	ports := itemStyle.Render(f.Local + " → " + f.Remote)

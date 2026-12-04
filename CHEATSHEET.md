@@ -105,8 +105,8 @@ The sidebar never takes focus: its targets open in the focused
 pane with these keys or `:` commands.
 It sits on the left unless `ui.sidebar_position` says `right`, `top` or
 `bottom`; at the top or bottom it is a borderless strip with accent key
-chips, dim labels, a health dot on the context and a rule against the
-panes, on the right it lines up with the right edge.
+chips, dim labels and a health hexagon on the context, with a short margin
+on both sides and no rule against the panes, on the right it lines up with the right edge.
 `ui.logo` picks the logo at the top: `wordmark` (default, the pixel
 `k2`) or `mountain` (a small pixel mountain over `k2`).
 `ui.logo_twinkle` (on by default) blinks a few pixels in the theme's bright color; `false` keeps the logo still.

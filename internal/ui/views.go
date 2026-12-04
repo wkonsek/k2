@@ -290,17 +290,19 @@ func fitLegend(parts []string, width int) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	s := "  " + strings.Join(parts, dimStyle.Render("    "))
 	if width < 1 {
-		return s
+		width = 1
 	}
+	inner := max(width-2*stripPad, 1)
+	s := strings.Join(parts, dimStyle.Render("    "))
 	for _, gap := range []string{"    ", "   ", "  "} {
-		s = "  " + strings.Join(parts, dimStyle.Render(gap))
-		if ansi.StringWidth(s) <= width {
-			return s
+		s = strings.Join(parts, dimStyle.Render(gap))
+		if ansi.StringWidth(s) <= inner {
+			break
 		}
 	}
-	return s
+	s = clipLine(s, inner)
+	return padVisual(strings.Repeat(" ", stripPad)+s, width)
 }
 
 func (m model) legendLine(parts []string) string {

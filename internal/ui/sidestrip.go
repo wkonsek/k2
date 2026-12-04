@@ -12,12 +12,14 @@ import (
 )
 
 const (
-	stripRows = 5
-	stripMidW = 24
-	stripLogo = 17
-	stripInfo = 26
-	stripFwds = 30
-	stripGap  = 2
+	stripRows  = 5
+	stripPad   = 2
+	stripMidW  = 24
+	stripLogo  = 17
+	stripInfo  = 26
+	stripFwds  = 30
+	stripGap   = 2
+	healthMark = "⬢"
 )
 
 func (m model) stripped() bool {
@@ -34,7 +36,7 @@ func (m model) stripH() int {
 		h = 24
 	}
 	room := h - 3 - m.tabBarRows() - 8
-	return min(stripRows+1, max(room, 3))
+	return min(stripRows, max(room, 3))
 }
 
 func (m model) mainOrigin() (x, y int) {
@@ -58,22 +60,18 @@ func (m model) sideStrip(w, h int) string {
 	if h < 1 {
 		return ""
 	}
-	rule := dimStyle.Render(strings.Repeat("─", w))
-	bodyH := h - 1
-	body := ""
-	if bodyH > 0 {
-		body = m.padStrip(crop(m.stripBody(w, bodyH), w, bodyH), w, bodyH)
+	inner := max(w-2*stripPad, 1)
+	return padStripSides(m.padStrip(crop(m.stripBody(inner, h), inner, h), inner, h), w)
+}
+
+func padStripSides(s string, w int) string {
+	left := strings.Repeat(" ", stripPad)
+	lines := strings.Split(s, "\n")
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = padVisual(left+line, w)
 	}
-	if m.cfg.UI.SidebarPosition == "bottom" {
-		if body == "" {
-			return rule
-		}
-		return rule + "\n" + body
-	}
-	if body == "" {
-		return rule
-	}
-	return body + "\n" + rule
+	return strings.Join(out, "\n")
 }
 
 func (m model) padStrip(s string, w, h int) string {
@@ -93,7 +91,7 @@ func (m model) padStrip(s string, w, h int) string {
 }
 
 func (m model) stripBodyH() int {
-	return max(m.stripH()-1, 1)
+	return max(m.stripH(), 1)
 }
 
 type stripCol struct {
@@ -160,11 +158,11 @@ func (m model) contextHealthDot() string {
 	ci := m.cinfo[infoKey(m.kubeconfig, m.context)]
 	switch {
 	case ci.v.Reachable:
-		return okStyle.Render("●")
+		return okStyle.Render(healthMark)
 	case ci.done:
-		return errStyle.Render("●")
+		return errStyle.Render(healthMark)
 	default:
-		return dimStyle.Render("●")
+		return dimStyle.Render(healthMark)
 	}
 }
 

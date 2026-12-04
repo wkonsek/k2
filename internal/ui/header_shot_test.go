@@ -16,7 +16,7 @@ func TestHeaderCShots(t *testing.T) {
 
 	wide := headerModel(t, "square", "top", 140, 40, false)
 	plain := ansi.Strip(wide.View())
-	for _, want := range []string{"kind-dev", "shop", "●", "Kubeconfig", "8080"} {
+	for _, want := range []string{"kind-dev", "shop", healthMark, "Kubeconfig", "8080"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("wide header lacks %q:\n%s", want, plain)
 		}

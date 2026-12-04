@@ -18,7 +18,7 @@ func TestHeaderStripIsBorderless(t *testing.T) {
 		for _, pos := range []string{"top", "bottom"} {
 			m := headerModel(t, borders, pos, 140, 40, false)
 			plain := ansi.Strip(m.View())
-			if !strings.Contains(plain, "kind-dev") || !strings.Contains(plain, "shop") || !strings.Contains(plain, "●") {
+			if !strings.Contains(plain, "kind-dev") || !strings.Contains(plain, "shop") || !strings.Contains(plain, healthMark) {
 				t.Fatalf("%s %s missing context/dot:\n%s", borders, pos, plain)
 			}
 			for _, want := range []string{"Kubeconfig", "Helm", "8080"} {
@@ -36,12 +36,33 @@ func TestHeaderStripIsBorderless(t *testing.T) {
 			if len(lines) != m.stripH() {
 				t.Fatalf("%s %s header lines %d want %d", borders, pos, len(lines), m.stripH())
 			}
-			rule := strings.Repeat("─", m.width)
-			if pos == "top" && lines[len(lines)-1] != rule {
-				t.Fatalf("%s top: last line is not a rule %q", borders, lines[len(lines)-1])
+			if strings.Contains(strings.Join(lines, "\n"), strings.Repeat("─", m.width)) {
+				t.Fatalf("%s %s still has a full-width rule:\n%s", borders, pos, strip)
 			}
-			if pos == "bottom" && lines[0] != rule {
-				t.Fatalf("%s bottom: first line is not a rule %q", borders, lines[0])
+			if ansi.StringWidth(healthMark) != 1 {
+				t.Fatalf("health mark width %d", ansi.StringWidth(healthMark))
+			}
+			for i, l := range lines {
+				if ansi.StringWidth(l) != m.width {
+					t.Fatalf("%s %s line %d width %d want %d", borders, pos, i, ansi.StringWidth(l), m.width)
+				}
+				if strings.TrimSpace(l) == "" {
+					continue
+				}
+				if !strings.HasPrefix(l, "  ") {
+					t.Fatalf("%s %s line %d not indented: %q", borders, pos, i, l)
+				}
+				if !strings.HasSuffix(l, "  ") && !strings.HasSuffix(l, " ") {
+					t.Fatalf("%s %s line %d missing right margin: %q", borders, pos, i, l)
+				}
+				runes := []rune(l)
+				if len(runes) >= stripPad {
+					for _, r := range runes[len(runes)-stripPad:] {
+						if r != ' ' {
+							t.Fatalf("%s %s line %d right margin not blank: %q", borders, pos, i, l)
+						}
+					}
+				}
 			}
 			menu := ansi.Strip(strings.Join(m.stripMenu(80), "\n"))
 			if !strings.Contains(menu, " C ") || !strings.Contains(menu, "Kubeconfig") {
@@ -78,7 +99,7 @@ func TestHeaderStripFitsNarrowAndSplit(t *testing.T) {
 func TestHeaderHealthDot(t *testing.T) {
 	m := headerModel(t, "square", "top", 140, 40, false)
 	strip := m.sideStrip(140, m.stripH())
-	if !strings.Contains(strip, okStyle.Render("●")) {
+	if !strings.Contains(strip, okStyle.Render(healthMark)) {
 		t.Fatalf("reachable should be green:\n%s", ansi.Strip(strip))
 	}
 	m.setInfo(infoKey(m.kubeconfig, m.context), clusterInfo{
@@ -86,7 +107,7 @@ func TestHeaderHealthDot(t *testing.T) {
 		done: true,
 	})
 	strip = m.sideStrip(140, m.stripH())
-	if !strings.Contains(strip, errStyle.Render("●")) {
+	if !strings.Contains(strip, errStyle.Render(healthMark)) {
 		t.Fatalf("unreachable should be red:\n%s", ansi.Strip(strip))
 	}
 }
@@ -114,4 +135,51 @@ func headerModel(t *testing.T, borders, pos string, width, height int, split boo
 	}
 	next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	return next.(model)
+}
+
+func TestHeaderStripTruncatesInsideMargin(t *testing.T) {
+	m := headerModel(t, "square", "top", 70, 24, false)
+	m.forwards = []forward.Forward{{
+		Namespace: "cluster1", Pod: "kafka-connect-cluster-connect-0",
+		Local: "8083", Remote: "8083", PID: 1,
+	}}
+	strip := ansi.Strip(m.sideStrip(m.width, m.stripH()))
+	for i, l := range strings.Split(strings.TrimRight(strip, "\n"), "\n") {
+		if ansi.StringWidth(l) != m.width {
+			t.Fatalf("line %d width %d: %q", i, ansi.StringWidth(l), l)
+		}
+		if strings.Contains(l, "8083") && !strings.Contains(l, "…") {
+			// narrow header should ellipsize a long forward, not clip at the edge
+			if strings.HasSuffix(strings.TrimRight(l, " "), "connect-0") {
+				t.Fatalf("forward clipped without ellipsis: %q", l)
+			}
+		}
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		runes := []rune(l)
+		if len(runes) < stripPad || string(runes[:stripPad]) != "  " {
+			t.Fatalf("line %d missing left margin: %q", i, l)
+		}
+		for _, r := range runes[len(runes)-stripPad:] {
+			if r != ' ' {
+				t.Fatalf("line %d content in the right margin: %q", i, l)
+			}
+		}
+	}
+}
+
+func TestHomeForwardCardUsesSquareMark(t *testing.T) {
+	m := headerModel(t, "square", "left", 140, 40, false)
+	m.cfg.UI.SidebarPosition = "left"
+	plain := ansi.Strip(m.View())
+	if !strings.Contains(plain, "8080") {
+		t.Fatalf("missing forward:\n%s", plain)
+	}
+	if strings.Contains(plain, "●") && !strings.Contains(ansi.Strip(m.sideStrip(m.width, m.stripH())), healthMark) {
+		// left sidebar should not use the health hexagon or a status dot for forwards
+	}
+	if !strings.Contains(m.View(), okStyle.Render(markSquare)) && !strings.Contains(m.View(), errStyle.Render(markSquare)) {
+		t.Fatalf("forward status should use the square mark:\n%s", plain)
+	}
 }

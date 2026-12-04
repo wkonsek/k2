@@ -62,6 +62,7 @@ func applyCalls(f *shell.Fake) []string {
 func TestSecretCopyFlow(t *testing.T) {
 	c := &copyCluster{secretCluster: secretCluster{data: map[string]map[string]string{"db": {"password": "hunter2"}}}}
 	m, f := copyModel(t, c)
+	m.width = 160
 	if leg := ansi.Strip(m.legend()); !strings.Contains(leg, "T copy to ns") || !strings.Contains(leg, "w copy name") {
 		t.Fatalf("legend %q", leg)
 	}

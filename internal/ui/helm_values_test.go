@@ -190,6 +190,7 @@ func TestHelmLegendDropsValuesKeepsKeys(t *testing.T) {
 	withHelmCLI(t)
 	f := helmInstallFake(t, "")
 	m := selectRow(t, open(t, appModel(t, f), "helm"), "web")
+	m.width = 160
 	l := ansi.Strip(m.legend())
 	if !strings.Contains(l, "enter values") || !strings.Contains(l, "v edit values") || !strings.Contains(l, "V computed") || !strings.Contains(l, "u upgrade") || strings.Contains(l, "e edit values") {
 		t.Fatalf("legend %q", l)

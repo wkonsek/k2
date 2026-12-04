@@ -324,7 +324,7 @@ what they mean in tmux. k2 also has `h` (split down), `v` (split right),
   arrows within 1 s keep moving.
 - `ctrl+a o` cycles panes, `ctrl+a ;` jumps back, `ctrl+a z` or `Z` zooms.
 - A click on a pane focuses it (`mouse.focus_on_click`, on by default). That click does not also act on a row; drag-select in a focused shell still works.
-- Pane frames use `ui.borders`: `square` (the default) is `┌┐└┘`, `rounded` is the previous look. `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's full frame weight for both styles: thick is `┏┓┗┛━┃`, double is `╔╗╚╝═║`. The left and right sidebar use the same corners, without the active weight. The top or bottom header is borderless: accent key chips, dim labels, a health dot on the context and a rule against the panes.
+- Pane frames use `ui.borders`: `square` (the default) is `┌┐└┘`, `rounded` is the previous look. `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's full frame weight for both styles: thick is `┏┓┗┛━┃`, double is `╔╗╚╝═║`. The left and right sidebar use the same corners, without the active weight. The top or bottom header is borderless: accent key chips, dim labels, and a health hexagon on the context, with a short margin on both sides.
 - `]` / `[` switch tabs on their own (inside inputs and vim use
   `ctrl+a n` / `ctrl+a p`).
 - `ctrl+a ,` renames a tab (empty restores the automatic name).
@@ -982,9 +982,9 @@ ui:
   scroll the pod name the same way.
 - `ui.sidebar_position` puts the sidebar on the `left` (default), the
   `right`, or as a strip across the `top` or `bottom`. The strip is
-  borderless, six rows high (five of content and a rule against the
-  panes), less on short terminals. Keys are accent chips, labels are dim,
-  and the context has a health dot (green when the API is reachable).
+  borderless, five rows high (less on short terminals), with a short margin
+  on both sides and no rule against the panes. Keys are accent chips, labels are dim,
+  and the context has a health hexagon (green when the API is reachable).
   Forwards use at most `ui.forward_dock_rows`, the rest as `+N`.
   Fullscreen (`Z`) hides it. On the right everything lines up with the
   right edge and the keys come after the names (`Kubeconfig  C`).

@@ -115,6 +115,7 @@ func TestHelmValuesKeyRebindable(t *testing.T) {
 	if *opened == "" {
 		t.Fatal("rebound key did not edit")
 	}
+	m.width = 160
 	if l := ansi.Strip(m.legend()); !strings.Contains(l, "x edit values") {
 		t.Fatalf("legend %q", l)
 	}
