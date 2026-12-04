@@ -145,10 +145,5 @@ func (m *model) noteHomeSample(key string, st homeStat, at time.Time) {
 	}
 	hist := append([]pulseSample{}, m.homeLog[key]...)
 	hist = append(hist, s)
-	cut := at.Add(-kindUsageWindow)
-	i := 0
-	for i < len(hist) && hist[i].at.Before(cut) {
-		i++
-	}
-	m.homeLog[key] = hist[i:]
+	m.homeLog[key] = trimPulseHist(hist, at, m.histRetain())
 }

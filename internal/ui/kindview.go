@@ -32,7 +32,7 @@ const (
 	kindSplitMin    = 54
 	kindStatGap     = 3
 	kindEdge        = "▎"
-	kindUsageWindow = 30 * time.Minute
+	kindUsageWindow = 2 * time.Hour
 	kindChartH      = 2
 	kindChartMinW   = 16
 )

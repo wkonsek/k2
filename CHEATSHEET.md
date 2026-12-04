@@ -381,7 +381,7 @@ cards turn yellow or red; the selected card uses the pulse accent on the
 name. Each card also has square status, uptime, a Kubernetes version
 line (the requested node image tag while a create is running, omitted if
 unknown), CPU as cores + share of host CPUs (`1.4c (7%)`, color follows
-that share) and a 30-minute history chart, RAM usage + percent and a
+that share) and a history chart covering `pulse.history` (two hours by default), RAM usage + percent and a
 matching chart (text only when stopped or the pane is narrow), installed
 catalog charts wrapped across lines, a `⇄ registry proxy` or `⇄ direct`
 row when the node's containerd drop-in can be read (omitted if unknown),
@@ -537,7 +537,9 @@ digits on a tinted block, a delta since the last refresh, a 30-minute
 sparkline and a health bar (ready / desired or bound; other kinds stay
 neutral). Unhealthy tiles turn yellow or red. CPU and memory sit under the
 grid as block-character area charts (against limits when metrics-server is
-there). `tab` / `shift+tab` / arrows move between tiles; enter opens that
+there), covering `pulse.history` (two hours by default). k2 samples the
+current context in the background so the charts are already filled when you
+open pulse. `tab` / `shift+tab` / arrows move between tiles; enter opens that
 list, filtered to failing items when there are failures. `0`
 (`keys.all_namespaces`) switches to cluster-wide totals; enter still opens
 the matching list across all namespaces.

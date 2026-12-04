@@ -62,6 +62,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.autoRestarts()...)
 		cmds = append(cmds, m.metricsCmds()...)
 		cmds = append(cmds, m.homeStatsCmds()...)
+		cmds = append(cmds, m.focusFreshCmds()...)
+		cmds = append(cmds, m.histSampleCmds()...)
 
 		if m.beat%max(1, m.cfg.UI.RefreshEvery) == 0 {
 			cmds = append(cmds, m.refreshVisible()...)

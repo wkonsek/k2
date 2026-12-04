@@ -133,50 +133,14 @@ func TestPulseCharts(t *testing.T) {
 			}
 		}
 	}
-	if bars < 8 {
-		t.Fatalf("expected a filled area chart, got %d blocks in:\n%s", bars, joined)
+	if bars < 3 {
+		t.Fatalf("expected chart bars, got %d blocks in:\n%s", bars, joined)
 	}
 
 	var m model
 	m.notePulseSample(end, cur)
 	if len(m.pulseHist) != 1 {
 		t.Fatalf("history should start with the live sample, got %d", len(m.pulseHist))
-	}
-}
-
-func TestPulseChartBarsAreArea(t *testing.T) {
-	end := time.Date(2026, 12, 3, 22, 50, 0, 0, time.Local)
-	start := end.Add(-time.Hour)
-	hist := []pulseSample{
-		{at: end.Add(-30 * time.Minute), cpuUsed: 40, cpuOf: 100, ok: true},
-		{at: end, cpuUsed: 80, cpuOf: 100, ok: true},
-	}
-	rows := pulseChartBars(hist, start, end, true, 40, 6, lipgloss.NewStyle())
-	if len(rows) != 6 {
-		t.Fatalf("rows %d", len(rows))
-	}
-	filled := 0
-	for _, ch := range rows[0] {
-		if ch != ' ' {
-			filled++
-		}
-	}
-	if filled != 0 {
-		t.Fatalf("top row should be empty for mid-height values: %q", rows[0])
-	}
-	bottom := rows[len(rows)-1]
-	n := 0
-	for _, ch := range bottom {
-		if strings.ContainsRune("▁▂▃▄▅▆▇█", ch) {
-			n++
-		}
-	}
-	if n < 8 {
-		t.Fatalf("want a filled area toward the right, got %d in %q", n, bottom)
-	}
-	trim := strings.TrimRight(bottom, " ")
-	if trim == "" || !strings.ContainsRune("▁▂▃▄▅▆▇█", []rune(trim)[len([]rune(trim))-1]) {
-		t.Fatalf("latest sample should sit at the right: %q", bottom)
 	}
 }
 

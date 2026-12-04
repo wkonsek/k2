@@ -282,6 +282,11 @@ type model struct {
 	pulse              kube.Pulse
 	pulseHist          []pulseSample
 	pulseLog           map[string][]pulseSample
+	histBusy           bool
+	histAt             time.Time
+	histSaveAt         time.Time
+	kindHistAt         time.Time
+	needFresh          bool
 	dback              string
 	vs                 viewState
 	hist               []viewHist
@@ -599,6 +604,8 @@ func initialModel(opts Options) model {
 		m.restorePanes(st)
 	}
 	m.helmRepo = newHelmRepoIndex()
+	m.loadMetricHist()
+	m.hydratePulseHist()
 	return m
 }
 

@@ -54,6 +54,8 @@
 #     container: k2-registry-proxy
 #     cache_dir: ~/.k2/kind-cache   # cache/ and ca/ live here, kept when the proxy is removed
 #     registries: [docker.io, registry.k8s.io, gcr.io, quay.io, ghcr.io]
+# pulse:
+#   history: 2h            # CPU/RAM (and tile counts) kept under state_dir, also used for pulse and kind charts
 # editor:
 #   open_folder: code     # . in the Kustomize browser runs it on the folder
 # favorites:              # name, context, namespace, kubeconfig, view

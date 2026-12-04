@@ -216,8 +216,8 @@ cards in the pulse style: an even tinted rectangle with a tone-colored left
 edge, a blank row between cards, thin digits in equal-width tiles for
 control-plane, worker and pod counts, and thin health bars under those
 tiles. Unhealthy or stopped cards turn yellow or red; the selected card
-highlights like pulse. Uptime, CPU and RAM (value plus a 30-minute
-history chart), and installed catalog charts (wrapped across lines)
+highlights like pulse. Uptime, CPU and RAM (value plus a history chart covering `pulse.history`,
+two hours by default), and installed catalog charts (wrapped across lines)
 stay on the card. `A` (or `:kind create`) opens a form: name,
 control-planes, workers, a config path (prefilled with the generated Kind
 YAML, which stays in sync with the form; `enter` on the config row opens it in `$EDITOR`
@@ -524,7 +524,7 @@ in the background per running cluster (`kubectl get pods -A`, shown as
 `14` when every pod is ready or `12/14` otherwise, and `—` while loading
 or if the cluster is stopped). Uptime, CPU in cores with the share of all
 host CPUs (`1.4c (7%)`; docker counts 100% per core, so the value color
-follows the host share) and a 30-minute history chart, plus RAM usage,
+follows the host share) and a history chart covering `pulse.history` (two hours by default), plus RAM usage,
 percent and a matching chart, come from `docker stats` (cluster `MemPerc`
 is the sum of the node containers; stopped clusters and narrow panes
 show the text only), plus installed catalog charts (wrapped onto extra
@@ -683,7 +683,9 @@ accounts. Each tile has thin line digits on a tinted block, a delta since
 the last refresh, a 30-minute sparkline and a health bar (ready / desired
 or bound; kinds without a health notion stay neutral). Unhealthy tiles
 turn yellow or red. CPU and memory sit under the grid as block-character
-area charts (against limits when metrics-server is there). `tab` / arrows
+area charts (against limits when metrics-server is there), covering
+`pulse.history` (two hours by default). k2 samples the current context in
+the background so those charts are already filled when you open pulse. `tab` / arrows
 move, enter opens that list (failing items when there are any). In all
 namespaces (`0`) the same tiles show cluster-wide totals.
 

@@ -123,6 +123,9 @@ func (m model) kindUsageCmd() tea.Cmd {
 	docker := m.dockerCLI()
 	run := m.run
 	nodes := m.vs.kindNodes
+	if len(nodes) == 0 {
+		nodes = m.kindSnap.nodes
+	}
 	ids := runningKindIDs(nodes)
 	return func() tea.Msg {
 		if docker == "" || len(ids) == 0 {
@@ -187,11 +190,8 @@ func (m *model) noteKindUsage(name string, u kube.KindUsage, at time.Time) {
 	}
 	hist := append([]pulseSample{}, m.kindUsageLog[name]...)
 	hist = append(hist, s)
-	cut := at.Add(-kindUsageWindow)
-	for len(hist) > 0 && hist[0].at.Before(cut) {
-		hist = hist[1:]
-	}
-	m.kindUsageLog[name] = hist
+	m.kindUsageLog[name] = trimPulseHist(hist, at, m.histRetain())
+	m.persistMetricHistSoon()
 }
 
 type kindCatalogTarget struct {

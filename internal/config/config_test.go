@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDefaultsMatchOriginal(t *testing.T) {
@@ -22,6 +23,9 @@ func TestDefaultsMatchOriginal(t *testing.T) {
 	}
 	if c.StateDir != DefaultDir() || len(c.Prod) != 0 || len(c.Aliases) != 0 {
 		t.Fatalf("state/prod/aliases defaults: %+v", c)
+	}
+	if c.Pulse.History != 2*time.Hour {
+		t.Fatalf("pulse history default: %s", c.Pulse.History)
 	}
 	k := c.Keys
 	want := map[string]Binding{
@@ -842,5 +846,22 @@ func TestKubeconfigPaneSettings(t *testing.T) {
 	c, w = Parse([]byte("keys:\n  kubeconfig_refresh: c\n"))
 	if len(w) != 1 || c.Keys.KubeconfigRefresh[0] != "r" {
 		t.Fatalf("clash with keys.kubeconfig: %v %v", c.Keys.KubeconfigRefresh, w)
+	}
+}
+
+func TestPulseHistory(t *testing.T) {
+	c, w := Parse([]byte("pulse:\n  history: 90m\n"))
+	if len(w) != 0 {
+		t.Fatalf("warnings: %v", w)
+	}
+	if c.Pulse.History != 90*time.Minute {
+		t.Fatalf("got %s", c.Pulse.History)
+	}
+	c, w = Parse([]byte("pulse:\n  history: 12s\n"))
+	if c.Pulse.History != 2*time.Hour {
+		t.Fatalf("short history should stay default, got %s", c.Pulse.History)
+	}
+	if len(w) == 0 {
+		t.Fatalf("expected a warning for 12s")
 	}
 }

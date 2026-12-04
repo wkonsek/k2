@@ -177,6 +177,9 @@ func (m model) screenMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case homeStatsMsg:
 		m.applyHomeStats(msg)
 		return m, nil, true
+	case histSampleMsg:
+		m.applyHistSample(msg)
+		return m, nil, true
 	case selectorMsg:
 		next, cmd := m.applySelector(msg)
 		return next, cmd, true

@@ -38,6 +38,7 @@ func (m model) openPulse() (tea.Model, tea.Cmd) {
 	m.logStick, m.logAt = false, 0
 	m.stage = "pulse"
 	m.status = pulseTitle(scope) + " · refreshed every " + plural(max(1, m.cfg.UI.RefreshEvery), "second", "seconds")
+	m.hydratePulseHist()
 	spin := m.startLoad("reading the cluster", false)
 	return m, tea.Batch(spin, pulseCmd(m.k, m.logID, m.load.token, false, m.kubeconfig, m.context, m.namespace))
 }
@@ -279,7 +280,7 @@ type pulseTileExtra struct {
 }
 
 const (
-	pulseChartWindow = time.Hour
+	pulseChartWindow = 2 * time.Hour
 	pulseSparkWindow = 30 * time.Minute
 	pulseAxisEvery   = 10 * time.Minute
 )
@@ -297,6 +298,10 @@ func pulseCounts(p kube.Pulse) map[string]int {
 }
 
 func (m *model) notePulseSample(at time.Time, p kube.Pulse) {
+	m.notePulseSampleAt(pulseScopeKey(m.kubeconfig, m.context, m.namespace), at, p)
+}
+
+func (m *model) notePulseSampleAt(key string, at time.Time, p kube.Pulse) {
 	if at.IsZero() {
 		at = now()
 	}
@@ -304,15 +309,14 @@ func (m *model) notePulseSample(at time.Time, p kube.Pulse) {
 	if m.pulseLog == nil {
 		m.pulseLog = map[string][]pulseSample{}
 	}
-	key := pulseScopeKey(m.kubeconfig, m.context, m.namespace)
 	hist := append([]pulseSample{}, m.pulseLog[key]...)
 	hist = append(hist, s)
-	cut := at.Add(-pulseChartWindow)
-	for len(hist) > 0 && hist[0].at.Before(cut) {
-		hist = hist[1:]
-	}
+	hist = trimPulseHist(hist, at, m.histRetain())
 	m.pulseLog[key] = hist
-	m.pulseHist = hist
+	if pulseScopeKey(m.kubeconfig, m.context, m.namespace) == key {
+		m.pulseHist = hist
+	}
+	m.persistMetricHistSoon()
 }
 
 func pulseCountSeries(hist []pulseSample, id string, since time.Time) []int {
@@ -806,72 +810,51 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 	}
 	vals := make([]float64, width)
 	filled := make([]bool, width)
-	var pts [][2]float64
-	maxV := 0.0
+	minV, maxV := 0.0, 0.0
+	n := 0
 	for _, s := range hist {
 		if !s.ok {
 			continue
 		}
-		used, of := pulseSampleValue(s, cpu)
-		if of > maxV {
-			maxV = of
-		}
-		if used > maxV {
-			maxV = used
+		used, _ := pulseSampleValue(s, cpu)
+		if used < 0 {
+			used = 0
 		}
 		off := s.at.Sub(start)
 		if off < 0 || off > span {
 			continue
 		}
-		x := float64(0)
+		x := 0
 		if width > 1 {
-			x = float64(off) / float64(span) * float64(width-1)
+			x = int(float64(off)/float64(span)*float64(width-1) + 0.5)
 		}
-		if used < 0 {
-			used = 0
-		}
-		pts = append(pts, [2]float64{x, used})
-	}
-	if maxV <= 0 {
-		maxV = 1
-	}
-	switch len(pts) {
-	case 0:
-	case 1:
-		x := int(pts[0][0] + 0.5)
 		if x < 0 {
 			x = 0
 		}
 		if x >= width {
 			x = width - 1
 		}
-		vals[x] = pts[0][1]
+		if !filled[x] || used > vals[x] {
+			vals[x] = used
+		}
 		filled[x] = true
-	default:
-		for i := 0; i+1 < len(pts); i++ {
-			x0, y0 := pts[i][0], pts[i][1]
-			x1, y1 := pts[i+1][0], pts[i+1][1]
-			lo, hi := int(x0), int(x1)
-			if lo > hi {
-				lo, hi = hi, lo
-			}
-			if lo < 0 {
+		if n == 0 || used < minV {
+			minV = used
+		}
+		if n == 0 || used > maxV {
+			maxV = used
+		}
+		n++
+	}
+	flat := n == 0 || maxV-minV <= 1e-12 || maxV-minV <= max(maxV, 1)*0.02
+	lo, hi := minV, maxV
+	if !flat {
+		pad := (maxV - minV) * 0.2
+		lo, hi = minV-pad, maxV+pad
+		if lo < 0 && minV >= 0 {
+			lo = minV - pad
+			if lo < 0 && minV == 0 {
 				lo = 0
-			}
-			if hi >= width {
-				hi = width - 1
-			}
-			for x := lo; x <= hi; x++ {
-				var y float64
-				if x1 == x0 {
-					y = y1
-				} else {
-					y = y0 + (y1-y0)*((float64(x)-x0)/(x1-x0))
-				}
-				if !filled[x] || y > vals[x] {
-					vals[x] = y
-				}
-				filled[x] = true
 			}
 		}
 	}
@@ -880,24 +863,35 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 	steps := height * 8
 	for y := 0; y < height; y++ {
 		var b strings.Builder
-		lo, hi := (height-y-1)*8, (height-y)*8
+		bandLo, bandHi := (height-y-1)*8, (height-y)*8
 		for x := 0; x < width; x++ {
 			if !filled[x] {
 				b.WriteByte(' ')
 				continue
 			}
-			h := int(vals[x]/maxV*float64(steps) + 0.5)
-			if vals[x] > 0 && h < 1 {
+			var h int
+			if flat {
 				h = 1
+			} else if hi > lo {
+				h = int((vals[x]-lo)/(hi-lo)*float64(steps) + 0.5)
+				if vals[x] > lo && h < 1 {
+					h = 1
+				}
+			}
+			if h < 0 {
+				h = 0
+			}
+			if h > steps {
+				h = steps
 			}
 			var ch rune
 			switch {
-			case h >= hi:
+			case h >= bandHi:
 				ch = '█'
-			case h <= lo:
+			case h <= bandLo:
 				ch = ' '
 			default:
-				ch = blocks[h-lo]
+				ch = blocks[h-bandLo]
 			}
 			if ch == ' ' {
 				b.WriteByte(' ')

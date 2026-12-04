@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -66,6 +67,10 @@ func DefaultRegistryProxy() RegistryProxy {
 		CacheDir:   filepath.Join(DefaultDir(), "kind-cache"),
 		Registries: []string{"docker.io", "registry.k8s.io", "gcr.io", "quay.io", "ghcr.io"},
 	}
+}
+
+type Pulse struct {
+	History time.Duration
 }
 
 type Editor struct {
@@ -167,6 +172,7 @@ type Config struct {
 	Logs          Logs
 	Helm          Helm
 	Kind          Kind
+	Pulse         Pulse
 	Editor        Editor
 	Favorites     []Favorite
 	CommandFavs   []CommandFavorite
@@ -186,6 +192,7 @@ func Default() Config {
 		Logs:          Logs{Tail: 80, MaxLines: 400, MultiMaxLines: 5000, MultiEvery: 2, MultiMaxPods: 20, MultiAllContainers: true},
 		Helm:          Helm{Binary: "helm"},
 		Kind:          Kind{Binary: "kind", RegistryProxy: DefaultRegistryProxy()},
+		Pulse:         Pulse{History: 2 * time.Hour},
 		Editor:        Editor{OpenFolder: "code"},
 		PortForward:   PortForward{AutoRestart: false, RestartBackoff: 1, MaxRestarts: 10, HealthEvery: 5},
 		UI:            UI{Logo: "wordmark", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "left", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true},
@@ -318,6 +325,8 @@ func Parse(data []byte) (Config, []string) {
 			p.helm(val, &cfg.Helm)
 		case "kind":
 			p.kind(val, &cfg.Kind)
+		case "pulse":
+			p.pulse(val, &cfg.Pulse)
 		case "editor":
 			p.editor(val, &cfg.Editor)
 		case "favorites":
@@ -631,6 +640,39 @@ func (p *parser) helmChartSteps(path string, n *yaml.Node) []Chart {
 		out = append(out, ch)
 	}
 	return out
+}
+
+func (p *parser) pulse(n *yaml.Node, pu *Pulse) {
+	if n.Kind != yaml.MappingNode {
+		p.warn("pulse: expected a mapping (line %d, using defaults)", n.Line)
+		return
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i].Value, n.Content[i+1]
+		switch k {
+		case "history":
+			p.duration("pulse.history", v, &pu.History)
+		default:
+			p.warn("pulse: unknown setting %q (have history)", k)
+		}
+	}
+}
+
+func (p *parser) duration(key string, n *yaml.Node, dst *time.Duration) {
+	s, ok := p.str(key, n)
+	if !ok {
+		return
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		p.warn("%s: %q is not a duration such as 2h or 90m (using %s)", key, s, dst)
+		return
+	}
+	if d < time.Minute || d > 24*time.Hour {
+		p.warn("%s: %s is out of range 1m..24h (using %s)", key, d, dst)
+		return
+	}
+	*dst = d
 }
 
 func (p *parser) editor(n *yaml.Node, e *Editor) {

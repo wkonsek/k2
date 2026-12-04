@@ -151,6 +151,7 @@ func (m *model) focusID(id string) {
 	}
 	from := m.logID
 	m.focusPane(i)
+	m.needFresh = true
 	m.tabs[m.tab].focus = id
 	m.tabs[m.tab].last = from
 	m.refit()
