@@ -791,9 +791,9 @@ func digitBlockStyle(tn tone) lipgloss.Style {
 	st := pulseFillStyle(tn, false)
 	switch tn {
 	case toneOK:
-		st = st.Background(mixHex(th.Bg, th.Accent, 1, 5))
+		st = st.Background(mixHex(th.Bg, th.Accent, 1, 4))
 	case toneMuted:
-		st = st.Background(mixHex(th.Bg, th.Muted, 1, 5))
+		st = st.Background(mixHex(th.Bg, th.Muted, 1, 4))
 	}
 	return st
 }

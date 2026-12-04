@@ -13,22 +13,28 @@ import (
 
 func loneOneTinted(t *testing.T, name string, rows []string) {
 	t.Helper()
+	glyph := 0
 	for _, r := range rows {
-		plain := ansi.Strip(r)
-		i := visualIndex(plain, "│")
-		if i < 1 {
-			continue
+		plain := []rune(ansi.Strip(r))
+		for i, c := range plain {
+			if !strings.ContainsRune("│┴┐└┘┌┤├─╷╵", c) {
+				continue
+			}
+			if i < 1 || i+1 >= len(plain) {
+				t.Fatalf("%s: glyph at the tile edge: %q", name, string(plain))
+			}
+			cell := ansi.Cut(r, i-1, i+2)
+			if !strings.Contains(cell, "48;2;") {
+				t.Fatalf("%s: glyph cell outside the tinted block: %q in %q", name, cell, string(plain))
+			}
 		}
-		if !strings.Contains(plain, " │ ") {
-			t.Fatalf("%s: 1 needs a space each side: %q", name, plain)
+		if strings.ContainsAny(string(plain), "│┴") {
+			glyph++
 		}
-		cell := ansi.Cut(r, i-1, i+2)
-		if !strings.Contains(cell, "48;2;") {
-			t.Fatalf("%s: 1 has no tinted block: %q", name, cell)
-		}
-		return
 	}
-	t.Fatalf("%s: no digit 1 found", name)
+	if glyph != 3 {
+		t.Fatalf("%s: want 3 tinted glyph rows, got %d", name, glyph)
+	}
 }
 
 func TestLoneOneHasTintedBlock(t *testing.T) {
