@@ -14,7 +14,9 @@ import (
 
 	"k2/internal/config"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 type kcFixture struct {
@@ -113,10 +115,10 @@ func TestKubeconfigPaneShowsContextsAndSeparateSignals(t *testing.T) {
 	f.open(t)
 	view := f.screen()
 	for _, want := range []string{
-		"Kubeconfig", "3 contexts", "current prod",
-		"▸ prod", "staging", "dev",
+		"Kubeconfig", "3 contexts", "prod current",
+		"staging", "dev", kindEdge,
 		"bearer token", "token present", "server", f.srv.URL,
-		"● reachable", "● auth ok · alice", "● 401 unauthorized / expired", "● 403 forbidden",
+		"reachable", "auth ok", "alice", "401 unauthorized / expired", "403 forbidden",
 	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q:\n%s", want, view)
@@ -128,7 +130,7 @@ func TestKubeconfigPaneShowsContextsAndSeparateSignals(t *testing.T) {
 
 	f.m = pressSettle(t, f.m, "down")
 	view = f.screen()
-	if !strings.Contains(view, "bearer token (OpenShift oc login)") || !strings.Contains(view, "401 unauthorized") || !strings.Contains(view, "● reachable") {
+	if !strings.Contains(view, "bearer token (OpenShift oc login)") || !strings.Contains(view, "401 unauthorized") || !strings.Contains(view, "reachable") {
 		t.Fatalf("second file:\n%s", view)
 	}
 	if strings.Contains(view, "oc-login-secret") || strings.Contains(view, "sha256~") {
@@ -137,7 +139,7 @@ func TestKubeconfigPaneShowsContextsAndSeparateSignals(t *testing.T) {
 
 	f.m = pressSettle(t, f.m, "down")
 	view = f.screen()
-	for _, want := range []string{"● unreachable · connection refused", "unknown", "api unreachable"} {
+	for _, want := range []string{"unreachable · connection refused", "unknown", "api unreachable"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("closed port: missing %q:\n%s", want, view)
 		}
@@ -160,7 +162,7 @@ func TestKubeconfigPaneWidths(t *testing.T) {
 		if !strings.Contains(view, ".kube/config") && !strings.Contains(view, "config") {
 			t.Fatalf("width %d: list missing:\n%s", w, view)
 		}
-		has := strings.Contains(view, "● reachable")
+		has := strings.Contains(view, "reachable")
 		if w == 90 && has {
 			t.Fatalf("width %d: pane should be hidden:\n%s", w, view)
 		}
@@ -182,7 +184,7 @@ func TestKubeconfigPaneOffSwitches(t *testing.T) {
 	g.m.cfg.UI.KubeconfigLive = false
 	g.open(t)
 	view := g.screen()
-	if !strings.Contains(view, "live checks off") || strings.Contains(view, "● reachable") || g.hits.Load() != 0 {
+	if !strings.Contains(view, "live checks off") || strings.Contains(view, "reachable") || g.hits.Load() != 0 {
 		t.Fatalf("live off (%d hits):\n%s", g.hits.Load(), view)
 	}
 	if !strings.Contains(view, "bearer token") {
@@ -239,7 +241,7 @@ func TestKubeconfigCacheAndRefreshKey(t *testing.T) {
 	if got := f.hits.Load(); got != first+4 {
 		t.Fatalf("recheck did not rerun the checks: %d", got)
 	}
-	if !strings.Contains(f.screen(), "● auth ok · alice") {
+	if !strings.Contains(f.screen(), "auth ok") {
 		t.Fatalf("pane lost its status:\n%s", f.screen())
 	}
 
@@ -290,7 +292,7 @@ func TestKubeconfigLoginUsesTheSharedFlow(t *testing.T) {
 		t.Fatal("cache was not invalidated: no new access check after login")
 	}
 	view := f.screen()
-	if !strings.Contains(view, "● auth ok · alice") || strings.Contains(view, "fresh") {
+	if !strings.Contains(view, "auth ok") || strings.Contains(view, "fresh") {
 		t.Fatalf("pane after login:\n%s", view)
 	}
 
@@ -554,4 +556,19 @@ func TestKubeconfigDeleteRefusesDefaultInUseAndReadOnly(t *testing.T) {
 	if !strings.Contains(view, "^y delete") && !strings.Contains(ansi.Strip(g.m.legend()), "^y delete") {
 		t.Fatalf("rebound hint missing:\n%s", view)
 	}
+}
+
+func TestKubeconfigShot(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	f := newKCFixture(t, 160)
+	f.m.height = 40
+	f.open(t)
+	plain := f.screen()
+	for _, want := range []string{"~/.kube/config", "3 contexts", "prod current", kindEdge, "reachable"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("shot lacks %q:\n%s", want, plain)
+		}
+	}
+	writeKindShot(t, "k2-kubeconfig.ansi", f.m)
 }

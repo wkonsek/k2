@@ -649,6 +649,11 @@ func (m model) rightBody(innerW int) string {
 		return m.kindBody(innerW)
 	case "files":
 		return m.kubeconfigBody(innerW)
+	case "contexts":
+		m.content.SetShowTitle(false)
+		m.content.SetDelegate(selectRowDelegate{width: innerW})
+		fitListPager(&m.content)
+		return padBlock(m.content.View(), innerW, max(m.boxH, 1))
 	case "fwds":
 		head := ""
 		if len(m.forwards) > 0 {

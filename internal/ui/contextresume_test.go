@@ -5,6 +5,10 @@ import (
 	"testing"
 
 	"k2/internal/shell"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func contextCluster() *shell.Fake {
@@ -75,5 +79,43 @@ func TestUnknownResourceShowsToast(t *testing.T) {
 	}
 	if cmd == nil {
 		t.Fatal("expected notify cmd")
+	}
+}
+
+func TestContextPickerSelectionMark(t *testing.T) {
+	m := newTestModel(t, testEnv(t), contextCluster())
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	n, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = n.(model)
+	next, cmd := m.openNamed("ctx")
+	m = next.(model)
+	if cmd != nil {
+		m = settle(t, m, cmd)
+	}
+	if m.stage != "contexts" {
+		t.Fatalf("stage %s", m.stage)
+	}
+	plain := ansi.Strip(m.View())
+	if !strings.Contains(plain, "kind-dev") || !strings.Contains(plain, "staging") {
+		t.Fatalf("missing contexts:\n%s", plain)
+	}
+	if !strings.Contains(plain, "▸") {
+		t.Fatalf("missing selection marker:\n%s", plain)
+	}
+	var marked string
+	for _, line := range strings.Split(plain, "\n") {
+		if strings.Contains(line, "kind-dev") && strings.Contains(line, "▸") {
+			marked = line
+			break
+		}
+	}
+	if marked == "" {
+		t.Fatalf("selected row should put ▸ on the kind-dev line:\n%s", plain)
+	}
+	if strings.Index(marked, "kind-dev") > strings.Index(marked, "▸") && strings.Index(marked, "▸") >= 0 {
+		// marker should be to the right of the name
+		if i, j := strings.Index(marked, "kind-dev"), strings.LastIndex(marked, "▸"); j < i {
+			t.Fatalf("marker should sit on the right: %q", marked)
+		}
 	}
 }

@@ -352,7 +352,7 @@ the history, back again to the releases.
 
 ## Kubeconfig picker (`C`)
 
-`C` shows the files in `~/.kube`, with a details card for the highlighted one when the pane is wide enough (`ui.kubeconfig_pane`). Per context: cluster, server, namespace, user, auth type, token / cert present, local validity, and two live signals: `api` (reachable or not) and `access` (`auth ok`, `401`, `403`, `exec failed`, `unknown`).
+`C` shows the files in `~/.kube`, with a borderless tinted details card (tone edge from the API status) for the highlighted one when the pane is wide enough (`ui.kubeconfig_pane`). Per context: cluster, server, namespace, user, auth type, token / cert present, local validity, and two live signals: `api` (reachable or not) and `access` (`auth ok`, `401`, `403`, `exec failed`, `unknown`).
 
 | Key | Config | What it does |
 |---|---|---|

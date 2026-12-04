@@ -366,7 +366,10 @@ func (m model) kcLoginContext(path string) string {
 
 func (m model) kubeconfigBody(w int) string {
 	if !m.cfg.UI.KubeconfigPane || w < kcPaneMinW {
-		return m.content.View()
+		m.content.SetShowTitle(false)
+		m.content.SetDelegate(kcDelegate{inner: contentDelegate(w), width: w})
+		fitListPager(&m.content)
+		return padBlock(m.content.View(), w, max(m.boxH, 1))
 	}
 	listW := min(kcListMaxW, max(kcListMinW, w/3))
 	cardW := w - listW - 1
@@ -375,29 +378,65 @@ func (m model) kubeconfigBody(w int) string {
 		h = m.boxH
 	}
 	lst := m.content
+	lst.SetShowTitle(false)
 	lst.SetSize(listW, h)
 	lst.SetDelegate(kcDelegate{inner: contentDelegate(listW), width: listW})
+	fitListPager(&lst)
 	left := lipgloss.NewStyle().Width(listW).MaxWidth(listW).Render(lst.View())
 	card := m.kcCard(m.kcSelected(), cardW, h)
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, " ", card)
 }
 
 func (m model) kcCard(path string, width, height int) string {
-	inner := max(10, width-4)
+	inner := max(10, width-lipgloss.Width(kindEdge)-2*kindCardPad)
 	rows := max(1, height-2)
 	lines := m.kcCardLines(path, inner, rows)
 	if len(lines) > rows {
 		lines = lines[:rows]
 	}
+	for len(lines) < rows {
+		lines = append(lines, "")
+	}
 	for i := range lines {
 		lines[i] = clipLine(lines[i], inner)
 	}
-	return lipgloss.NewStyle().
-		Border(m.frameBorder(false)).
-		BorderForeground(th.Muted).
-		Padding(0, 1).
-		Width(width - 2).
-		Render(strings.Join(lines, "\n"))
+	return kindPaintCard(lines, width, m.kcCardTone(path), false, false)
+}
+
+func (m model) kcCardTone(path string) tone {
+	p := m.kcp
+	if path == "" || p == nil {
+		return toneWarn
+	}
+	entry, have := p.info[path]
+	if !have || entry.err != nil {
+		return toneWarn
+	}
+	if !m.cfg.UI.KubeconfigLive {
+		return toneWarn
+	}
+	var ctx *kube.KubeconfigContext
+	for i := range entry.info.Contexts {
+		c := &entry.info.Contexts[i]
+		if c.Current {
+			ctx = c
+			break
+		}
+	}
+	if ctx == nil && len(entry.info.Contexts) > 0 {
+		ctx = &entry.info.Contexts[0]
+	}
+	if ctx == nil {
+		return toneWarn
+	}
+	e, ok := p.live[kcLiveKey(path, ctx.Name)]
+	if !ok || !e.done || e.stamp != entry.stamp {
+		return toneWarn
+	}
+	if e.live.Reach.OK {
+		return toneOK
+	}
+	return toneErr
 }
 
 func (m model) kcCardLines(path string, inner, rows int) []string {
@@ -424,9 +463,6 @@ func (m model) kcCardLines(path string, inner, rows int) []string {
 	sub := fmt.Sprintf("%d context", len(ctxs))
 	if len(ctxs) != 1 {
 		sub += "s"
-	}
-	if cur := entry.info.Current; cur != "" {
-		sub += " · current " + cur
 	}
 	lines := []string{head, dimStyle.Render(clipLine(sub, inner)), ""}
 	footer := m.kcFooter(path, entry, inner)
@@ -481,16 +517,17 @@ func kcOrder(in []kube.KubeconfigContext) []kube.KubeconfigContext {
 func (m model) kcFooter(path string, entry kcInfoEntry, inner int) string {
 	k := m.cfg.Keys
 	var parts []string
+	chip := headerKeyChip()
 	if s := k.Login.Short(); s != "" {
-		parts = append(parts, keyStyle.Render(s)+" "+dimStyle.Render("login"))
+		parts = append(parts, chip.Render(" "+s+" ")+" "+dimStyle.Render("login"))
 	}
 	if m.cfg.UI.KubeconfigLive {
 		if s := k.KubeconfigRefresh.Short(); s != "" {
-			parts = append(parts, keyStyle.Render(s)+" "+dimStyle.Render("recheck"))
+			parts = append(parts, chip.Render(" "+s+" ")+" "+dimStyle.Render("recheck"))
 		}
 	}
 	if s := k.Delete.Short(); s != "" {
-		parts = append(parts, keyStyle.Render(s)+" "+dimStyle.Render("delete"))
+		parts = append(parts, chip.Render(" "+s+" ")+" "+dimStyle.Render("delete"))
 	}
 	if m.cfg.UI.KubeconfigLive {
 		var at time.Time
@@ -528,9 +565,7 @@ func kcRow(label, value string, inner int) string {
 func (m model) kcContextLines(path string, entry kcInfoEntry, c kube.KubeconfigContext, inner int) []string {
 	name := titleStyle.Render(c.Name)
 	if c.Current {
-		name = keyStyle.Render("▸ ") + name + " " + okStyle.Render("current")
-	} else {
-		name = dimStyle.Render("  ") + name
+		name = okStyle.Render("• ") + name + " " + dimStyle.Render("current")
 	}
 	valueW := max(4, inner-kcLabelWidth)
 	server := dimStyle.Render("—")
@@ -547,23 +582,59 @@ func (m model) kcContextLines(path string, entry kcInfoEntry, c kube.KubeconfigC
 		}
 		return itemStyle.Render(kcTruncMid(v, valueW))
 	}
-	lines := []string{
-		clipLine(name, inner),
-		kcRow("server", server, inner),
-		kcRow("cluster", plain(c.Cluster), inner),
-		kcRow("namespace", itemStyle.Render(kcTruncMid(ns, valueW)), inner),
-		kcRow("user", plain(c.User), inner),
-		kcRow("auth", kcAuthText(c.Auth), inner),
-		kcRow("valid", kcValidText(c.Auth), inner),
-	}
 	var live *kcLiveEntry
 	if m.kcp != nil {
 		if e, ok := m.kcp.live[kcLiveKey(path, c.Name)]; ok && e.stamp == entry.stamp {
 			live = &e
 		}
 	}
-	lines = append(lines, kcRow("api", m.kcReachText(live), inner), kcRow("access", m.kcAccessText(live), inner))
+	authText, authSt := kcAuthChip(c.Auth)
+	validText, validSt := kcValidChip(c.Auth)
+	apiText, apiSt := m.kcReachChip(live)
+	accText, accSt := m.kcAccessChip(live)
+	lines := []string{
+		clipLine(name, inner),
+		kcRow("server", server, inner),
+		kcRow("cluster", plain(c.Cluster), inner),
+		kcRow("namespace", itemStyle.Render(kcTruncMid(ns, valueW)), inner),
+		kcRow("user", plain(c.User), inner),
+		kcRow("auth", kcChip("", authText, authSt), inner),
+		kcRow("valid", kcChip("", validText, validSt), inner),
+		kcRow("api", kcChip("", apiText, apiSt), inner),
+		kcRow("access", kcChip("", accText, accSt), inner),
+	}
 	return lines
+}
+
+func kcChip(label, text string, st lipgloss.Style) string {
+	if text == "" {
+		return ""
+	}
+	chip := lipgloss.NewStyle().Foreground(th.Bg).Background(st.GetForeground()).Bold(true).Render(" " + text + " ")
+	if label == "" {
+		return chip
+	}
+	return dimStyle.Render(label+" ") + chip
+}
+
+func (m model) kcStatusChips(c kube.KubeconfigContext, live *kcLiveEntry) string {
+	authText, authSt := kcAuthChip(c.Auth)
+	validText, validSt := kcValidChip(c.Auth)
+	apiText, apiSt := m.kcReachChip(live)
+	accText, accSt := m.kcAccessChip(live)
+	parts := []string{
+		kcChip("api", apiText, apiSt),
+		kcChip("auth", authText, authSt),
+		kcChip("valid", validText, validSt),
+		kcChip("access", accText, accSt),
+	}
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, "  ")
 }
 
 func kcTruncMid(s string, w int) string {
@@ -696,6 +767,126 @@ func (m model) kcAccessText(e *kcLiveEntry) string {
 	return out
 }
 
+func kcAuthChip(a kube.AuthInfo) (string, lipgloss.Style) {
+	var kind string
+	switch a.Kind {
+	case kube.AuthToken:
+		kind = "bearer token"
+		if a.OpenShift {
+			kind = "bearer token (OpenShift oc login)"
+		}
+	case kube.AuthCert:
+		kind = "client cert"
+	case kube.AuthExec:
+		kind = "exec plugin"
+		if a.Command != "" && a.Command != "." {
+			kind += " · " + a.Command
+		}
+	case kube.AuthProvider:
+		kind = "auth-provider"
+		if a.Provider != "" {
+			kind += " · " + a.Provider
+		}
+	case kube.AuthBasic:
+		kind = "basic auth"
+	default:
+		kind = "none"
+	}
+	switch {
+	case a.Kind == kube.AuthNone && a.Note != "":
+		return kind + " · " + a.Note, errStyle
+	case a.Kind == kube.AuthNone:
+		return kind, dimStyle
+	case a.Present:
+		what := map[kube.AuthKind]string{kube.AuthToken: "token", kube.AuthCert: "cert", kube.AuthBasic: "password", kube.AuthProvider: "token", kube.AuthExec: "command"}[a.Kind]
+		text := kind + " · " + what + " present"
+		if a.Note != "" {
+			return text + " · " + a.Note, warnStyle
+		}
+		return text, okStyle
+	default:
+		what := map[kube.AuthKind]string{kube.AuthToken: "token", kube.AuthCert: "cert", kube.AuthBasic: "password", kube.AuthProvider: "token", kube.AuthExec: "command"}[a.Kind]
+		return kind + " · " + what + " missing", errStyle
+	}
+}
+
+func kcValidChip(a kube.AuthInfo) (string, lipgloss.Style) {
+	switch a.Valid.State {
+	case kube.ValidOK:
+		left := a.Valid.At.Sub(now())
+		st := okStyle
+		if left < 24*time.Hour {
+			st = warnStyle
+		}
+		return "valid until " + a.Valid.At.Local().Format("2006-01-02 15:04") + " (in " + tokenLeft(left) + ")", st
+	case kube.ValidExpired:
+		ago := now().Sub(a.Valid.At)
+		return "expired " + a.Valid.At.Local().Format("2006-01-02 15:04") + " (" + tokenLeft(ago) + " ago)", errStyle
+	}
+	return "unknown", dimStyle
+}
+
+func (m model) kcReachChip(e *kcLiveEntry) (string, lipgloss.Style) {
+	switch {
+	case !m.cfg.UI.KubeconfigLive:
+		return "live checks off", dimStyle
+	case e == nil || !e.done:
+		return kcSpin(m) + " checking…", dimStyle
+	case e.live.Reach.OK:
+		text := "reachable"
+		if c := e.live.Reach.Code; c != 0 && c != 200 {
+			text += fmt.Sprintf(" · http %d", c)
+		}
+		return text, okStyle
+	}
+	text := "unreachable"
+	if r := e.live.Reach.Reason; r != "" {
+		text += " · " + r
+	}
+	return text, errStyle
+}
+
+func (m model) kcAccessChip(e *kcLiveEntry) (string, lipgloss.Style) {
+	switch {
+	case !m.cfg.UI.KubeconfigLive:
+		return "live checks off", dimStyle
+	case e == nil || !e.done:
+		return kcSpin(m) + " checking…", dimStyle
+	}
+	a := e.live.Access
+	switch a.State {
+	case kube.AccessOK:
+		text := "auth ok"
+		if a.User != "" {
+			text += " · " + a.User
+		}
+		return text, okStyle
+	case kube.AccessUnauthorized:
+		text := "401 unauthorized / expired"
+		if a.Reason != "" {
+			text += " · " + a.Reason
+		}
+		return text, errStyle
+	case kube.AccessForbidden:
+		text := "403 forbidden"
+		if a.Reason != "" {
+			text += " · " + a.Reason
+		}
+		return text, warnStyle
+	case kube.AccessExecFailed:
+		text := "exec failed"
+		if a.Reason != "" {
+			text += " · " + a.Reason
+		}
+		return text, errStyle
+	}
+	text := "unknown"
+	if a.Reason != "" {
+		text += " · " + a.Reason
+	}
+	return text, dimStyle
+}
+
 type kcDelegate struct {
 	inner list.DefaultDelegate
 	width int
@@ -706,11 +897,40 @@ func (d kcDelegate) Spacing() int                              { return d.inner.
 func (d kcDelegate) Update(msg tea.Msg, l *list.Model) tea.Cmd { return d.inner.Update(msg, l) }
 
 func (d kcDelegate) Render(w io.Writer, l list.Model, index int, it list.Item) {
+	title := ""
 	if v, ok := it.(item); ok {
-		v.title = kcTail(config.HomePath(v.title), max(8, d.width-4))
-		it = v
+		title = kcTail(config.HomePath(v.title), max(8, d.width-4))
+	} else if v, ok := it.(fmt.Stringer); ok {
+		title = v.String()
 	}
-	d.inner.Render(w, l, index, it)
+	renderSelectRow(w, d.width, index == l.Index(), title)
+}
+
+type selectRowDelegate struct{ width int }
+
+func (d selectRowDelegate) Height() int                         { return 1 }
+func (d selectRowDelegate) Spacing() int                        { return 0 }
+func (d selectRowDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
+func (d selectRowDelegate) Render(w io.Writer, l list.Model, index int, it list.Item) {
+	title := ""
+	if v, ok := it.(item); ok {
+		title = v.title
+	}
+	renderSelectRow(w, d.width, index == l.Index(), title)
+}
+
+func renderSelectRow(w io.Writer, width int, selected bool, title string) {
+	if width < 4 {
+		width = 4
+	}
+	mark := " "
+	inner := width - 2
+	if selected {
+		mark = " " + keyStyle.Render("▸")
+		fmt.Fprint(w, selectedItemStyle.Render(fitCell(" "+title, inner))+mark)
+		return
+	}
+	fmt.Fprint(w, itemStyle.Render(fitCell(" "+title, inner))+mark+" ")
 }
 
 func kcTail(s string, w int) string {

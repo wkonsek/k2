@@ -143,6 +143,15 @@ func (m *model) fitContent(mainW, panelH int) {
 			reflowList(lst, rowBodyWidth(pick, listW))
 			return
 		}
+		if stage == "files" || stage == "contexts" {
+			lst.SetShowTitle(false)
+			if stage == "files" {
+				lst.SetDelegate(kcDelegate{inner: contentDelegate(listW), width: listW})
+			} else {
+				lst.SetDelegate(selectRowDelegate{width: listW})
+			}
+			return
+		}
 		if stage == "kdir" || stage == "kust" {
 			lst.SetShowTitle(true)
 			lst.SetDelegate(dirDelegate{width: listW})

@@ -1000,7 +1000,7 @@ ui:
 ### Kubeconfig picker
 
 `C` lists the files in `~/.kube`. When the pane is wide enough, the
-highlighted file gets a details card on the right that follows the
+highlighted file gets a borderless tinted details card on the right (tone edge from the API status: green if reachable, red if not, yellow while unknown) that follows the
 selection. Per context (the current one first):
 
 - cluster, server (long URLs cut in the middle), default namespace, user
