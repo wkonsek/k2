@@ -114,7 +114,8 @@ First start writes a commented config to `~/.k2/config.yaml`. Then:
 | `0` | all namespaces and back |
 | `q` / `esc` | back (previous `:` view or drill, or home); with rows selected, clear the selection first |
 | `H` | helm releases (`:helm`); uses the pane's namespace |
-| `~` | kind clusters (`:kind`); `q` goes back to where you were |
+| `E` | kind clusters (`:kind`); `q` goes back to where you were |
+| `~` | local terminal (`:term`) in k2's working dir, `KUBECONFIG` set to the pane's kubeconfig and context |
 | `?` | help for the current view |
 | `Q`, `:q` | quit; your shell switches to the focused pane's cluster |
 | `space` | select rows (right-edge marker + a light tint; columns stay lined up); `ctrl+d` deletes them, `M` tails those pods; `q` / `esc` clears the selection (press again to go back) |
@@ -212,7 +213,14 @@ upgrade or roll back uses the helm CLI, when it's installed.
 
 ![Helm history, diff and rollback](docs/demo/helm.gif)
 
-**Kind clusters.** `:kind` (or `~`) shows local kind clusters as full-width stacked
+**Local terminal.** `~` or `:term` opens `$SHELL` (or `/bin/sh`) in the
+directory k2 started in, as an embedded pane titled `term · ~/path`.
+`KUBECONFIG` points at the pane's kubeconfig; when the pane uses another
+context or namespace, a temporary copy with them set is used and removed
+on exit. `K2_CONTEXT` and `K2_NAMESPACE` are set too. Split, zoom, copy
+mode, mouse focus and close pane work as in the pod shell.
+
+**Kind clusters.** `:kind` (or `E`) shows local kind clusters as full-width stacked
 cards in the pulse style: an even tinted rectangle with a tone-colored left
 edge, a blank row between cards, thin digits in equal-width tiles for
 control-plane, worker and pod counts, and thin health bars under those
@@ -286,7 +294,7 @@ logs; with several, the containers list: image, ports, probes, restarts,
 CPU and memory. `l` still opens logs from that list (or a picker). Jumps
 like `:secrets` and `:pods` open the full list, not a drilled-down view,
 and remember where you were, so `q` walks back through them (`:helm` and
-`~` too).
+`E` too).
 
 ![containers](docs/demo/containers.gif)
 
@@ -509,7 +517,7 @@ and `ctrl+d` uninstalls. Install, upgrade, rollback and uninstall need
 the helm CLI (`helm.binary`) and ask in a red popup. Read-only mode (`R`)
 blocks those and `e`.
 
-**Kind** (`:kind`, `~`, `:kind create [name]`). A stack of full-width
+**Kind** (`:kind`, `E`, `:kind create [name]`). A stack of full-width
 cluster cards from `kind get clusters` (`j`/`k`, arrows and tab move up
 and down; the list scrolls if there are more cards than fit). Each card
 uses the pulse look: an even tinted rectangle, no border, a tone-colored

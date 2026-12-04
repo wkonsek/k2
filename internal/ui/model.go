@@ -495,6 +495,7 @@ func initialModel(opts Options) model {
 		navItem{id: "sh", icon: ">", title: "Kubectl", key: cfg.Keys.Kubectl.Short()},
 		navItem{id: "fwds", icon: "=", title: "Forwards", key: cfg.Keys.Forwards.Short()},
 		navItem{id: "kind", icon: "◆", title: "Kind", key: cfg.Keys.Kind.Short()},
+		navItem{id: "term", icon: "$", title: "Term", key: cfg.Keys.Term.Short()},
 	}
 	nav := list.New(navItems, list.NewDefaultDelegate(), 20, 8)
 	nav.Title = "k2"

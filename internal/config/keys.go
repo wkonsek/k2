@@ -118,6 +118,7 @@ type Keys struct {
 	Back                                                         Binding
 	Home                                                         Binding
 	Kind                                                         Binding
+	Term                                                         Binding
 	Helm                                                         Binding
 	Left                                                         Binding
 	Select                                                       Binding
@@ -204,7 +205,7 @@ func DefaultKeys() Keys {
 		NextTab: Binding{DirectMark + "]", "n", "]"}, PrevTab: Binding{DirectMark + "[", "p", "["},
 		Tab:        [9]Binding{{"1"}, {"2"}, {"3"}, {"4"}, {"5"}, {"6"}, {"7"}, {"8"}, {"9"}},
 		Fullscreen: Binding{"Z"}, Zoom: Binding{"z"}, LastError: Binding{"!"}, Help: Binding{"?"}, ReadOnly: Binding{"R"}, Quit: Binding{"Q", "ctrl+c"}, Prefix: Binding{"ctrl+a"},
-		Back: Binding{"q", "esc"}, Kind: Binding{"~"}, Helm: Binding{"H"}, Left: Binding{"left", "h"},
+		Back: Binding{"q", "esc"}, Kind: Binding{"E"}, Term: Binding{"~"}, Helm: Binding{"H"}, Left: Binding{"left", "h"},
 		Select: Binding{"enter", "right", "l"}, Submit: Binding{"enter"},
 		Cancel: Binding{"esc"}, ShellBack: Binding{"esc", "q"},
 		ScrollDown: Binding{"j", "down"}, ScrollUp: Binding{"k", "up"},
@@ -318,6 +319,7 @@ var keyFields = []keyField{
 	{"back", func(k *Keys) *Binding { return &k.Back }},
 	{"home", func(k *Keys) *Binding { return &k.Home }},
 	{"kind", func(k *Keys) *Binding { return &k.Kind }},
+	{"term", func(k *Keys) *Binding { return &k.Term }},
 	{"helm", func(k *Keys) *Binding { return &k.Helm }},
 	{"left", func(k *Keys) *Binding { return &k.Left }},
 	{"select", func(k *Keys) *Binding { return &k.Select }},
@@ -440,7 +442,7 @@ var globalKeys = map[string]bool{
 }
 
 var screenKeys = func() map[string][]string {
-	common := []string{"kubeconfig", "context", "namespace", "kustomize", "kubectl", "forwards", "favorites", "cmd_favorites", "command", "readonly", "back", "home", "kind", "helm", "left", "select"}
+	common := []string{"kubeconfig", "context", "namespace", "kustomize", "kubectl", "forwards", "favorites", "cmd_favorites", "command", "readonly", "back", "home", "kind", "term", "helm", "left", "select"}
 	move := []string{"scroll_down", "scroll_up", "page_down", "page_up", "top", "bottom"}
 	with := func(extra ...string) []string {
 		return append(append(append([]string(nil), common...), move...), extra...)

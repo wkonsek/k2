@@ -74,6 +74,9 @@ func (m model) activateNav() (tea.Model, tea.Cmd) {
 	case "kind":
 		return m.openKind()
 
+	case "term":
+		return m.openTerm()
+
 	case "helm":
 		return m.runCommand("helm")
 

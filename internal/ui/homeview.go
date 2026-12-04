@@ -407,6 +407,7 @@ func (m model) homeHintGroups() []homeHintGroup {
 			{k.Select.Label(), "pods", "list pods"},
 			{k.Forwards.Short(), "forwards", "port-forwards"},
 			{k.Kind.Short(), "kind", "kind clusters"},
+			{k.Term.Short(), "term", "local shell"},
 			{"", "pulse", "cluster health as a tile grid"},
 			{k.Helm.Short(), "helm", "helm releases"},
 			{"", "xray deploy", "owner trees (tab completes kinds and names)"},

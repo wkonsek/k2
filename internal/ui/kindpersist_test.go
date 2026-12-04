@@ -73,7 +73,7 @@ func TestKindJoinsViewHistory(t *testing.T) {
 	if m.stage != "workpods" {
 		t.Fatalf("pods stage %s", m.stage)
 	}
-	m = pressSettle(t, m, "~")
+	m = pressSettle(t, m, "E")
 	if m.stage != "kind" {
 		t.Fatalf("~ stage %s", m.stage)
 	}
@@ -82,7 +82,7 @@ func TestKindJoinsViewHistory(t *testing.T) {
 		t.Fatalf("back from kind went to %s", m.stage)
 	}
 
-	m = pressSettle(t, m, "~")
+	m = pressSettle(t, m, "E")
 	m = selectKindTile(t, m, "dev")
 	m = open(t, m, "helm")
 	if m.stage != "helm" {

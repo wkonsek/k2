@@ -745,11 +745,11 @@ func TestKindTildeOpensKind(t *testing.T) {
 	if !strings.Contains(view, ":kind") && !strings.Contains(view, "kind clusters") {
 		t.Fatalf("home hint lacks kind:\n%s", view)
 	}
-	m = pressSettle(t, m, "~")
+	m = pressSettle(t, m, "E")
 	if m.stage != "kind" {
 		t.Fatalf("~ stage %s status %q", m.stage, m.status)
 	}
-	if m.cfg.Keys.Kind.Label() != "~" || m.cfg.Keys.Home.Label() != "" {
+	if m.cfg.Keys.Kind.Label() != "E" || m.cfg.Keys.Home.Label() != "" {
 		t.Fatalf("defaults kind=%q home=%q", m.cfg.Keys.Kind.Label(), m.cfg.Keys.Home.Label())
 	}
 }

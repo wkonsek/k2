@@ -702,6 +702,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.openKind()
+		case km.Term.Has(key):
+			if filtering {
+				break
+			}
+			return m.openTerm()
 		case km.Home.Has(key):
 			if filtering {
 				break

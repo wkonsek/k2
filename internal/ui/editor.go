@@ -19,6 +19,7 @@ type editor struct {
 	label   string
 	name    string
 	cleanup string
+	local   bool
 
 	scroll int
 	mark   bool
@@ -658,10 +659,16 @@ func (e *editor) title(prefix string) string {
 	if e.done {
 		return fmt.Sprintf("%s · exit %d", e.label, e.code)
 	}
+	if e.local {
+		return e.label + " · " + prefix + " k2"
+	}
 	return e.label + " · " + e.tool() + " · " + prefix + " k2"
 }
 
 func (e *editor) tool() string {
+	if e != nil && e.local {
+		return "term"
+	}
 	if e != nil && e.kind == "shell" {
 		return "shell"
 	}

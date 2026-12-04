@@ -342,7 +342,7 @@ func (m model) legend() string {
 	if m.ed.live() {
 		p := k.Prefix.Short()
 		parts := []string{
-			keyStyle.Render("vim") + " " + dimStyle.Render("· "+p+" k2"),
+			keyStyle.Render(m.ed.tool()) + " " + dimStyle.Render("· "+p+" k2"),
 			pair("^←→↑↓", "panes"),
 			pair(k.Fullscreen.Short(), "full"),
 			pair(k.ClosePane.PaneShort(k.Prefix), "close"),

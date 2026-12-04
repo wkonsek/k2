@@ -26,7 +26,8 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 | `:` | `keys.command` | open the command line |
 | `q`, `esc` | `keys.back` | back one screen (the previous `:` view or drill, or home), or clear a filter. With rows selected, the first press clears them (`cleared N selections`); another press does the usual back or filter clear |
 | `H` | `keys.helm` | helm releases (`:helm`); uses the pane's namespace, or all namespaces when the namespace is all. Not while typing in a filter, the `:` line, a form, vim or the shell |
-| `~` | `keys.kind` | open kind clusters (the home shortcut is unset by default; bind `keys.home` if you want one) |
+| `E` | `keys.kind` | open kind clusters (the home shortcut is unset by default; bind `keys.home` if you want one) |
+| `~` | `keys.term` | local shell in k2's working dir (`:term`); `KUBECONFIG` points at the pane's kubeconfig and context. Works with split, zoom, copy mode and close pane |
 | `left`, `h` | `keys.left` | back too, but ignored while filtering |
 | `enter`, `right`, `l` | `keys.select` | open / choose the selected row |
 
@@ -133,7 +134,8 @@ cuts them with `…`).
 | — | — | owner tree of every object of a kind (`:xray deploy`, `:xray sts db`; deploy, sts, ds, rs, job, cronjob, pod, svc) |
 | — | — | logs of many pods, stern-like (`:logs app=web`, `:logs ^web- --since=10m -c app`; options `--since`, `--tail`, `-c`, `--all=false`) |
 | `H` | `keys.helm` | helm releases (`:helm`, `:helm all` for every namespace; `:helm install` / `:helm upgrade` prefill the install form) |
-| `~` | `keys.kind` | kind clusters (`:kind`, `:kind create [name]`) |
+| `E` | `keys.kind` | kind clusters (`:kind`, `:kind create [name]`) |
+| `~` | `keys.term` | local terminal (`:term`) |
 | — | — | pulse: cluster health as a tile grid, one namespace or all (`:pulse`) |
 | — | — | pods (`:pods`, `:pod`, `:po`, `:r`); the pods list to start a forward from (`:forward`, `:p`) |
 | `tab` | `keys.complete` | complete a `:` command (targets, cluster resources, aliases); again cycles |
@@ -364,7 +366,7 @@ the history, back again to the releases.
 
 `ui.kubeconfig_live: false` turns the live checks off (no network, no exec plugin runs). `ui.kubeconfig_pane: false` brings back the plain list.
 
-## Kind clusters (`:kind`, `~`)
+## Kind clusters (`:kind`, `E`)
 
 Needs the kind CLI (`kind.binary`, default `kind`) and docker. Starter
 charts also need helm. Read-only mode (`R`) blocks create, delete,
@@ -446,7 +448,7 @@ in reverse: istiod, then istio-base) with the same live tile and log.
 
 | Key | Config | What it does |
 |---|---|---|
-| `~` | `keys.kind` | open this view from anywhere; `q` goes back to the view before |
+| `E` | `keys.kind` | open this view from anywhere; `q` goes back to the view before |
 | `h` `j` `k` `l`, arrows, `tab` | `keys.left` / `keys.scroll_down` / `keys.scroll_up` | move up and down between cards |
 | `space` | `space` | use a ready cluster in the pane, or open the job log of a deploying / failed / deleting one |
 | `enter` | `keys.select` | use a running cluster and open its `:pods`; live control-plane logs of a stopped one, or the job log of a deploying / failed / deleting one |

@@ -139,6 +139,7 @@ func (m model) navSection() helpSection {
 		{keyList(k.Select, 1), "open / select"},
 		{keyList(k.Back, 2), "back (previous view, or home)"},
 		{keyList(k.Kind, 1) + "/" + keyList(k.Helm, 1), "kind / helm"},
+		{keyList(k.Term, 1), "local terminal in the working dir"},
 		{keyList(k.Command, 1), "command line"},
 		{"/", "filter the list"},
 		{keyList(k.Context, 1) + "/" + keyList(k.Kubeconfig, 1) + "/" + keyList(k.Namespace, 1), "context / kubeconfig / ns"},

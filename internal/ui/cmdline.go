@@ -230,6 +230,9 @@ func (m model) runViewCommand(raw string) (tea.Model, tea.Cmd, bool) {
 	case "fresh":
 		next, cmd := m.freshSession()
 		return next, cmd, true
+	case "term", "terminal":
+		next, cmd := m.openTerm()
+		return next, cmd, true
 	case "kind":
 		if op, ok, err := parseKindCmd(rest); ok {
 			next, cmd := m.openKindCreate(op)
