@@ -256,12 +256,31 @@ func TestPulseNumberHasSymmetricMargin(t *testing.T) {
 		}
 	}
 	one := pulseNumber(1, 3)
-	if lipgloss.Width(one[0]) != 3 || strings.TrimSpace(one[0]) != "┐" {
+	if lipgloss.Width(one[0]) != 3 || strings.TrimSpace(one[0]) != "│" {
 		t.Fatalf("lone 1 should be centered in 3 cols: %q", one)
 	}
+	if strings.TrimSpace(one[1]) != "│" || strings.TrimSpace(one[2]) != "┴" {
+		t.Fatalf("lone 1 stem should be centered: %q", one)
+	}
 	ten := pulseNumber(10, 3)
-	if !strings.HasPrefix(strings.TrimSpace(ten[0]), "┐") {
+	if !strings.HasPrefix(strings.TrimSpace(ten[0]), "│") {
 		t.Fatalf("10 should start with a tight 1: %q", ten)
+	}
+}
+
+func TestPulseTextBlockHasSymmetricMargin(t *testing.T) {
+	for _, s := range []string{"v1.37.0", "10h", "2%", "31%", "healthy", "-"} {
+		rows := pulseTextBlock(s, 3)
+		if len(rows) != 3 || rows[0] != "" || rows[2] != "" {
+			t.Fatalf("%q rows %q", s, rows)
+		}
+		mid := rows[1]
+		if !strings.HasPrefix(mid, " ") || !strings.HasSuffix(mid, " ") || strings.TrimSpace(mid) != s {
+			t.Fatalf("%q want 1-space margins: %q", s, mid)
+		}
+		if lipgloss.Width(mid) != lipgloss.Width(s)+2 {
+			t.Fatalf("%q width %d want %d", s, lipgloss.Width(mid), lipgloss.Width(s)+2)
+		}
 	}
 }
 

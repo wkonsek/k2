@@ -514,6 +514,9 @@ func pulseTextBlock(s string, rows int) []string {
 		rows = 1
 	}
 	out := make([]string, rows)
+	if s != "" {
+		s = " " + s + " "
+	}
 	out[rows/2] = s
 	return out
 }
