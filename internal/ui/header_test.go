@@ -203,12 +203,12 @@ func TestHeaderLogoAndLegendAlign(t *testing.T) {
 		wantLeft int
 		hasLogo  bool
 	}{
-		{"top", 140, 40, false, 0, true},
-		{"top", 140, 40, true, 0, true},
-		{"top", 120, 28, false, 0, true},
-		{"top", 100, 24, false, 0, false},
-		{"top", 70, 24, false, 0, false},
-		{"bottom", 140, 40, false, 0, true},
+		{"top", 140, 40, false, 1, true},
+		{"top", 140, 40, true, 1, true},
+		{"top", 120, 28, false, 1, true},
+		{"top", 100, 24, false, 1, false},
+		{"top", 70, 24, false, 1, false},
+		{"bottom", 140, 40, false, 1, true},
 		{"left", 140, 40, false, 2, true},
 		{"left", 140, 40, true, 2, true},
 		{"right", 140, 40, false, 0, false},
@@ -233,7 +233,7 @@ func TestHeaderLogoAndLegendAlign(t *testing.T) {
 		if got := firstContentCol(leg); got != c.wantLeft {
 			t.Fatalf("%s %dx%d split=%v: legend starts at %d, want %d: %q", c.pos, c.w, c.h, c.split, got, c.wantLeft, leg)
 		}
-		if c.wantLeft == 0 {
+		if c.pos != "left" {
 			x, y := m.mainOrigin()
 			row := lines[m.tabBarRows()+y]
 			if x != 0 {

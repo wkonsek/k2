@@ -290,6 +290,9 @@ func (m model) legendLeftPad() int {
 	if !m.zoom && m.cfg.UI.SidebarPosition == "left" {
 		return stripPad
 	}
+	if m.stripped() {
+		return stripLeftPad
+	}
 	return 0
 }
 

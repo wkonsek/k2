@@ -12,14 +12,15 @@ import (
 )
 
 const (
-	stripRows  = 5
-	stripPad   = 2
-	stripMidW  = 24
-	stripLogo  = 17
-	stripInfo  = 26
-	stripFwds  = 30
-	stripGap   = 2
-	healthMark = "⬢"
+	stripRows    = 5
+	stripPad     = 2
+	stripLeftPad = 1
+	stripMidW    = 24
+	stripLogo    = 17
+	stripInfo    = 26
+	stripFwds    = 30
+	stripGap     = 2
+	healthMark   = "⬢"
 )
 
 func (m model) stripped() bool {
@@ -60,15 +61,16 @@ func (m model) sideStrip(w, h int) string {
 	if h < 1 {
 		return ""
 	}
-	inner := max(w-stripPad, 1)
+	inner := max(w-stripLeftPad-stripPad, 1)
 	return padStripSides(m.padStrip(crop(m.stripBody(inner, h), inner, h), inner, h), w)
 }
 
 func padStripSides(s string, w int) string {
+	left := strings.Repeat(" ", stripLeftPad)
 	lines := strings.Split(s, "\n")
 	out := make([]string, len(lines))
 	for i, line := range lines {
-		out[i] = padVisual(line, w)
+		out[i] = padVisual(left+line, w)
 	}
 	return strings.Join(out, "\n")
 }
