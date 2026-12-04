@@ -499,6 +499,7 @@ func initialModel(opts Options) model {
 	nav.SetShowStatusBar(false)
 	nav.SetFilteringEnabled(false)
 	nav.SetShowHelp(false)
+	nav.SetShowPagination(false)
 	nav.KeyMap = listKeyMap(cfg.Keys)
 
 	delegate := contentDelegate(40)
@@ -506,6 +507,7 @@ func initialModel(opts Options) model {
 	content.SetShowStatusBar(false)
 	content.SetFilteringEnabled(true)
 	content.SetShowHelp(false)
+	content.SetShowPagination(false)
 	content.Styles.Title = titleStyle
 	content.KeyMap = listKeyMap(cfg.Keys)
 

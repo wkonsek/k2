@@ -55,6 +55,23 @@ func padLines(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
+func padBlock(s string, width, height int) string {
+	if width < 1 {
+		width = 1
+	}
+	if height < 1 {
+		return ""
+	}
+	lines := strings.Split(crop(s, width, height), "\n")
+	for len(lines) < height {
+		lines = append(lines, "")
+	}
+	for i, ln := range lines {
+		lines[i] = padPlain(ln, width)
+	}
+	return strings.Join(lines, "\n")
+}
+
 func padPlain(s string, width int) string {
 	s = clipLine(s, width)
 	w := ansi.StringWidth(s)

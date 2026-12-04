@@ -639,7 +639,8 @@ func (m model) rightBody(innerW int) string {
 				return head + "\n" + dimStyle.Render(clipLine(hint, innerW))
 			}
 		}
-		return head + "\n" + m.content.View()
+		fitListPager(&m.content)
+		return head + "\n" + padBlock(m.content.View(), innerW, max(m.boxH-1, 1))
 	case "pulse":
 		return m.pulseBody(innerW)
 	case "logs", "yaml", "view", "kout", "describe", "mlogs", "hdiff", "htpl", "kindlog":
@@ -653,13 +654,14 @@ func (m model) rightBody(innerW int) string {
 		if len(m.forwards) > 0 {
 			head = dimStyle.Bold(true).Render(clipLine(" "+m.forwardHeader(), innerW)) + "\n"
 		}
-		return head + m.content.View()
+		return head + padBlock(m.content.View(), innerW, max(m.boxH-strings.Count(head, "\n"), 1))
 	case "kcmd":
 		return m.shellBody(innerW)
 	case "nav":
 		return m.statusBody(innerW)
 	default:
-		return m.content.View()
+		fitListPager(&m.content)
+		return padBlock(m.content.View(), innerW, max(m.boxH, 1))
 	}
 }
 
@@ -765,7 +767,7 @@ func (m model) paneBlock(i, width, h int) string {
 			hint = m.cfg.Keys.Complete.Label() + " completes"
 		}
 		foot := clipLine(m.cmdView(bodyW), bodyW) + "\n" + dimStyle.Render(clipLine(hint, bodyW))
-		body = padLines(crop(body, bodyW, h-4), h-4) + "\n" + foot
+		body = padBlock(body, bodyW, h-4) + "\n" + foot
 	}
 	foot := ""
 	if i == m.focus {
@@ -884,7 +886,7 @@ func drawBoxWith(g boxGlyphs, content string, width, height int, active bool, la
 	}
 	lines := []string{}
 	if innerH > 0 {
-		lines = strings.Split(padLines(crop(content, textW, innerH), innerH), "\n")
+		lines = strings.Split(padBlock(content, textW, innerH), "\n")
 	}
 	st := borderStyle(active, hot)
 	top := boxTop(g, st, innerW, label, right)

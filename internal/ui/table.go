@@ -175,6 +175,13 @@ func sameWidths(a, b []int) bool {
 	return true
 }
 
+func fitListPager(lst *list.Model) {
+	lst.SetShowPagination(false)
+	if len(lst.VisibleItems()) > lst.Paginator.PerPage {
+		lst.SetShowPagination(true)
+	}
+}
+
 func reflowList(lst *list.Model, width int) {
 	if width < 10 {
 		width = 10
@@ -228,6 +235,7 @@ func reflowList(lst *list.Model, width int) {
 	if len(heads) > 0 && len(widths) == len(heads) {
 		lst.Title = headerLine(heads, widths)
 	}
+	fitListPager(lst)
 }
 
 func fitCell(t string, w int) string {

@@ -78,6 +78,7 @@ func freshPane(keys config.Keys) paneSnap {
 	content.SetShowStatusBar(false)
 	content.SetFilteringEnabled(true)
 	content.SetShowHelp(false)
+	content.SetShowPagination(false)
 	content.Styles.Title = titleStyle
 	ti := textinput.New()
 	ti.Placeholder = "8080:80"
@@ -122,6 +123,7 @@ func (m *model) fitContent(mainW, panelH int) {
 		w, h := m.paneBox(id)
 		listW, listH := max(w-4, 10), max(h-3, 3)
 		lst.SetSize(listW, listH)
+		defer fitListPager(lst)
 		if stage == "workpods" || stage == "res" || stage == "rbac" || stage == "xray" || stage == "helm" || stage == "helmhist" {
 			lst.SetShowTitle(false)
 			vs := m.vs
