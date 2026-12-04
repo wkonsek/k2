@@ -355,6 +355,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case shellDragTickMsg:
 		return m.shellDragTick(msg)
+	case execResumeMsg:
+		cmd := m.restoreMouse()
+		if msg.next == nil {
+			return m, cmd
+		}
+		next, more := m.Update(msg.next)
+		return next, tea.Batch(cmd, more)
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
 

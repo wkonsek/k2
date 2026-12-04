@@ -70,7 +70,7 @@ func run(stdout, stderr *os.File) int {
 	defer func() { os.Stdout = stdout }()
 
 	runner := shell.Exec{}
-	opts := []tea.ProgramOption{tea.WithAltScreen()}
+	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
 
 	if tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0); err == nil {
 		defer tty.Close()

@@ -77,7 +77,7 @@ description. Keys and behavior are unchanged.
 
 After `ctrl+a` plus an arrow, more arrows within 1 s keep moving (tmux
 style, each press renews the window); any other key ends it and works as
-usual. The sidebar is never focused. A click on a pane focuses it (`mouse.focus_on_click`, default on). The click that changes focus does not also run a row action; drag-select in an already focused shell still works.
+usual. The sidebar is never focused. A click on a pane focuses it (`mouse.focus_on_click`, default on). Mouse reporting is on from start and after an external editor or shell. The click that changes focus does not also run a row action; drag-select in an already focused shell still works.
 
 Pane frames follow `ui.borders` (`square` by default, `┌┐└┘`; `rounded` is the previous look). `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's full frame weight for both styles: thick is `┏┓┗┛━┃`, double is `╔╗╚╝═║`. The left and right sidebar use the same corners, without the active weight.
 

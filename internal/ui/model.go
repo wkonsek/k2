@@ -613,7 +613,7 @@ func initialModel(opts Options) model {
 }
 
 func (m model) Init() tea.Cmd {
-	cmds := []tea.Cmd{tick(), readNamespaceCmd(m.k, m.kubeconfig, m.context)}
+	cmds := []tea.Cmd{tick(), readNamespaceCmd(m.k, m.kubeconfig, m.context), m.restoreMouse()}
 	if m.notice != "" {
 		text := m.notice
 		cmds = append(cmds, func() tea.Msg { return noticeMsg{text: text} })

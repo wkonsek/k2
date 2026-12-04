@@ -323,7 +323,7 @@ what they mean in tmux. k2 also has `h` (split down), `v` (split right),
 - `ctrl+arrows` or the prefix plus arrows move to the nearest pane; more
   arrows within 1 s keep moving.
 - `ctrl+a o` cycles panes, `ctrl+a ;` jumps back, `ctrl+a z` or `Z` zooms.
-- A click on a pane focuses it (`mouse.focus_on_click`, on by default). That click does not also act on a row; drag-select in a focused shell still works.
+- A click on a pane focuses it (`mouse.focus_on_click`, on by default). Mouse reporting is on from start and after an external editor or shell, so clicks reach k2. That click does not also act on a row; drag-select in a focused shell still works.
 - Pane frames use `ui.borders`: `square` (the default) is `┌┐└┘`, `rounded` is the previous look. `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's full frame weight for both styles: thick is `┏┓┗┛━┃`, double is `╔╗╚╝═║`. The left and right sidebar use the same corners, without the active weight. The top or bottom header is borderless: accent key chips, dim labels, and a health hexagon on the context, with a short margin on both sides.
 - `]` / `[` switch tabs on their own (inside inputs and vim use
   `ctrl+a n` / `ctrl+a p`).

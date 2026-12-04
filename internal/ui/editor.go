@@ -82,7 +82,7 @@ func (m model) runEditor(kind, label, name, cleanup string, mk func() *exec.Cmd,
 		return m, nil
 	}
 	if !m.cfg.UI.EditorInline {
-		return m, tea.ExecProcess(mk(), done)
+		return m, tea.ExecProcess(mk(), wrapExecDone(done))
 	}
 	w, h := m.editorSize(m.logID)
 	if m.editorWouldBeBare(kind) {
@@ -91,7 +91,7 @@ func (m model) runEditor(kind, label, name, cleanup string, mk func() *exec.Cmd,
 	t, err := paneterm.Start(m.logID, mk(), w, h)
 	if err != nil {
 		m.status = "inline editor unavailable (" + err.Error() + "); using the full terminal"
-		return m, tea.ExecProcess(mk(), done)
+		return m, tea.ExecProcess(mk(), wrapExecDone(done))
 	}
 	m.ed = &editor{t: t, kind: kind, label: label, name: name, cleanup: cleanup}
 	m.prefixOn = false
@@ -400,11 +400,30 @@ func (m model) shellLive() bool {
 	return false
 }
 
-func (m model) mouseForShells() tea.Cmd {
-	if m.shellLive() {
+type execResumeMsg struct{ next tea.Msg }
+
+func wrapExecDone(done func(error) tea.Msg) func(error) tea.Msg {
+	return func(err error) tea.Msg {
+		var next tea.Msg
+		if done != nil {
+			next = done(err)
+		}
+		return execResumeMsg{next: next}
+	}
+}
+
+func (m model) restoreMouse() tea.Cmd {
+	if m.copy != nil {
+		return tea.DisableMouse
+	}
+	if m.shellLive() || m.cfg.Mouse.FocusOnClick {
 		return tea.EnableMouseCellMotion
 	}
 	return tea.DisableMouse
+}
+
+func (m model) mouseForShells() tea.Cmd {
+	return m.restoreMouse()
 }
 
 type shellDragTickMsg struct{ n int }
