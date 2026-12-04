@@ -107,6 +107,9 @@ func TestPulseLayoutSameInAllNamespaces(t *testing.T) {
 
 func TestPulseCharts(t *testing.T) {
 	end := time.Date(2026, 12, 3, 22, 40, 0, 0, time.Local)
+	oldNow := now
+	now = func() time.Time { return end }
+	t.Cleanup(func() { now = oldNow })
 	hist := []pulseSample{
 		{at: end.Add(-20 * time.Minute), cpuUsed: 20, cpuOf: 100, memUsed: 200, memOf: 1000, ok: true},
 		{at: end.Add(-10 * time.Minute), cpuUsed: 50, cpuOf: 100, memUsed: 500, memOf: 1000, ok: true},

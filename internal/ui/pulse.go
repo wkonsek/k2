@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -389,7 +390,7 @@ func (m *model) notePulseSampleAt(key string, at time.Time, p kube.Pulse) {
 		m.pulseLog = map[string][]pulseSample{}
 	}
 	hist := append([]pulseSample{}, m.pulseLog[key]...)
-	hist = append(hist, s)
+	hist = sortPulseHist(append(hist, s))
 	hist = trimPulseHist(hist, at, m.histRetain())
 	m.pulseLog[key] = hist
 	if pulseScopeKey(m.kubeconfig, m.context, m.namespace) == key {
@@ -966,11 +967,9 @@ func renderPulseCharts(hist []pulseSample, cur kube.Pulse, width, height int) []
 	if rightW < 10 {
 		leftW, rightW, gap = width, 0, 0
 	}
+	hist = sortPulseHist(hist)
 	end := now()
-	if cur.Metrics {
-		end = time.Now()
-	}
-	if len(hist) > 0 {
+	if len(hist) > 0 && hist[len(hist)-1].at.After(end) {
 		end = hist[len(hist)-1].at
 	}
 	start := end.Add(-pulseChartWindow)
@@ -1124,16 +1123,7 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 		if off < 0 || off > span {
 			continue
 		}
-		x := 0
-		if width > 1 {
-			x = int(float64(off)/float64(span)*float64(width-1) + 0.5)
-		}
-		if x < 0 {
-			x = 0
-		}
-		if x >= width {
-			x = width - 1
-		}
+		x := chartColumn(off, span, width)
 		if !filled[x] || used > vals[x] {
 			vals[x] = used
 		}
@@ -1196,6 +1186,23 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 	return rows
 }
 
+func chartColumn(off, span time.Duration, width int) int {
+	if width <= 1 || span <= 0 {
+		return 0
+	}
+	x := int(float64(off) / float64(span) * float64(width))
+	return min(max(x, 0), width-1)
+}
+
+func sortPulseHist(hist []pulseSample) []pulseSample {
+	if sort.SliceIsSorted(hist, func(i, j int) bool { return hist[i].at.Before(hist[j].at) }) {
+		return hist
+	}
+	out := append([]pulseSample{}, hist...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].at.Before(out[j].at) })
+	return out
+}
+
 func pulseChartAxis(start, end time.Time, width int) string {
 	if width < 5 {
 		return strings.Repeat(" ", width)
@@ -1216,8 +1223,7 @@ func pulseChartAxis(start, end time.Time, width int) string {
 	var marks []mark
 	for t := t0; !t.After(end); t = t.Add(pulseAxisEvery) {
 		label := t.Format("15:04")
-		off := t.Sub(start)
-		x := int(off * time.Duration(width) / span)
+		x := chartColumn(t.Sub(start), span, width)
 		if x < 0 {
 			x = 0
 		}

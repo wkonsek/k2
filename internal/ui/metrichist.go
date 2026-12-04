@@ -118,7 +118,7 @@ func unpackHistMap(in map[string][]metricHistPoint, at time.Time, window time.Du
 			}
 			hist = append(hist, pointToPulse(p))
 		}
-		hist = trimPulseHist(hist, at, window)
+		hist = trimPulseHist(sortPulseHist(hist), at, window)
 		if len(hist) > 0 {
 			out[k] = hist
 		}
@@ -184,7 +184,7 @@ func (m *model) loadMetricHist() {
 		m.pulseLog = map[string][]pulseSample{}
 	}
 	for k, hist := range scopes {
-		m.pulseLog[k] = hist
+		m.pulseLog[k] = sortPulseHist(append(hist, m.pulseLog[k]...))
 	}
 	if m.kindUsageLog == nil {
 		m.kindUsageLog = map[string][]pulseSample{}
