@@ -79,6 +79,8 @@ After `ctrl+a` plus an arrow, more arrows within 1 s keep moving (tmux
 style, each press renews the window); any other key ends it and works as
 usual. The sidebar is never focused. A click on a pane focuses it (`mouse.focus_on_click`, default on). The click that changes focus does not also run a row action; drag-select in an already focused shell still works.
 
+Pane frames follow `ui.borders` (`square` by default): the active pane has heavy corners `┏┓┗┛` joined to thin sides; `rounded` is the previous look. Sidebar and header frames use the same style.
+
 `ctrl+d` (`keys.delete`) on **home**, with no prefix: closes the focused
 pane when the tab has another one, and does not ask. The last pane of the
 tab closes the tab the same way. The only tab quits, like `shift+q`.

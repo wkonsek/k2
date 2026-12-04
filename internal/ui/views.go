@@ -24,7 +24,7 @@ func (m model) panel(focused bool, width int) lipgloss.Style {
 		Width(width).
 		Height(panelH).
 		Padding(1, 1).
-		Border(lipgloss.RoundedBorder()).
+		Border(m.frameBorder(focused)).
 		BorderForeground(border)
 }
 
@@ -763,19 +763,17 @@ func (m model) paneBlock(i, width, h int) string {
 	}
 	hot, active := m.paneHot(i), i == m.focus
 	label, badge := m.paneWatchTitle(i, width, borderStyle(active, hot))
-	g := roundGlyphs
-	if active {
-		g = glyphsFor(m.cfg.UI.ActiveBorder)
-	}
-	return drawBoxWith(g, body, width, h, active, label, foot, hot, badge)
+	return drawBoxWith(m.frameGlyphs(active), body, width, h, active, label, foot, hot, badge)
 }
 
 type boxGlyphs struct{ tl, tr, bl, br, h, v string }
 
 var (
-	roundGlyphs  = boxGlyphs{"╭", "╮", "╰", "╯", "─", "│"}
-	thickGlyphs  = boxGlyphs{"╭", "╮", "╰", "╯", "━", "┃"}
-	doubleGlyphs = boxGlyphs{"╔", "╗", "╚", "╝", "═", "║"}
+	roundGlyphs        = boxGlyphs{"╭", "╮", "╰", "╯", "─", "│"}
+	thickGlyphs        = boxGlyphs{"╭", "╮", "╰", "╯", "━", "┃"}
+	doubleGlyphs       = boxGlyphs{"╔", "╗", "╚", "╝", "═", "║"}
+	squareGlyphs       = boxGlyphs{"┌", "┐", "└", "┘", "─", "│"}
+	squareActiveGlyphs = boxGlyphs{"┏", "┓", "┗", "┛", "─", "│"}
 )
 
 func glyphsFor(style string) boxGlyphs {
@@ -788,6 +786,41 @@ func glyphsFor(style string) boxGlyphs {
 	return roundGlyphs
 }
 
+func (m model) squareBorders() bool {
+	return m.cfg.UI.Borders != "rounded"
+}
+
+func (m model) frameGlyphs(active bool) boxGlyphs {
+	if m.squareBorders() {
+		if active {
+			return squareActiveGlyphs
+		}
+		return squareGlyphs
+	}
+	if active {
+		return glyphsFor(m.cfg.UI.ActiveBorder)
+	}
+	return roundGlyphs
+}
+
+func (m model) chromeGlyphs(accent bool) boxGlyphs {
+	if m.squareBorders() {
+		if accent {
+			return squareActiveGlyphs
+		}
+		return squareGlyphs
+	}
+	return roundGlyphs
+}
+
+func (m model) frameBorder(accent bool) lipgloss.Border {
+	g := m.chromeGlyphs(accent)
+	return lipgloss.Border{
+		Top: g.h, Bottom: g.h, Left: g.v, Right: g.v,
+		TopLeft: g.tl, TopRight: g.tr, BottomLeft: g.bl, BottomRight: g.br,
+	}
+}
+
 func (m model) panelBox(focused bool, width, height int) lipgloss.Style {
 	border := th.Muted
 	if focused {
@@ -796,7 +829,7 @@ func (m model) panelBox(focused bool, width, height int) lipgloss.Style {
 	return lipgloss.NewStyle().
 		Width(width).
 		Height(height).
-		Border(lipgloss.RoundedBorder()).
+		Border(m.frameBorder(focused)).
 		BorderForeground(border)
 }
 

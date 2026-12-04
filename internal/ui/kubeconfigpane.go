@@ -393,7 +393,7 @@ func (m model) kcCard(path string, width, height int) string {
 		lines[i] = clipLine(lines[i], inner)
 	}
 	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
+		Border(m.frameBorder(false)).
 		BorderForeground(th.Muted).
 		Padding(0, 1).
 		Width(width - 2).

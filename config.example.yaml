@@ -89,7 +89,8 @@
 #   toasts: true
 #   toast_seconds: 3          # 1..30
 #   editor_inline: true       # in-pane vim; no frames when zoomed or alone. false always opens vim fullscreen
-#   active_border: thick      # thick (default) | normal | double
+#   active_border: thick      # thick (default) | normal | double; used when borders is rounded
+#   borders: square           # square (default): heavy corners ┏┓┗┛ and thin sides on the active pane; rounded is the old look
 #   dim_inactive: false
 #   cluster_info: true
 #   pod_metrics: true         # CPU / MEM on pods and nodes

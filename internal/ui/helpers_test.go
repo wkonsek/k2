@@ -20,6 +20,7 @@ func testEnv(t *testing.T) config.Config {
 	t.Setenv("KUBECONFIG", "")
 	cfg := config.Default()
 	cfg.StateDir = t.TempDir()
+	cfg.UI.Borders = "rounded"
 	return cfg
 }
 

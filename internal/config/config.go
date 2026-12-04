@@ -109,6 +109,8 @@ type UI struct {
 
 	ActiveBorder string
 
+	Borders string
+
 	DimInactive bool
 
 	ClusterInfo bool
@@ -140,6 +142,8 @@ type UI struct {
 }
 
 var BorderStyles = []string{"normal", "thick", "double"}
+
+var FrameStyles = []string{"rounded", "square"}
 
 var ClipboardModes = []string{"auto", "wl-copy", "xclip", "xsel", "osc52"}
 
@@ -200,7 +204,7 @@ func Default() Config {
 		Pulse:         Pulse{History: 2 * time.Hour},
 		Editor:        Editor{OpenFolder: "code"},
 		PortForward:   PortForward{AutoRestart: false, RestartBackoff: 1, MaxRestarts: 10, HealthEvery: 5},
-		UI:            UI{Logo: "wordmark", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "left", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true},
+		UI:            UI{Logo: "wordmark", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "left", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true},
 		Mouse:         Mouse{FocusOnClick: true},
 		Keys:          DefaultKeys(),
 	}
@@ -899,6 +903,14 @@ func (p *parser) uiSection(n *yaml.Node, ui *UI, themes *[]ContextTheme) {
 					p.warn("ui.active_border: %q is not one of %s (using %s)", v.Value, strings.Join(BorderStyles, ", "), ui.ActiveBorder)
 				}
 			}
+		case k == "borders":
+			if s, ok := p.str("ui."+k, v); ok {
+				if s = strings.ToLower(s); contains(FrameStyles, s) {
+					ui.Borders = s
+				} else {
+					p.warn("ui.borders: %q is not one of %s (using %s)", v.Value, strings.Join(FrameStyles, ", "), ui.Borders)
+				}
+			}
 		case k == "clipboard":
 			if s, ok := p.str("ui."+k, v); ok {
 				if s = strings.ToLower(s); contains(ClipboardModes, s) {
@@ -936,7 +948,7 @@ func (p *parser) uiSection(n *yaml.Node, ui *UI, themes *[]ContextTheme) {
 		case bools[k] != nil:
 			p.boolean("ui."+k, v, bools[k])
 		default:
-			names := append(sortedKeys(ints), "active_border", "animations", "background", "clipboard", "cluster_info", "context_themes", "copy_mode_hint", "dim_inactive", "editor_inline", "kubeconfig_live", "kubeconfig_pane", "kubeconfig_ttl", "logo", "logo_title_color", "logo_twinkle", "metrics_bars", "metrics_crit", "metrics_every", "metrics_warn", "pod_metrics", "sidebar_position", "tabbar", "toast_seconds", "toasts", "token_bar", "token_crit", "token_warn", "wrap", "forward_scroll")
+			names := append(sortedKeys(ints), "active_border", "animations", "background", "borders", "clipboard", "cluster_info", "context_themes", "copy_mode_hint", "dim_inactive", "editor_inline", "kubeconfig_live", "kubeconfig_pane", "kubeconfig_ttl", "logo", "logo_title_color", "logo_twinkle", "metrics_bars", "metrics_crit", "metrics_every", "metrics_warn", "pod_metrics", "sidebar_position", "tabbar", "toast_seconds", "toasts", "token_bar", "token_crit", "token_warn", "wrap", "forward_scroll")
 			sort.Strings(names)
 			p.warn("ui: unknown setting %q (have %s)", k, strings.Join(names, ", "))
 		}

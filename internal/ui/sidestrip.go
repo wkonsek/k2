@@ -56,7 +56,7 @@ func (m model) sideStrip(w, h int) string {
 		Width(max(w-2, 1)).
 		Height(rows).
 		Padding(0, 1).
-		Border(lipgloss.RoundedBorder()).
+		Border(m.frameBorder(false)).
 		BorderForeground(th.Muted).
 		Render(crop(m.stripBody(inner, rows), inner, rows))
 }
