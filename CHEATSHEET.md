@@ -30,6 +30,22 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 | `left`, `h` | `keys.left` | back too, but ignored while filtering |
 | `enter`, `right`, `l` | `keys.select` | open / choose the selected row |
 
+## Home
+
+The start pane, and the screen `q` returns to, is a set of pulse-style
+cards: a context card (name, kubeconfig, namespace) with equal-width
+tiles for pods (ready bar), nodes (ready bar), forwards (alive/total,
+yellow or red if any are dead) and recent errors from `!`. If node
+metrics are available, a 30-minute CPU and RAM history chart sits under
+the tiles; unknown or narrow panes show text only. Counts load in the
+background and never block the pane.
+
+Forwards are compact cards under that: port, target, a colored state
+dot, and a short human error when a forward is dead (the Kubernetes
+status message, not the raw JSON). Shortcuts are a grouped grid (Explore,
+Context, Tools): the key in accent, the `:` command dim, then a short
+description. Keys and behavior are unchanged.
+
 ## Panes and tabs (after the prefix)
 
 | Key | Config | What it does |

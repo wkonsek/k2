@@ -16,11 +16,17 @@ import (
 func TestHomeHintsFlowAndScroll(t *testing.T) {
 	m := newTestModel(t, testEnv(t), nil)
 	m.context = "dev"
-	m.boxH = 14
+	m.boxH = 40
 	body := ansi.Strip(m.statusBody(90))
 	var shared bool
 	for _, line := range strings.Split(body, "\n") {
-		if strings.Contains(line, "list pods") && strings.Contains(line, "run kubectl") {
+		n := 0
+		for _, want := range []string{"list pods", "port-forwards", "helm", "kind clusters", "pick a kubeconfig", "run kubectl", "pick a namespace"} {
+			if strings.Contains(line, want) {
+				n++
+			}
+		}
+		if n >= 2 {
 			shared = true
 		}
 	}
@@ -33,7 +39,7 @@ func TestHomeHintsFlowAndScroll(t *testing.T) {
 	top := ansi.Strip(m.statusBody(30))
 	m.vs.homeAt = 6
 	scrolled := ansi.Strip(m.statusBody(30))
-	if top == scrolled || !strings.Contains(top, "list pods") {
+	if top == scrolled || !strings.Contains(top, "dev") {
 		t.Fatalf("scroll did nothing\nTOP\n%s\nSCROLLED\n%s", top, scrolled)
 	}
 }

@@ -138,6 +138,16 @@ died (when auto-restart says so).
 
 ![port-forwards and the session survive a restart](docs/demo/persistence.gif)
 
+**Home.** The start screen (and `q` back to it) uses the same card language
+as pulse and kind: a tinted context card with a tone-colored left edge,
+thin digits for pods, nodes, forwards and recent errors (`!`), and health
+bars under those tiles. Running forwards are compact cards (port, target,
+a colored state dot). A dead forward shows a short human error, not raw
+API JSON. Shortcuts sit in a grouped grid (key in accent, command dim).
+CPU and RAM history charts appear when metrics are available. A narrow
+pane falls back to text; the body is padded so stale cells do not show
+through. Keys and commands are unchanged.
+
 **Splits, tabs and vim in a pane.** Same keys as tmux:
 
 - `ctrl+a %` splits right, `ctrl+a "` splits down

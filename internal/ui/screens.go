@@ -174,6 +174,9 @@ func (m model) screenMsg(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	case pulseMsg:
 		cmd := m.applyPulse(msg)
 		return m, cmd, true
+	case homeStatsMsg:
+		m.applyHomeStats(msg)
+		return m, nil, true
 	case selectorMsg:
 		next, cmd := m.applySelector(msg)
 		return next, cmd, true

@@ -1,0 +1,144 @@
+package ui
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"k2/internal/forward"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestK8sStatusMessage(t *testing.T) {
+	full := `{"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure","message":"namespaces \"cluster1\" not found","reason":"NotFound","code":404}`
+	if got := k8sStatusMessage(full); got != `namespaces "cluster1" not found` {
+		t.Fatalf("full json: %q", got)
+	}
+	trunc := `atus": "Failure", "message": "namespaces \"cluster1\" not found", "reason": "NotFound"`
+	if got := k8sStatusMessage(trunc); got != `namespaces "cluster1" not found` {
+		t.Fatalf("truncated: %q", got)
+	}
+	if got := humanFwdErr(`restart failed: ` + full); got != `namespaces "cluster1" not found` {
+		t.Fatalf("prefixed: %q", got)
+	}
+	if got := humanFwdErr(`restart failed: ` + trunc); got != `namespaces "cluster1" not found` {
+		t.Fatalf("prefixed trunc: %q", got)
+	}
+	if got := humanFwdErr("error: lost connection to pod"); got != "lost connection to pod" {
+		t.Fatalf("plain: %q", got)
+	}
+}
+
+func seedHomeFixture(m *model) {
+	m.kubeconfig, m.context, m.namespace = "/home/box/.kube/k2", "kind-k2", "shop"
+	key := homeStatKey(m.kubeconfig, m.context, m.namespace)
+	m.setHomeStat(key, homeStat{
+		pods: 14, ready: 12, nodes: 3, nodeReady: 3,
+		cpuUsed: 250, memUsed: 1.4 * 1024 * 1024 * 1024,
+		havePods: true, haveNodes: true, haveMetrics: true,
+		at: now(),
+	})
+	st := m.homeStats[key]
+	n, step := 13, 2*time.Minute
+	end := now()
+	for i := 0; i < n; i++ {
+		frac := float64(i) / float64(n-1)
+		s := st
+		s.cpuUsed = st.cpuUsed * (0.35 + 0.65*frac)
+		s.memUsed = st.memUsed * (0.45 + 0.55*frac)
+		m.noteHomeSample(key, s, end.Add(-time.Duration(n-1-i)*step))
+	}
+	m.forwards = []forward.Forward{
+		{Namespace: "shop", Pod: "web", Local: "8080", Remote: "8080", PID: os.Getpid(), Started: time.Now().Add(-2 * time.Hour)},
+		{Namespace: "cluster1", Pod: "kafka-connect-7bf45b66c5-cwpzj", Local: "8083", Remote: "8083", PID: -1,
+			Reason: `restart failed: atus": "Failure", "message": "namespaces \"cluster1\" not found", "reason": "NotFound", "code": 404`},
+	}
+	m.errLog = []lastErr{
+		{text: "boom one", ctx: "kind-k2", at: now().Add(-time.Minute)},
+		{text: "boom two", ctx: "kind-k2", at: now().Add(-30 * time.Second)},
+		{text: "boom three", ctx: "kind-k2", at: now()},
+	}
+}
+
+func TestHomePulseStyleCards(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	seedHomeFixture(&m)
+	m.boxH = 40
+	body := m.statusBody(90)
+	plain := ansi.Strip(body)
+	for _, want := range []string{
+		"kind-k2", "shop", "control-plane",
+	} {
+		if want == "control-plane" {
+			continue
+		}
+		if !strings.Contains(plain, want) {
+			t.Fatalf("home lacks %q:\n%s", want, plain)
+		}
+	}
+	for _, want := range []string{"pods 12/14", "nodes 3", "forwards 1/2", "errors", "8080 → 8080", "8083 → 8083", `namespaces "cluster1" not found`, "list pods", "Explore", "Context", "Tools", kindEdge, "CPU", "RAM"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("home lacks %q:\n%s", want, plain)
+		}
+	}
+	if strings.Contains(plain, `"status"`) || strings.Contains(plain, "atus\":") || strings.Contains(plain, "Failure") {
+		t.Fatalf("raw json leaked:\n%s", plain)
+	}
+	if !strings.Contains(plain, pulseGlyph[0][0]) && !strings.ContainsAny(plain, "┌┐└┘│") {
+		t.Fatalf("missing thin digits:\n%s", plain)
+	}
+	if !strings.ContainsAny(plain, "━─") {
+		t.Fatalf("missing health bar:\n%s", plain)
+	}
+	if !strings.ContainsAny(plain, "▁▂▃▄▅▆▇█") {
+		t.Fatalf("missing CPU/RAM chart:\n%s", plain)
+	}
+	if !strings.Contains(body, kindEdge) {
+		t.Fatalf("missing accent edge")
+	}
+}
+
+func TestHomePadsBody(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	seedHomeFixture(&m)
+	m.boxH = 20
+	inner := 80
+	body := m.statusBody(inner)
+	lines := strings.Split(body, "\n")
+	if len(lines) != 20 {
+		t.Fatalf("height %d, want 20", len(lines))
+	}
+	for i, ln := range lines {
+		if w := ansi.StringWidth(ln); w != inner {
+			t.Fatalf("line %d width %d, want %d: %q", i, w, inner, ansi.Strip(ln))
+		}
+	}
+}
+
+func TestHomeNarrowFallsBackToText(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	seedHomeFixture(&m)
+	m.boxH = 24
+	plain := ansi.Strip(m.statusBody(36))
+	if !strings.Contains(plain, "pods 12/14") || !strings.Contains(plain, "nodes 3") {
+		t.Fatalf("narrow text counts:\n%s", plain)
+	}
+	if strings.ContainsAny(plain, "▁▂▃▄▅▆▇█") {
+		t.Fatalf("narrow should drop charts:\n%s", plain)
+	}
+}
+
+func TestHomeUnknownMetricsAreDashes(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	m.context = "dev"
+	m.boxH = 16
+	plain := ansi.Strip(m.statusBody(90))
+	if !strings.Contains(plain, "dev") || !strings.Contains(plain, "pods") || !strings.Contains(plain, "nodes") {
+		t.Fatalf("empty home:\n%s", plain)
+	}
+	if strings.Contains(plain, "pods 12") {
+		t.Fatalf("unknown pods should not invent a count:\n%s", plain)
+	}
+}

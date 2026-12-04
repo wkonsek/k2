@@ -374,6 +374,8 @@ type model struct {
 	kindJobs           map[string]*kindJob
 	kindUsage          map[string]kube.KindUsage
 	kindUsageLog       map[string][]pulseSample
+	homeStats          map[string]homeStat
+	homeLog            map[string][]pulseSample
 	kindCatalog        map[string][]string
 	kindPods           map[string]kube.KindPods
 	kindNodeImages     []string

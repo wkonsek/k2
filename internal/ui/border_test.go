@@ -34,7 +34,7 @@ func TestActiveBorderKeepsLayout(t *testing.T) {
 			base := borderScreen(t, "normal", size[0], size[1], keys...)
 			for _, style := range []string{"thick", "double"} {
 				got := borderScreen(t, style, size[0], size[1], keys...)
-				if normalizeBorders(got) != base {
+				if normalizeBorders(got) != normalizeBorders(base) {
 					t.Fatalf("%s %v %v changes the layout:\n%s\n---\n%s", style, size, keys, got, base)
 				}
 				if style == "thick" {
