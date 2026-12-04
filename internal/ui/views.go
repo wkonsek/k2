@@ -769,52 +769,43 @@ func (m model) paneBlock(i, width, h int) string {
 type boxGlyphs struct{ tl, tr, bl, br, h, v string }
 
 var (
-	roundGlyphs        = boxGlyphs{"╭", "╮", "╰", "╯", "─", "│"}
-	thickGlyphs        = boxGlyphs{"╭", "╮", "╰", "╯", "━", "┃"}
-	doubleGlyphs       = boxGlyphs{"╔", "╗", "╚", "╝", "═", "║"}
-	squareGlyphs       = boxGlyphs{"┌", "┐", "└", "┘", "─", "│"}
-	squareActiveGlyphs = boxGlyphs{"┏", "┓", "┗", "┛", "─", "│"}
+	roundGlyphs  = boxGlyphs{"╭", "╮", "╰", "╯", "─", "│"}
+	doubleGlyphs = boxGlyphs{"╔", "╗", "╚", "╝", "═", "║"}
+	squareGlyphs = boxGlyphs{"┌", "┐", "└", "┘", "─", "│"}
 )
-
-func glyphsFor(style string) boxGlyphs {
-	switch style {
-	case "thick":
-		return thickGlyphs
-	case "double":
-		return doubleGlyphs
-	}
-	return roundGlyphs
-}
 
 func (m model) squareBorders() bool {
 	return m.cfg.UI.Borders != "rounded"
 }
 
 func (m model) frameGlyphs(active bool) boxGlyphs {
-	if m.squareBorders() {
-		if active {
-			return squareActiveGlyphs
-		}
-		return squareGlyphs
+	g := squareGlyphs
+	if !m.squareBorders() {
+		g = roundGlyphs
 	}
-	if active {
-		return glyphsFor(m.cfg.UI.ActiveBorder)
+	if !active {
+		return g
 	}
-	return roundGlyphs
+	switch m.cfg.UI.ActiveBorder {
+	case "thick":
+		g.h, g.v = "━", "┃"
+		return g
+	case "double":
+		return doubleGlyphs
+	default:
+		return g
+	}
 }
 
-func (m model) chromeGlyphs(accent bool) boxGlyphs {
+func (m model) chromeGlyphs() boxGlyphs {
 	if m.squareBorders() {
-		if accent {
-			return squareActiveGlyphs
-		}
 		return squareGlyphs
 	}
 	return roundGlyphs
 }
 
 func (m model) frameBorder(accent bool) lipgloss.Border {
-	g := m.chromeGlyphs(accent)
+	g := m.chromeGlyphs()
 	return lipgloss.Border{
 		Top: g.h, Bottom: g.h, Left: g.v, Right: g.v,
 		TopLeft: g.tl, TopRight: g.tr, BottomLeft: g.bl, BottomRight: g.br,

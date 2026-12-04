@@ -324,7 +324,7 @@ what they mean in tmux. k2 also has `h` (split down), `v` (split right),
   arrows within 1 s keep moving.
 - `ctrl+a o` cycles panes, `ctrl+a ;` jumps back, `ctrl+a z` or `Z` zooms.
 - A click on a pane focuses it (`mouse.focus_on_click`, on by default). That click does not also act on a row; drag-select in a focused shell still works.
-- Pane frames use `ui.borders`: `square` (the default) gives the active pane heavy corners (`┏┓┗┛`) joined to thin sides; `rounded` is the previous look. The same style is used on the sidebar and header.
+- Pane frames use `ui.borders`: `square` (the default) is `┌┐└┘`, `rounded` is the previous look. `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's line weight for both styles. Sidebar and header frames use the same corners, without the active weight.
 - `]` / `[` switch tabs on their own (inside inputs and vim use
   `ctrl+a n` / `ctrl+a p`).
 - `ctrl+a ,` renames a tab (empty restores the automatic name).
