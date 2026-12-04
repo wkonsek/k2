@@ -25,7 +25,7 @@ var (
 	doneStyle         = lipgloss.NewStyle().Foreground(th.Accent2)
 	cpuBarStyle       = lipgloss.NewStyle().Foreground(th.Accent2)
 	memBarStyle       = lipgloss.NewStyle().Foreground(th.OK)
-	pulseSelStyle     = lipgloss.NewStyle().Foreground(th.Bg).Background(th.Warn).Bold(true)
+	pulseSelStyle     = lipgloss.NewStyle().Foreground(th.Bg).Background(th.Accent).Bold(true)
 	pulseNumStyle     = lipgloss.NewStyle().Foreground(th.OK).Bold(true)
 	pulseGhostStyle   = lipgloss.NewStyle().Foreground(mixHex(th.Bg, th.Muted, 1, 5))
 )
@@ -39,7 +39,7 @@ func useTheme(p theme.Palette) {
 	doneStyle = lipgloss.NewStyle().Foreground(th.Accent2)
 	cpuBarStyle = lipgloss.NewStyle().Foreground(th.Accent2)
 	memBarStyle = lipgloss.NewStyle().Foreground(th.OK)
-	pulseSelStyle = lipgloss.NewStyle().Foreground(th.Bg).Background(th.Warn).Bold(true)
+	pulseSelStyle = lipgloss.NewStyle().Foreground(th.Bg).Background(th.Accent).Bold(true)
 	pulseNumStyle = lipgloss.NewStyle().Foreground(th.OK).Bold(true)
 	pulseGhostStyle = lipgloss.NewStyle().Foreground(mixHex(th.Bg, th.Muted, 1, 5))
 }

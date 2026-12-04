@@ -1,0 +1,174 @@
+package ui
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+	"time"
+
+	"k2/internal/kube"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestPulseFixtureShowsHealthSparkAndDelta(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	end := time.Date(2026, 12, 3, 22, 40, 0, 0, time.Local)
+	old := now
+	now = func() time.Time { return end }
+	t.Cleanup(func() { now = old })
+
+	m := pulseShotModel(t, shopPulse(), "shop", end)
+	plain := ansi.Strip(m.View())
+	for _, want := range []string{"Pulses(shop)", "Pods", "Deployments", "▲2", "▼1", "━"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("shop pulse lacks %q:\n%s", want, plain)
+		}
+	}
+	if !strings.ContainsAny(plain, "▁▂▃▄▅▆▇█") {
+		t.Fatalf("missing spark or area chart:\n%s", plain)
+	}
+
+	all := pulseShotModel(t, allPulse(), "", end)
+	allPlain := ansi.Strip(all.View())
+	if !strings.Contains(allPlain, "Pulses(all)") || !strings.Contains(allPlain, "▲") {
+		t.Fatalf("all-ns pulse:\n%s", allPlain)
+	}
+
+	split := pulseShotSplit(t, end)
+	splitPlain := ansi.Strip(split.View())
+	if !strings.Contains(splitPlain, "Pulses(shop)") || !strings.Contains(splitPlain, "Deploy") {
+		t.Fatalf("split pulse:\n%s", splitPlain)
+	}
+
+	if dir := os.Getenv("K2_SHOT"); dir != "" {
+		for name, model := range map[string]model{
+			"k2-pulse.ansi":       m,
+			"k2-pulse-all.ansi":   all,
+			"k2-pulse-split.ansi": split,
+		} {
+			if err := os.WriteFile(dir+"/"+name, []byte(model.View()), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func shopPulse() kube.Pulse {
+	return kube.Pulse{
+		Pods: 12, Ready: 9, Failed: 3, Running: 9,
+		Workloads: []kube.WorkloadPulse{
+			{Kind: "Deployments", Ready: 2, Total: 3, Desired: 6, Available: 4},
+			{Kind: "StatefulSets", Ready: 1, Total: 1, Desired: 1, Available: 1},
+			{Kind: "DaemonSets", Ready: 2, Total: 2, Desired: 3, Available: 2},
+		},
+		JobsDone: 1, JobsFailed: 1, JobsActive: 1,
+		PVCBound: 2, PVCPending: 1,
+		CronJobs: 2,
+		PVs:      4, HPAs: 1, Ingresses: 2, NetPols: 1, SAs: 5,
+		CPUUsed: 68, CPUOf: 100,
+		MemUsed: 685 * 1024 * 1024, MemOf: 1024 * 1024 * 1024,
+		Metrics: true,
+	}
+}
+
+func allPulse() kube.Pulse {
+	p := shopPulse()
+	p.Pods, p.Ready, p.Failed, p.Running = 28, 24, 4, 24
+	p.Workloads = []kube.WorkloadPulse{
+		{Kind: "Deployments", Ready: 5, Total: 7, Desired: 14, Available: 10},
+		{Kind: "StatefulSets", Ready: 3, Total: 3, Desired: 6, Available: 6},
+		{Kind: "DaemonSets", Ready: 4, Total: 4, Desired: 4, Available: 4},
+	}
+	p.JobsDone, p.JobsFailed, p.JobsActive = 4, 2, 1
+	p.PVCBound, p.PVCPending = 6, 2
+	p.CronJobs, p.CronJobFail = 5, 1
+	p.PVs, p.HPAs, p.Ingresses, p.NetPols, p.SAs = 9, 3, 5, 4, 14
+	p.CPUUsed, p.CPUOf = 142, 200
+	p.MemUsed, p.MemOf = 1400*1024*1024, 2*1024*1024*1024
+	return p
+}
+
+func pulseShotModel(t *testing.T, cur kube.Pulse, ns string, end time.Time) model {
+	t.Helper()
+	f := appCluster(t)
+	m := appModel(t, f)
+	m.namespace = ns
+	m = open(t, m, "pulse")
+	m.pulseLog = nil
+	m.pulseHist = nil
+	seedPulseHistory(&m, cur, end, ns == "")
+	m.pulse = cur
+	m.status = pulseTitle(ns) + " · refreshed every " + plural(max(1, m.cfg.UI.RefreshEvery), "second", "seconds")
+	m.load = load{}
+	key := infoKey(m.kubeconfig, m.context)
+	m.cinfoKey = key
+	m.setInfo(key, clusterInfo{
+		v:      kube.Versions{Client: "v1.31.2", Server: "v1.29.3", Reachable: true},
+		done:   true,
+		listed: true,
+	})
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	return next.(model)
+}
+
+func pulseShotSplit(t *testing.T, end time.Time) model {
+	t.Helper()
+	m := pulseShotModel(t, shopPulse(), "shop", end)
+	m = pressSettle(t, m, "ctrl+a", "%")
+	m = open(t, m, "deploy")
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	return next.(model)
+}
+
+func seedPulseHistory(m *model, cur kube.Pulse, end time.Time, all bool) {
+	n := 13
+	step := 5 * time.Minute
+	startPods := 2
+	if all {
+		startPods = 8
+	}
+	for i := 0; i < n; i++ {
+		p := cur
+		frac := float64(i) / float64(n-1)
+		if i == n-1 {
+			p.Pods = cur.Pods
+		} else {
+			goal := cur.Pods - 2
+			if goal < startPods {
+				goal = startPods
+			}
+			frac2 := float64(i)
+			if n > 2 {
+				frac2 /= float64(n - 2)
+			}
+			p.Pods = startPods + int(frac2*float64(goal-startPods)+0.5)
+		}
+		if p.Ready > p.Pods {
+			p.Ready = p.Pods
+		}
+		if i < n-1 {
+			if p.JobsActive > 0 {
+				p.JobsActive--
+			}
+			p.SAs = cur.SAs + 1
+		}
+		p.CPUUsed = cur.CPUOf * (0.28 + 0.45*frac)
+		if p.CPUUsed > cur.CPUOf {
+			p.CPUUsed = cur.CPUOf
+		}
+		if i == n-1 {
+			p.CPUUsed = cur.CPUUsed
+		}
+		p.MemUsed = cur.MemOf * (0.40 + 0.30*frac)
+		if i == n-1 {
+			p.MemUsed = cur.MemUsed
+		}
+		m.notePulseSample(end.Add(-time.Duration(n-1-i)*step), p)
+	}
+}

@@ -281,6 +281,7 @@ type model struct {
 	subject            string
 	pulse              kube.Pulse
 	pulseHist          []pulseSample
+	pulseLog           map[string][]pulseSample
 	dback              string
 	vs                 viewState
 	hist               []viewHist

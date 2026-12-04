@@ -506,12 +506,15 @@ Saved `:` commands, shared by every context. `:cmds <label, number or part of th
 
 A 4x3 tile grid refreshed every `ui.refresh_every` seconds: pods, deployments,
 statefulsets, daemonsets, jobs, cronjobs, persistent volumes, PVCs, HPAs,
-ingresses, network policies and service accounts. Counts use thin line digits
-with a dim placeholder slot. CPU and memory time charts sit under the grid
-(against limits when metrics-server is there). `tab` / `shift+tab` / arrows
-move between tiles; enter opens that list, filtered to failing items when
-there are failures. `0` (`keys.all_namespaces`) switches to cluster-wide
-totals; enter still opens the matching list across all namespaces.
+ingresses, network policies and service accounts. Each tile shows thin line
+digits on a tinted block, a delta since the last refresh, a 30-minute
+sparkline and a health bar (ready / desired or bound; other kinds stay
+neutral). Unhealthy tiles turn yellow or red. CPU and memory sit under the
+grid as block-character area charts (against limits when metrics-server is
+there). `tab` / `shift+tab` / arrows move between tiles; enter opens that
+list, filtered to failing items when there are failures. `0`
+(`keys.all_namespaces`) switches to cluster-wide totals; enter still opens
+the matching list across all namespaces.
 
 ## OLM / OpenShift views
 

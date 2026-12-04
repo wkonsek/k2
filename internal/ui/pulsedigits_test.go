@@ -119,16 +119,20 @@ func TestPulseCharts(t *testing.T) {
 	var bars int
 	for _, line := range lines {
 		if lipgloss.Width(line) != 80 {
-			t.Fatalf("chart line %d width %d: %q", lipgloss.Width(line), lipgloss.Width(line), ansiStrip(line))
+			t.Fatalf("chart line width %d: %q", lipgloss.Width(line), ansiStrip(line))
 		}
 		plain := ansiStrip(line)
 		if strings.Contains(plain, "Cpu") || strings.Contains(plain, "Memory") || strings.ContainsAny(plain, "0123456789") && strings.Contains(plain, ":") {
 			continue
 		}
-		bars += strings.Count(plain, "│")
+		for _, r := range plain {
+			if strings.ContainsRune("▁▂▃▄▅▆▇█", r) {
+				bars++
+			}
+		}
 	}
-	if bars < 2 || bars > 30 {
-		t.Fatalf("expected sparse per-sample bars, got %d in:\n%s", bars, joined)
+	if bars < 8 {
+		t.Fatalf("expected a filled area chart, got %d blocks in:\n%s", bars, joined)
 	}
 
 	var m model
@@ -138,11 +142,11 @@ func TestPulseCharts(t *testing.T) {
 	}
 }
 
-func TestPulseChartBarsAreSparse(t *testing.T) {
+func TestPulseChartBarsAreArea(t *testing.T) {
 	end := time.Date(2026, 12, 3, 22, 50, 0, 0, time.Local)
 	start := end.Add(-time.Hour)
 	hist := []pulseSample{
-		{at: end.Add(-2 * time.Minute), cpuUsed: 40, cpuOf: 100, ok: true},
+		{at: end.Add(-30 * time.Minute), cpuUsed: 40, cpuOf: 100, ok: true},
 		{at: end, cpuUsed: 80, cpuOf: 100, ok: true},
 	}
 	rows := pulseChartBars(hist, start, end, true, 40, 6, lipgloss.NewStyle())
@@ -161,19 +165,85 @@ func TestPulseChartBarsAreSparse(t *testing.T) {
 	bottom := rows[len(rows)-1]
 	n := 0
 	for _, ch := range bottom {
-		if ch == '│' {
+		if strings.ContainsRune("▁▂▃▄▅▆▇█", ch) {
 			n++
 		}
 	}
-	if n != 2 {
-		t.Fatalf("want 2 thin bars at sample times, got %d in %q", n, bottom)
+	if n < 8 {
+		t.Fatalf("want a filled area toward the right, got %d in %q", n, bottom)
 	}
-	if !strings.HasSuffix(strings.TrimRight(bottom, " "), "│") {
+	trim := strings.TrimRight(bottom, " ")
+	if trim == "" || !strings.ContainsRune("▁▂▃▄▅▆▇█", []rune(trim)[len([]rune(trim))-1]) {
 		t.Fatalf("latest sample should sit at the right: %q", bottom)
 	}
-	empty := strings.Count(bottom, " ")
-	if empty < 30 {
-		t.Fatalf("chart should stay mostly empty: %q", bottom)
+}
+
+func TestPulseTilesShowHealthSparkAndDelta(t *testing.T) {
+	p := kube.Pulse{
+		Pods: 12, Ready: 9, Failed: 3,
+		Workloads: []kube.WorkloadPulse{{Kind: "Deployments", Ready: 2, Total: 3, Desired: 6, Available: 4}, {Kind: "StatefulSets", Ready: 1, Total: 1, Desired: 1, Available: 1}},
+		JobsDone:  1, JobsFailed: 1, PVCBound: 2, PVCPending: 1, PVs: 4, Ingresses: 2, SAs: 3,
+	}
+	tiles := p.Tiles(false)
+	extras := make([]pulseTileExtra, len(tiles))
+	extras[0] = pulseTileExtra{delta: 2, spark: []int{8, 9, 10, 11, 12}}
+	lines, _ := layoutPulseTiles(tiles, 88, 28, 0, extras)
+	joined := ansiStrip(strings.Join(lines, "\n"))
+	if !strings.Contains(joined, "▲2") {
+		t.Fatalf("missing delta:\n%s", joined)
+	}
+	if !strings.ContainsAny(joined, "▁▂▃▄▅▆▇█") {
+		t.Fatalf("missing sparkline:\n%s", joined)
+	}
+	if !strings.Contains(joined, "━") {
+		t.Fatalf("missing health bar:\n%s", joined)
+	}
+	for _, line := range lines {
+		plain := ansiStrip(line)
+		trim := strings.TrimSpace(plain)
+		if strings.HasPrefix(trim, "┌") && strings.HasSuffix(trim, "┐") && strings.Count(plain, "─") > 8 {
+			t.Fatalf("tile frame still present: %q", plain)
+		}
+	}
+	mid, cols := layoutPulseTiles(tiles, 14, 80, 0, extras)
+	if cols != 1 {
+		t.Fatalf("mid cols %d", cols)
+	}
+	mjoin := ansiStrip(strings.Join(mid, "\n"))
+	if strings.ContainsAny(mjoin, "▁▂▃▄▅▆▇█") {
+		t.Fatalf("14-wide should drop the sparkline:\n%s", mjoin)
+	}
+	if !strings.Contains(mjoin, "━") || !strings.Contains(mjoin, "Pods") {
+		t.Fatalf("14-wide should keep the bar and labels:\n%s", mjoin)
+	}
+	tiny, _ := layoutPulseTiles(tiles, 10, 80, 0, extras)
+	tjoin := ansiStrip(strings.Join(tiny, "\n"))
+	if strings.ContainsAny(tjoin, "▁▂▃▄▅▆▇█") || strings.Contains(tjoin, "━") {
+		t.Fatalf("10-wide should drop spark and bar:\n%s", tjoin)
+	}
+	if !strings.Contains(tjoin, "Pods") {
+		t.Fatalf("10-wide lacks labels:\n%s", tjoin)
+	}
+}
+
+func TestPulseHistoryIsPerNamespace(t *testing.T) {
+	var m model
+	end := time.Date(2026, 12, 3, 22, 0, 0, 0, time.Local)
+	m.namespace = "shop"
+	m.notePulseSample(end.Add(-time.Minute), kube.Pulse{Pods: 4, Ready: 4})
+	m.namespace = "prod"
+	m.notePulseSample(end, kube.Pulse{Pods: 9, Ready: 9})
+	if got := pulseCountSeries(m.pulseLog[pulseScopeKey("", "", "shop")], "pods", end.Add(-time.Hour)); len(got) != 1 || got[0] != 4 {
+		t.Fatalf("shop hist %v", got)
+	}
+	if got := pulseCountSeries(m.pulseHist, "pods", end.Add(-time.Hour)); len(got) != 1 || got[0] != 9 {
+		t.Fatalf("prod hist %v", got)
+	}
+	if pulseCountDelta([]pulseSample{
+		{counts: map[string]int{"pods": 10}},
+		{counts: map[string]int{"pods": 12}},
+	}, "pods") != 2 {
+		t.Fatal("delta")
 	}
 }
 

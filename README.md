@@ -654,11 +654,13 @@ favorite_commands:
 **Pulse** (`:pulse`). A 4x3 tile grid refreshed every `ui.refresh_every`
 seconds: pods, deployments, statefulsets, daemonsets, jobs, cronjobs,
 persistent volumes, PVCs, HPAs, ingresses, network policies and service
-accounts, with thin line digits and a dim placeholder slot. CPU and
-memory time charts sit under the grid (against limits when metrics-server
-is there). `tab` / arrows move, enter opens that list (failing items when
-there are any). In all namespaces (`0`) the same tiles show cluster-wide
-totals.
+accounts. Each tile has thin line digits on a tinted block, a delta since
+the last refresh, a 30-minute sparkline and a health bar (ready / desired
+or bound; kinds without a health notion stay neutral). Unhealthy tiles
+turn yellow or red. CPU and memory sit under the grid as block-character
+area charts (against limits when metrics-server is there). `tab` / arrows
+move, enter opens that list (failing items when there are any). In all
+namespaces (`0`) the same tiles show cluster-wide totals.
 
 
 **Kustomize** (`K`). Every file and directory is listed (only `.git`,

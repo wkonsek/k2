@@ -12,7 +12,7 @@ import (
 type Pulse struct {
 	Pods                      int
 	Running, Pending, Failed  int
-	Succeeded, Other          int
+	Succeeded, Other, Ready   int
 	Restarts                  int
 	Crashing                  int
 	Workloads                 []WorkloadPulse
@@ -40,14 +40,16 @@ type Pulse struct {
 type PulseTile struct {
 	ID, Label, Kind, Stage string
 	Main, Fail             int
+	Healthy, Total         int
 	Alert                  bool
 	Names                  []string
 	Needle                 string
 }
 
 type WorkloadPulse struct {
-	Kind         string
-	Ready, Total int
+	Kind               string
+	Ready, Total       int
+	Desired, Available int
 }
 
 type EventPulse struct {
@@ -114,8 +116,11 @@ func BuildPulse(objs, events []Object, usage map[string]Usage) Pulse {
 		switch o.Str("kind") {
 		case "Pod":
 			p.Pods++
-			_, _, restarts, status := PodState(o)
+			ready, total, restarts, status := PodState(o)
 			p.Restarts += restarts
+			if o.Status.Phase == "Running" && (total == 0 || ready == total) {
+				p.Ready++
+			}
 			if restarts > 0 {
 				p.fail(&p.RestartPods, o)
 			}
@@ -169,7 +174,16 @@ func BuildPulse(objs, events []Object, usage map[string]Usage) Pulse {
 		case "Deployment", "StatefulSet":
 			k := o.Str("kind") + "s"
 			want := o.IntOr(1, "spec", "replicas")
+			avail := o.IntOr(0, "status", "availableReplicas")
+			if avail == 0 {
+				avail = o.IntOr(0, "status", "readyReplicas")
+			}
 			ready[k].Total++
+			ready[k].Desired += want
+			if avail > want {
+				avail = want
+			}
+			ready[k].Available += avail
 			if o.IntOr(0, "status", "readyReplicas") >= want {
 				ready[k].Ready++
 			} else {
@@ -181,8 +195,15 @@ func BuildPulse(objs, events []Object, usage map[string]Usage) Pulse {
 				p.problem(strings.ToLower(o.Str("kind")) + " " + o.Metadata.Name + " " + readyWord(o.IntOr(0, "status", "readyReplicas"), want))
 			}
 		case "DaemonSet":
+			want := o.IntOr(0, "status", "desiredNumberScheduled")
+			avail := o.IntOr(0, "status", "numberReady")
 			ready["DaemonSets"].Total++
-			if o.IntOr(0, "status", "numberReady") >= o.IntOr(0, "status", "desiredNumberScheduled") {
+			ready["DaemonSets"].Desired += want
+			if avail > want {
+				avail = want
+			}
+			ready["DaemonSets"].Available += avail
+			if o.IntOr(0, "status", "numberReady") >= want {
 				ready["DaemonSets"].Ready++
 			} else {
 				p.fail(&p.FailDaemonSets, o)
@@ -301,18 +322,28 @@ func (p Pulse) Tiles(_ bool) []PulseTile {
 	}
 	jobs := p.JobsActive + p.JobsDone + p.JobsFailed
 	pvcs := p.PVCBound + p.PVCPending + p.PVCLost
+	depH, depT := workloadHealth(dep)
+	stsH, stsT := workloadHealth(sts)
+	dsH, dsT := workloadHealth(ds)
 	return []PulseTile{
-		{ID: "pods", Label: "Pods", Kind: "pods", Stage: "workpods", Main: p.Pods, Fail: p.Failed, Names: p.FailPods},
-		{ID: "deployments", Label: "Deployments", Kind: "deployments", Stage: "res", Main: dep.Total, Fail: tileFail(dep.Total, dep.Ready), Names: p.FailDeployments},
-		{ID: "statefulsets", Label: "Statefulsets", Kind: "statefulsets", Stage: "res", Main: sts.Total, Fail: tileFail(sts.Total, sts.Ready), Names: p.FailStatefulSets},
-		{ID: "daemonsets", Label: "Daemonsets", Kind: "daemonsets", Stage: "res", Main: ds.Total, Fail: tileFail(ds.Total, ds.Ready), Names: p.FailDaemonSets},
-		{ID: "jobs", Label: "Jobs", Kind: "jobs", Stage: "res", Main: jobs, Fail: p.JobsFailed, Names: p.FailJobs},
-		{ID: "cronjobs", Label: "Cronjobs", Kind: "cronjobs", Stage: "res", Main: p.CronJobs, Fail: p.CronJobFail, Names: p.FailCronJobs},
+		{ID: "pods", Label: "Pods", Kind: "pods", Stage: "workpods", Main: p.Pods, Fail: p.Failed, Names: p.FailPods, Healthy: p.Ready, Total: p.Pods},
+		{ID: "deployments", Label: "Deployments", Kind: "deployments", Stage: "res", Main: dep.Total, Fail: tileFail(dep.Total, dep.Ready), Names: p.FailDeployments, Healthy: depH, Total: depT},
+		{ID: "statefulsets", Label: "Statefulsets", Kind: "statefulsets", Stage: "res", Main: sts.Total, Fail: tileFail(sts.Total, sts.Ready), Names: p.FailStatefulSets, Healthy: stsH, Total: stsT},
+		{ID: "daemonsets", Label: "Daemonsets", Kind: "daemonsets", Stage: "res", Main: ds.Total, Fail: tileFail(ds.Total, ds.Ready), Names: p.FailDaemonSets, Healthy: dsH, Total: dsT},
+		{ID: "jobs", Label: "Jobs", Kind: "jobs", Stage: "res", Main: jobs, Fail: p.JobsFailed, Names: p.FailJobs, Healthy: p.JobsDone, Total: p.JobsDone + p.JobsFailed},
+		{ID: "cronjobs", Label: "Cronjobs", Kind: "cronjobs", Stage: "res", Main: p.CronJobs, Fail: p.CronJobFail, Names: p.FailCronJobs, Healthy: p.CronJobs - p.CronJobFail, Total: p.CronJobs},
 		{ID: "pvs", Label: "Persistentvolumes", Kind: "persistentvolumes", Stage: "res", Main: p.PVs},
-		{ID: "pvcs", Label: "Persistentvolumeclaims", Kind: "persistentvolumeclaims", Stage: "res", Main: pvcs, Fail: p.PVCPending + p.PVCLost, Names: p.FailPVCs},
+		{ID: "pvcs", Label: "Persistentvolumeclaims", Kind: "persistentvolumeclaims", Stage: "res", Main: pvcs, Fail: p.PVCPending + p.PVCLost, Names: p.FailPVCs, Healthy: p.PVCBound, Total: pvcs},
 		{ID: "hpas", Label: "Horizontalpodautoscalers", Kind: "horizontalpodautoscalers", Stage: "res", Main: p.HPAs},
 		{ID: "ingresses", Label: "Ingresses", Kind: "ingresses", Stage: "res", Main: p.Ingresses},
 		{ID: "netpols", Label: "Networkpolicies", Kind: "networkpolicies", Stage: "res", Main: p.NetPols},
 		{ID: "sas", Label: "Serviceaccounts", Kind: "serviceaccounts", Stage: "res", Main: p.SAs},
 	}
+}
+
+func workloadHealth(w WorkloadPulse) (healthy, total int) {
+	if w.Desired > 0 {
+		return w.Available, w.Desired
+	}
+	return w.Ready, w.Total
 }

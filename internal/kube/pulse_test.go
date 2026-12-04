@@ -37,7 +37,7 @@ func TestBuildPulse(t *testing.T) {
 	if p.Pods != 4 || p.Running != 1 || p.Crashing != 1 || p.Failed != 1 || p.Pending != 1 || p.Succeeded != 1 || p.Restarts != 9 {
 		t.Fatalf("pods %+v", p)
 	}
-	if p.Workloads[0] != (WorkloadPulse{"Deployments", 1, 2}) || p.Workloads[1] != (WorkloadPulse{"StatefulSets", 1, 1}) || p.Workloads[2].Total != 0 {
+	if p.Workloads[0] != (WorkloadPulse{Kind: "Deployments", Ready: 1, Total: 2, Desired: 3, Available: 2}) || p.Workloads[1] != (WorkloadPulse{Kind: "StatefulSets", Ready: 1, Total: 1, Desired: 1, Available: 1}) || p.Workloads[2].Total != 0 {
 		t.Fatalf("workloads %+v", p.Workloads)
 	}
 	if p.JobsFailed != 1 || p.JobsDone != 1 || p.PVCBound != 1 || p.PVCPending != 1 {
@@ -109,11 +109,14 @@ func TestBuildPulseExtra(t *testing.T) {
 	for _, tle := range allTiles {
 		got[tle.ID] = tle
 	}
-	if got["cronjobs"].Main != 2 || got["cronjobs"].Fail != 1 {
+	if got["cronjobs"].Main != 2 || got["cronjobs"].Fail != 1 || got["cronjobs"].Healthy != 1 || got["cronjobs"].Total != 2 {
 		t.Fatalf("cronjobs %+v", got["cronjobs"])
 	}
-	if got["pods"].Main != 4 || got["pods"].Fail != 1 || got["jobs"].Fail != 1 || got["pvcs"].Fail != 1 {
+	if got["pods"].Main != 4 || got["pods"].Fail != 1 || got["pods"].Healthy != 1 || got["pods"].Total != 4 || got["jobs"].Fail != 1 || got["jobs"].Healthy != 1 || got["jobs"].Total != 2 || got["pvcs"].Fail != 1 || got["pvcs"].Healthy != 1 || got["pvcs"].Total != 2 {
 		t.Fatalf("fails %+v", got)
+	}
+	if got["deployments"].Healthy != 2 || got["deployments"].Total != 3 {
+		t.Fatalf("deploy health %+v", got["deployments"])
 	}
 	if got["pvs"].Main != 1 || got["hpas"].Main != 1 || got["ingresses"].Main != 1 || got["netpols"].Main != 1 || got["sas"].Main != 1 {
 		t.Fatalf("new tiles %+v", got)
