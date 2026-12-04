@@ -11,38 +11,40 @@ import (
 )
 
 func TestPulseNumberGlyphs(t *testing.T) {
-	for n := 0; n <= 9; n++ {
-		live, ghost := pulseCountGlyphs(n)
-		if len(live) != 3 || len(ghost) != 3 {
-			t.Fatalf("%d: rows live %d ghost %d", n, len(live), len(ghost))
+	for n := 0; n <= 12; n++ {
+		lines := pulseNumber(n, 3)
+		if len(lines) != 3 {
+			t.Fatalf("%d: rows %d", n, len(lines))
 		}
-		if ghost[0] != pulseGhostGlyph[0] || lipgloss.Width(ghost[0]) < 3 {
-			t.Fatalf("%d: ghost should be a plain slot %q", n, ghost)
+		joined := strings.Join(lines, "\n")
+		if strings.Contains(joined, pulseGhostGlyph[0]) {
+			t.Fatalf("%d still has a ghost slot: %q", n, lines)
 		}
-		if n == 0 && strings.TrimSpace(strings.Join(live, "")) != "" {
-			t.Fatalf("zero should be ghost only: %q", live)
-		}
-		if n > 0 && strings.TrimSpace(strings.Join(live, "")) == "" {
-			t.Fatalf("%d missing live digits: %q", n, live)
-		}
-		w := lipgloss.Width(ghost[0])
-		for i, line := range ghost {
-			if lipgloss.Width(line) != w {
-				t.Fatalf("%d ghost row %d width %d want %d (%q)", n, i, lipgloss.Width(line), w, line)
-			}
+		if strings.TrimSpace(joined) == "" {
+			t.Fatalf("%d missing digits: %q", n, lines)
 		}
 	}
-	live, ghost := pulseCountGlyphs(9)
-	if strings.Contains(strings.Join(live, "\n"), pulseGhostGlyph[0]) {
-		t.Fatalf("live 9 includes the ghost slot: %q", live)
+	nine := pulseNumber(9, 3)
+	ten := pulseNumber(10, 3)
+	if lipgloss.Width(ten[0]) <= lipgloss.Width(nine[0]) {
+		t.Fatalf("10 should be wider than 9: %q vs %q", ten[0], nine[0])
 	}
-	ten, _ := pulseCountGlyphs(10)
-	if lipgloss.Width(ten[0]) < 8 || lipgloss.Width(live[0]) >= lipgloss.Width(ten[0]) {
-		t.Fatalf("10 should be wider than 9: %q vs %q", ten[0], live[0])
+	if !strings.Contains(strings.Join(pulseNumber(0, 3), "\n"), "┌──┐") {
+		t.Fatalf("zero should use the 0 glyph: %q", pulseNumber(0, 3))
 	}
-	_ = ghost
 	if !strings.Contains(strings.Join(pulseNumber(8, 3), "\n"), "┌") {
 		t.Fatalf("missing box drawing: %q", pulseNumber(8, 3))
+	}
+}
+
+func TestPulseSparkScalesToRange(t *testing.T) {
+	flat := pulseSpark([]int{5, 5, 5, 5}, 8)
+	if flat != strings.Repeat("▁", 8) {
+		t.Fatalf("flat series should be a low line, got %q", flat)
+	}
+	s := pulseSpark([]int{1, 2, 3, 4}, 4)
+	if len([]rune(s)) != 4 || !strings.HasSuffix(s, "▅") || !strings.HasPrefix(s, "▁") {
+		t.Fatalf("range should span ▁..▅, got %q", s)
 	}
 }
 

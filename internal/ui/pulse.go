@@ -403,7 +403,13 @@ func layoutPulseTiles(tiles []kube.PulseTile, width, height, sel int, extras ...
 	if len(extras) > 0 {
 		extra = extras[0]
 	}
-	_, _, tileH := pulseTileParts(widths[0])
+	_, _, baseH := pulseTileParts(widths[0])
+	rowsN := (len(tiles)-1)/cols + 1
+	pad := 0
+	if (baseH+2)*rowsN+(rowsN-1) <= height {
+		pad = 1
+	}
+	tileH := baseH + 2*pad
 	var grid []string
 	for i := 0; i < len(tiles); i += cols {
 		end := min(len(tiles), i+cols)
@@ -417,7 +423,7 @@ func layoutPulseTiles(tiles []kube.PulseTile, width, height, sel int, extras ...
 			if i+j < len(extra) {
 				ex = extra[i+j]
 			}
-			bodies = append(bodies, renderPulseTile(t, ex, w, sel == i+j, spark, bar))
+			bodies = append(bodies, renderPulseTile(t, ex, w, sel == i+j, spark, bar, pad))
 			ws = append(ws, w)
 		}
 		for r := 0; r < tileH; r++ {
@@ -448,34 +454,43 @@ func pulseSpark(vals []int, width int) string {
 	if width < 2 || len(vals) == 0 {
 		return ""
 	}
-	blocks := []rune("▁▂▃▄▅▆▇█")
-	maxV := 0
+	blocks := []rune("▁▂▃▄▅")
+	minV, maxV := vals[0], vals[0]
 	for _, v := range vals {
+		if v < minV {
+			minV = v
+		}
 		if v > maxV {
 			maxV = v
 		}
 	}
-	if maxV < 1 {
-		maxV = 1
-	}
 	var b strings.Builder
 	n := len(vals)
+	flat := minV == maxV
+	span := maxV - minV
 	for i := 0; i < width; i++ {
 		idx := 0
 		if n > 1 {
 			idx = i * (n - 1) / max(1, width-1)
 		}
-		v := vals[idx]
-		level := 0
-		if v > 0 {
-			level = 1 + (v*7)/maxV
-			if level > 7 {
-				level = 7
-			}
+		if flat {
+			b.WriteRune('▁')
+			continue
+		}
+		level := (vals[idx] - minV) * (len(blocks) - 1) / span
+		if level < 0 {
+			level = 0
+		}
+		if level > len(blocks)-1 {
+			level = len(blocks) - 1
 		}
 		b.WriteRune(blocks[level])
 	}
 	return b.String()
+}
+
+func pulseSparkStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(mixHex(th.Bg, th.Accent, 2, 5))
 }
 
 func pulseHealthBar(t kube.PulseTile, width int, tn tone) string {
@@ -524,7 +539,7 @@ func pulseFillStyle(tn tone, selected bool) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(fg).Background(bg).Bold(true)
 }
 
-func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, spark, bar bool) []string {
+func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, spark, bar bool, pad int) []string {
 	if width < 1 {
 		return nil
 	}
@@ -565,6 +580,10 @@ func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, s
 	}
 	padL := max(0, (width-blockW)/2)
 	var out []string
+	blank := fill.Render(strings.Repeat(" ", blockW))
+	for i := 0; i < pad; i++ {
+		out = append(out, padVisual(strings.Repeat(" ", padL)+blank, width))
+	}
 	for r := 0; r < 3; r++ {
 		row := padVisual(num[r], numW)
 		plain := fill.Render(row)
@@ -579,12 +598,15 @@ func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, s
 		line := strings.Repeat(" ", padL) + plain
 		out = append(out, padVisual(line, width))
 	}
+	for i := 0; i < pad; i++ {
+		out = append(out, padVisual(strings.Repeat(" ", padL)+blank, width))
+	}
 	if spark {
 		line := pulseSpark(ex.spark, width)
 		if line == "" {
 			line = strings.Repeat(" ", width)
 		} else {
-			line = dimStyle.Render(line)
+			line = pulseSparkStyle().Render(line)
 		}
 		out = append(out, padVisual(line, width))
 	}
@@ -632,6 +654,13 @@ func pulseChartHeight(totalH, gridH int) int {
 	left := totalH - gridH - 1
 	if left < 6 {
 		return max(5, left)
+	}
+	cap := max(7, totalH/3)
+	if cap > 9 {
+		cap = 9
+	}
+	if left > cap {
+		return cap
 	}
 	return left
 }
@@ -872,6 +901,8 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 			}
 			if ch == ' ' {
 				b.WriteByte(' ')
+			} else if ch == '█' {
+				b.WriteString(st.Background(st.GetForeground()).Render(string(ch)))
 			} else {
 				b.WriteString(st.Render(string(ch)))
 			}

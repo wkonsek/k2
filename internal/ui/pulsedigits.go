@@ -49,12 +49,18 @@ func pulseCountGlyphs(n int) (live, ghost []string) {
 }
 
 func pulseNumber(n int, rows int) []string {
-	live, ghost := pulseCountGlyphs(n)
+	if n < 0 {
+		n = 0
+	}
+	live, _ := pulseCountGlyphs(n)
+	if n == 0 {
+		live = append([]string{}, pulseGlyph[0][:]...)
+	}
 	out := make([]string, 3)
 	for r := 0; r < 3; r++ {
-		out[r] = strings.TrimRight(live[r]+" "+ghost[r], " ")
+		out[r] = strings.TrimRight(live[r], " ")
 		if out[r] == "" {
-			out[r] = ghost[r]
+			out[r] = live[r]
 		}
 	}
 	if rows > 0 && rows < 3 {
