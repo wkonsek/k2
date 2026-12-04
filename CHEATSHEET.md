@@ -357,16 +357,21 @@ After MetalLB installs on a `kind-*` cluster, k2 applies an
 IPAddressPool + L2Advertisement from the kind Docker network subnet.
 
 Clusters show as full-width cards stacked in one column, in the pulse
-style: a tinted background, no border, thin digits for control-plane,
-worker and pod counts, and thin health bars for nodes and pods. Unhealthy
-or stopped cards turn yellow or red; the selected card uses the pulse
-accent on the name. Each card also has square status, uptime, a Kubernetes
-version line, CPU as cores + share of host CPUs (`1.4c (7%)`, bar and
-color follow that share), RAM usage + percent + bar, installed catalog
-charts wrapped across lines, a `⇄ registry proxy` or `⇄ direct` row when
-the node's containerd drop-in can be read (omitted if unknown), and the
-kubeconfig. On a wide pane, k8s sits with CPU / RAM on one line; a narrow
-pane stacks those rows, and a very narrow pane falls back to text counts.
+style: an even tinted rectangle, no border, a tone-colored left edge,
+a blank row between cards, equal-width tiles with thin digits for
+control-plane, worker and pod counts, and thin health bars under those
+tiles (ready/total in the label, e.g. `pods 12/14`). Unhealthy or stopped
+cards turn yellow or red; the selected card uses the pulse accent on the
+name. Each card also has square status, uptime, a Kubernetes version
+line (the requested node image tag while a create is running, omitted if
+unknown), CPU as cores + share of host CPUs (`1.4c (7%)`, color follows
+that share) and a 30-minute history chart, RAM usage + percent and a
+matching chart (text only when stopped or the pane is narrow), installed
+catalog charts wrapped across lines, a `⇄ registry proxy` or `⇄ direct`
+row when the node's containerd drop-in can be read (omitted if unknown),
+and the kubeconfig. On a wide pane, k8s, CPU and RAM sit in columns
+under the tiles; a narrow pane stacks those rows, and a very narrow pane
+falls back to text counts.
 The list scrolls if more cards are open than fit. The active cluster shows
 `⬢ active` next to its name on the left of the name line, and a filled
 hexagon (`⬢`) in the top-right corner, one space from the right edge;

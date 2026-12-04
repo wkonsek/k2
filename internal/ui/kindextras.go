@@ -159,14 +159,39 @@ func (m *model) applyKindUsage(msg kindUsageMsg) {
 	if m.kindUsage == nil {
 		m.kindUsage = map[string]kube.KindUsage{}
 	}
+	at := now()
 	for name, u := range msg.usage {
 		m.kindUsage[name] = u
+		if u.OK {
+			m.noteKindUsage(name, u, at)
+		}
 	}
 	for name, n := range m.vs.kindNodes {
 		if n.Running == 0 {
 			delete(m.kindUsage, name)
+			delete(m.kindUsageLog, name)
 		}
 	}
+}
+
+func (m *model) noteKindUsage(name string, u kube.KindUsage, at time.Time) {
+	if name == "" || !u.OK {
+		return
+	}
+	if at.IsZero() {
+		at = now()
+	}
+	s := pulseSample{at: at, cpuUsed: u.CPU, memUsed: float64(u.MemUsed), ok: true}
+	if m.kindUsageLog == nil {
+		m.kindUsageLog = map[string][]pulseSample{}
+	}
+	hist := append([]pulseSample{}, m.kindUsageLog[name]...)
+	hist = append(hist, s)
+	cut := at.Add(-kindUsageWindow)
+	for len(hist) > 0 && hist[0].at.Before(cut) {
+		hist = hist[1:]
+	}
+	m.kindUsageLog[name] = hist
 }
 
 type kindCatalogTarget struct {

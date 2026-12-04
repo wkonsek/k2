@@ -214,7 +214,7 @@ func TestKindListView(t *testing.T) {
 			t.Fatalf("tiles lack %q:\n%s", want, view)
 		}
 	}
-	for _, want := range []string{"k8s            v1.33.1", "control-plane", "workers", "pods", "nodes 1/1", "pods 14", kindIconKube + "  ~/.kube/k2"} {
+	for _, want := range []string{"k8s  v1.33.1", "control-plane", "workers", "pods 14", kindIconKube + "  ~/.kube/k2"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("tile lines lack %q:\n%s", want, view)
 		}
@@ -815,7 +815,7 @@ func TestKindUsageAndChartsOnTile(t *testing.T) {
 	m.kindCatalog = map[string][]string{"k2": {"metallb", "argocd"}}
 	m.stage = "kind"
 	view := ansi.Strip(m.kindBody(80))
-	for _, want := range []string{kindIconRunning, "running · up 2h", "k8s            v1.33.1", "control-plane", "workers", "pods", "nodes 1/1", "CPU  0.04c (0.2%)", "■□□□□", "RAM  1.4 GiB (40%)", "■■□□□", kindIconCharts + "  metallb, argocd"} {
+	for _, want := range []string{kindIconRunning, "running · up 2h", "k8s  v1.33.1", "control-plane", "workers", "pods", "CPU  0.04c (0.2%)", "RAM  1.4 GiB (40%)", kindIconCharts + "  metallb, argocd"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("tile lacks %q:\n%s", want, view)
 		}
@@ -1442,7 +1442,7 @@ func TestKindCardsStackFullWidth(t *testing.T) {
 		if got := ansi.StringWidth(line); got != wantW {
 			t.Fatalf("card line width %d want %d: %q", got, wantW, line)
 		}
-		plain := strings.TrimSpace(line)
+		plain := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), kindEdge))
 		if (strings.HasPrefix(plain, "k2") || strings.HasPrefix(plain, "dev") || strings.HasPrefix(plain, "lab") || strings.Contains(plain, kindIconSel+"  ")) && (strings.Contains(plain, kindIconIdle) || strings.Contains(plain, kindIconActive)) {
 			top++
 		}
@@ -2439,5 +2439,39 @@ func TestKindChartsIstioUpgradeBothSteps(t *testing.T) {
 	}
 	if base == 0 || istiod == 0 || baseAt > istiodAt {
 		t.Fatalf("upgrade steps base=%d@%d istiod=%d@%d calls %v", base, baseAt, istiod, istiodAt, helmCalls(f))
+	}
+}
+
+func TestKindImageVersionOnCreate(t *testing.T) {
+	if got := kindImageVersion("kindest/node:v1.33.1"); got != "v1.33.1" {
+		t.Fatalf("tag %q", got)
+	}
+	if got := kindImageVersion("kindest/node:v1.33.1@sha256:abc"); got != "v1.33.1" {
+		t.Fatalf("digest tag %q", got)
+	}
+	if kindImageVersion("kindest/node:latest") != "" || kindImageVersion("kindest/node") != "" {
+		t.Fatal("latest/untagged should be omitted")
+	}
+	withKindCLIs(t)
+	m := appModel(t, kindFake(t, []string{"k2"}))
+	m.vs.kindNames = []string{"k2"}
+	m.vs.kindNodes = map[string]kube.KindNodes{"k2": {Planes: 0, Workers: 0}}
+	m.kindJobs = map[string]*kindJob{"k2": {
+		name: "k2", status: "deploying", step: "creating cluster",
+		last: "Starting control-plane", started: now(),
+		create: true, op: kindOp{name: "k2", image: "kindest/node:v1.37.0"},
+	}}
+	m.stage = "kind"
+	view := ansi.Strip(m.kindBody(80))
+	if !strings.Contains(view, "v1.37.0") {
+		t.Fatalf("create should show the requested image tag:\n%s", view)
+	}
+	if !strings.Contains(view, pulseGlyph[0][0]) {
+		t.Fatalf("zero node counts should use the pulse 0 glyph:\n%s", view)
+	}
+	m.kindJobs["k2"].op.image = ""
+	view = ansi.Strip(m.kindBody(80))
+	if strings.Contains(view, "k8s") {
+		t.Fatalf("unknown version should omit the k8s field:\n%s", view)
 	}
 }

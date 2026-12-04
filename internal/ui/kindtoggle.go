@@ -111,6 +111,7 @@ func (m *model) applyKindToggle(msg kindToggleMsg) tea.Cmd {
 		} else {
 			if msg.op == "stopping" {
 				delete(m.kindUsage, msg.name)
+				delete(m.kindUsageLog, msg.name)
 				delete(m.kindPods, msg.name)
 			}
 			m.status = verb + " " + msg.name
@@ -254,6 +255,7 @@ func (m *model) applyKindNodes(msg kindNodesMsg) {
 	for name, n := range msg.nodes {
 		if n.Running == 0 {
 			delete(m.kindUsage, name)
+			delete(m.kindUsageLog, name)
 			delete(m.kindPods, name)
 		}
 	}

@@ -373,6 +373,7 @@ type model struct {
 	launch             launcher
 	kindJobs           map[string]*kindJob
 	kindUsage          map[string]kube.KindUsage
+	kindUsageLog       map[string][]pulseSample
 	kindCatalog        map[string][]string
 	kindPods           map[string]kube.KindPods
 	kindNodeImages     []string

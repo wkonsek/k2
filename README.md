@@ -202,10 +202,12 @@ upgrade or roll back uses the helm CLI, when it's installed.
 ![Helm history, diff and rollback](docs/demo/helm.gif)
 
 **Kind clusters.** `:kind` (or `~`) shows local kind clusters as full-width stacked
-cards in the pulse style: a tinted background, thin digits for control-plane,
-worker and pod counts, and thin health bars for nodes and pods. Unhealthy or
-stopped cards turn yellow or red; the selected card highlights like pulse.
-Uptime, CPU and RAM bars, and installed catalog charts (wrapped across lines)
+cards in the pulse style: an even tinted rectangle with a tone-colored left
+edge, a blank row between cards, thin digits in equal-width tiles for
+control-plane, worker and pod counts, and thin health bars under those
+tiles. Unhealthy or stopped cards turn yellow or red; the selected card
+highlights like pulse. Uptime, CPU and RAM (value plus a 30-minute
+history chart), and installed catalog charts (wrapped across lines)
 stay on the card. `A` (or `:kind create`) opens a form: name,
 control-planes, workers, a config path (prefilled with the generated Kind
 YAML, which stays in sync with the form; `enter` on the config row opens it in `$EDITOR`
@@ -497,21 +499,25 @@ blocks those and `e`.
 **Kind** (`:kind`, `~`, `:kind create [name]`). A stack of full-width
 cluster cards from `kind get clusters` (`j`/`k`, arrows and tab move up
 and down; the list scrolls if there are more cards than fit). Each card
-uses the pulse look: a tinted background, no border, thin digits for
-control-plane, worker and pod counts, and thin health bars (`nodes 1/1`,
-`pods 12/14` or `pods 14`). Unhealthy or stopped cards turn yellow or red;
-the selected card uses the pulse accent on the name. Kubernetes version
-stays on its own labeled row. On a wide pane k8s and CPU/RAM sit on one
-line; a narrow pane stacks them, and a very narrow pane falls back to text
-counts. Node counts and the version come
+uses the pulse look: an even tinted rectangle, no border, a tone-colored
+left edge (`▎`), equal-width count tiles with thin digits, and thin health
+bars under the tiles (nodes under control-plane and workers, pods under
+pods, with ready/total in the label, e.g. `pods 12/14` or `pods 14`).
+Unhealthy or stopped cards turn yellow or red; the selected card uses the
+pulse accent on the name. Kubernetes version sits in a column under the
+tiles; while a cluster is still creating, k2 shows the requested node
+image tag if it is known, and omits the field otherwise. On a wide pane
+k8s, CPU and RAM sit in columns; a narrow pane stacks them, and a very
+narrow pane falls back to text counts. Node counts and the version come
 from `docker ps` (control-plane / worker labels). Pod counts are fetched
 in the background per running cluster (`kubectl get pods -A`, shown as
 `14` when every pod is ready or `12/14` otherwise, and `—` while loading
 or if the cluster is stopped). Uptime, CPU in cores with the share of all
-host CPUs (`1.4c (7%)`; docker counts 100% per core, so the bar and its
-color follow the host share), plus RAM usage,
-percent and bar come from `docker stats` (cluster `MemPerc` is the sum of
-the node containers), plus installed catalog charts (wrapped onto extra
+host CPUs (`1.4c (7%)`; docker counts 100% per core, so the value color
+follows the host share) and a 30-minute history chart, plus RAM usage,
+percent and a matching chart, come from `docker stats` (cluster `MemPerc`
+is the sum of the node containers; stopped clusters and narrow panes
+show the text only), plus installed catalog charts (wrapped onto extra
 lines). A `⇄ registry proxy` or `⇄ direct` row shows whether that cluster's
 containerd drop-in points at the registry proxy (probed from a running node;
 omitted if unknown). Then the kubeconfig path. Status uses square icons (`■` running, `□`

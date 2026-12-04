@@ -27,11 +27,12 @@ func TestKindFixtureShowsPulseStyleCards(t *testing.T) {
 	plain := ansi.Strip(m.View())
 	for _, want := range []string{
 		"k2", "dev", "lab",
-		"control-plane", "workers", "pods",
-		"nodes 2/2", "nodes 1/2", "nodes 0/1",
-		"pods 14", "pods 12/14",
+		"control-plane", "workers", "pods 14", "pods 12/14",
 		"running", "stopped",
 		"v1.33.1",
+		kindEdge,
+		"CPU  0.04c (0.2%)",
+		"RAM  2.6 GiB (35%)",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("kind view lacks %q:\n%s", want, plain)
@@ -48,11 +49,17 @@ func TestKindFixtureShowsPulseStyleCards(t *testing.T) {
 	if !strings.Contains(plain, "⬢ active") {
 		t.Fatalf("selected running cluster should be marked active:\n%s", plain)
 	}
+	if !strings.Contains(plain, pulseGlyph[0][0]) {
+		t.Fatalf("stopped workers should use the pulse 0 glyph:\n%s", plain)
+	}
+	if !strings.ContainsAny(plain, "▁▂▃▄▅▆▇█") {
+		t.Fatalf("running cards should show a CPU/RAM history chart:\n%s", plain)
+	}
 	writeKindShot(t, "k2-kind.ansi", m)
 
 	deploy := kindShotDeploy(t)
 	dplain := ansi.Strip(deploy.View())
-	for _, want := range []string{"deploying", "19s", "creating cluster", "registry cache", "starting", "Waiting ≤ 5m0s for control-plane = Ready", "control-plane", "workers", "pods"} {
+	for _, want := range []string{"deploying", "19s", "creating cluster", "registry cache", "starting", "Starting control-plane", "control-plane", "workers", "pods", "v1.33.1", pulseGlyph[0][0]} {
 		if !strings.Contains(dplain, want) {
 			t.Fatalf("deploy card lacks %q:\n%s", want, dplain)
 		}
@@ -80,12 +87,12 @@ func writeKindShot(t *testing.T, name string, m model) {
 
 func kindShotClusters(t *testing.T) model {
 	t.Helper()
-	return kindShotModel(t, false, 48)
+	return kindShotModel(t, false, 52)
 }
 
 func kindShotDeploy(t *testing.T) model {
 	t.Helper()
-	return kindShotModel(t, true, 48)
+	return kindShotModel(t, true, 52)
 }
 
 func kindShotSplit(t *testing.T) model {
@@ -93,7 +100,7 @@ func kindShotSplit(t *testing.T) model {
 	m := kindShotModel(t, false, 48)
 	m = pressSettle(t, m, "ctrl+a", "%")
 	m = open(t, m, "pods")
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 140, Height: 48})
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 140, Height: 52})
 	return next.(model)
 }
 
@@ -132,15 +139,18 @@ func kindShotModel(t *testing.T, deploy bool, height int) model {
 		"k2":  {"metallb", "sealed-secrets"},
 		"dev": {"metallb"},
 	}
+	seedKindUsageLog(&m, "k2", m.kindUsage["k2"], now())
+	seedKindUsageLog(&m, "dev", m.kindUsage["dev"], now())
 	if deploy {
 		m.kindJobs = map[string]*kindJob{"k2": {
 			name: "k2", status: "deploying", step: "creating cluster", cacheStart: "starting",
-			last: "Waiting ≤ 5m0s for control-plane = Ready", started: now().Add(-19 * time.Second),
-			create: true, op: kindOp{name: "k2", cache: true},
+			last: "Starting control-plane", started: now().Add(-19 * time.Second),
+			create: true, op: kindOp{name: "k2", cache: true, image: "kindest/node:v1.33.1"},
 		}}
-		m.vs.kindNodes["k2"] = kube.KindNodes{Planes: 1, Workers: 1, Total: 2, Version: "v1.33.1"}
+		m.vs.kindNodes["k2"] = kube.KindNodes{Planes: 0, Workers: 0, Total: 0}
 		m.kindPods["k2"] = kube.KindPods{}
 		m.kindUsage["k2"] = kube.KindUsage{}
+		delete(m.kindUsageLog, "k2")
 		m.kindCatalog["k2"] = nil
 	}
 	if path, ok := m.kindKubeconfigFor("k2"); ok {
@@ -155,4 +165,22 @@ func kindShotModel(t *testing.T, deploy bool, height int) model {
 		m.context = kube.KindContext("k2")
 	}
 	return m
+}
+
+func seedKindUsageLog(m *model, name string, u kube.KindUsage, end time.Time) {
+	if !u.OK {
+		return
+	}
+	n := 13
+	step := 2 * time.Minute
+	for i := 0; i < n; i++ {
+		frac := float64(i) / float64(n-1)
+		su := u
+		su.CPU = u.CPU * (0.35 + 0.65*frac)
+		su.MemUsed = int64(float64(u.MemUsed) * (0.45 + 0.55*frac))
+		if u.MemPct > 0 {
+			su.MemPct = u.MemPct * (0.45 + 0.55*frac)
+		}
+		m.noteKindUsage(name, su, end.Add(-time.Duration(n-1-i)*step))
+	}
 }

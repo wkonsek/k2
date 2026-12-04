@@ -152,9 +152,9 @@ func (m model) kindProxyContent(selected bool, inner int) []string {
 	}
 	var title string
 	if selected {
-		title = pulseSelStyle.Render(name)
+		title = pulseSelStyle.Bold(true).Render(name)
 	} else {
-		title = titleStyle.Render(name)
+		title = titleStyle.Bold(true).Render(name)
 	}
 	badge := warnStyle.Render(kindIconProxy + " " + kindProxyBadge)
 	title = kindJoinRight(title, badge, inner, lipgloss.Width(badge)+kindTileSafe)
@@ -206,7 +206,7 @@ func (m model) renderKindProxy(selected bool, width int) string {
 		}
 		padded[i] = " " + padVisual(line, inner)
 	}
-	return kindPaintCard(padded, width, kindProxyTone(m), selected)
+	return kindPaintCard(padded, width, kindProxyTone(m), selected, true)
 }
 
 func (m model) kindProxyBusyMsg() (tea.Model, tea.Cmd) {

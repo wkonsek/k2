@@ -30,23 +30,25 @@ func TestKindCPUCoresAndHostBar(t *testing.T) {
 		cpus int
 		pct  float64
 		text string
-		bar  string
 		tone string
 	}{
-		{"single core", 1, 100, "CPU  1.0c (100%)", "■■■■■", "err"},
-		{"multi core", 20, 139, "CPU  1.4c (7%)", "■□□□□", "ok"},
-		{"idle", 20, 20, "CPU  0.2c (1%)", "■□□□□", "ok"},
-		{"warm", 8, 600, "CPU  6.0c (75%)", "■■■■□", "warn"},
-		{"high load", 20, 1900, "CPU  19.0c (95%)", "■■■■■", "err"},
+		{"single core", 1, 100, "CPU  1.0c (100%)", "err"},
+		{"multi core", 20, 139, "CPU  1.4c (7%)", "ok"},
+		{"idle", 20, 20, "CPU  0.2c (1%)", "ok"},
+		{"warm", 8, 600, "CPU  6.0c (75%)", "warn"},
+		{"high load", 20, 1900, "CPU  19.0c (95%)", "err"},
 	}
 	for _, c := range cases {
 		raw, plain := kindCPULine(t, c.cpus, c.pct)
 		style := map[string]lipgloss.Style{"ok": okStyle, "warn": warnStyle, "err": errStyle}[c.tone]
-		if !strings.HasPrefix(plain, c.text+"  "+c.bar) {
-			t.Fatalf("%s: line %q, want %q", c.name, plain, c.text+"  "+c.bar)
+		if !strings.HasPrefix(strings.TrimSpace(plain), c.text) {
+			t.Fatalf("%s: line %q, want %q", c.name, plain, c.text)
 		}
-		if !strings.Contains(raw, style.Render(c.bar)) {
-			t.Fatalf("%s: wrong bar colour %q", c.name, raw)
+		if strings.Contains(plain, "■") || strings.Contains(plain, "□") {
+			t.Fatalf("%s: square meter still present %q", c.name, plain)
+		}
+		if !strings.Contains(raw, style.Render(c.text)) {
+			t.Fatalf("%s: wrong value colour %q", c.name, raw)
 		}
 		if strings.Contains(plain, "139%") {
 			t.Fatalf("%s: raw docker percent leaked %q", c.name, plain)

@@ -305,8 +305,9 @@ func TestKindProxyBorderMatchesClusters(t *testing.T) {
 			}
 		}
 	}
-	if colorBefore(m.renderKindProxy(false, 90), kindIconProxy) != sgr(th.Warn) {
-		t.Fatalf("badge color %q", colorBefore(m.renderKindProxy(false, 90), kindIconProxy))
+	raw := m.renderKindProxy(false, 90)
+	if !strings.Contains(raw, sgr(th.Warn)) || !strings.Contains(ansi.Strip(raw), kindIconProxy+" "+kindProxyBadge) {
+		t.Fatalf("proxy badge should use the warn tone:\n%s", ansi.Strip(raw))
 	}
 	sel := ansi.Strip(m.renderKindProxy(true, 90))
 	if !strings.Contains(sel, kindIconSel+"  ") {
