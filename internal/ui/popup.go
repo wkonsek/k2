@@ -199,10 +199,6 @@ func popupShadow(bg lipgloss.Color) lipgloss.Color {
 	return mixHex(bg, lipgloss.Color("#000000"), 1, 3)
 }
 
-func popupShadowGlyph(ch string, sh lipgloss.Color) string {
-	return lipgloss.NewStyle().Foreground(sh).Render(ch)
-}
-
 func popupPaint(title string, body []string, width int, hot bool) string {
 	if width < 6 {
 		width = 6
@@ -228,28 +224,12 @@ func popupPaint(title string, body []string, width int, hot bool) string {
 	if cardW < width {
 		solid := kindFillLine(" ", 1, sh)
 		for i, r := range rows {
-			if i == 0 {
-				continue
+			if i > 0 {
+				rows[i] = r + solid
 			}
-			if i == 1 {
-				rows[i] = r + popupShadowGlyph("▝", sh)
-				continue
-			}
-			rows[i] = r + solid
 		}
-		n := cardW - popupShadowInset + popupShadowExtend
-		var foot strings.Builder
-		foot.WriteString(strings.Repeat(overlaySkip, popupShadowInset))
-		if n >= 2 {
-			foot.WriteString(popupShadowGlyph("▖", sh))
-			if mid := n - 2; mid > 0 {
-				foot.WriteString(kindFillLine(strings.Repeat(" ", mid), mid, sh))
-			}
-			foot.WriteString(popupShadowGlyph("▗", sh))
-		} else if n == 1 {
-			foot.WriteString(solid)
-		}
-		rows = append(rows, foot.String())
+		n := cardW + 1 - popupShadowInset
+		rows = append(rows, strings.Repeat(overlaySkip, popupShadowInset)+kindFillLine(strings.Repeat(" ", max(n, 1)), max(n, 1), sh))
 	}
 	return strings.Join(rows, "\n")
 }

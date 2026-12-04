@@ -68,23 +68,8 @@ func TestPopupShadowStaysOnScreen(t *testing.T) {
 	if cardLeft < 0 {
 		t.Fatalf("card left not found:\n%s", lines[title])
 	}
-	foot := -1
-	for i := title + 1; i < len(lines); i++ {
-		if strings.Contains(lines[i], "▖") {
-			foot = i
-			break
-		}
-	}
-	if foot < 0 {
-		t.Fatalf("bottom shadow not found:\n%s", plain)
-	}
-	start := visualIndex(lines[foot], "▖")
-	if start != cardLeft+popupShadowInset {
-		t.Fatalf("bottom shadow starts at col %d, want card left %d + inset %d\n title %q\n foot  %q", start, cardLeft, popupShadowInset, lines[title], lines[foot])
-	}
-	end := visualIndex(lines[foot], "▗")
-	if end < start {
-		t.Fatalf("missing outer corner on foot: %q", lines[foot])
+	if strings.ContainsAny(plain, "▝▖▗▘") {
+		t.Fatalf("shadow should use full cells only:\n%s", plain)
 	}
 	for i, l := range lines {
 		if got := ansi.StringWidth(l); got > m.width {
@@ -123,24 +108,21 @@ func assertSlantShadow(t *testing.T, name, box string) {
 	for i, l := range lines {
 		plain[i] = strings.ReplaceAll(ansi.Strip(l), overlaySkip, " ")
 	}
-	if strings.ContainsAny(plain[0], "▝▖▗▘") {
-		t.Fatalf("%s: title row should have no shadow glyph:\n%s", name, plain[0])
-	}
-	if !strings.Contains(plain[1], "▝") {
-		t.Fatalf("%s: side shadow should start on the second row with ▝:\n%s", name, strings.Join(plain, "\n"))
-	}
-	foot := plain[len(plain)-1]
-	if !strings.Contains(foot, "▖") || !strings.Contains(foot, "▗") {
-		t.Fatalf("%s: bottom shadow should use ▖…▗, got %q", name, foot)
-	}
-	lead := visualIndex(foot, "▖")
-	if lead != popupShadowInset {
-		t.Fatalf("%s: bottom shadow starts at col %d, want inset %d: %q", name, lead, popupShadowInset, foot)
+	for i, l := range plain {
+		if strings.ContainsAny(l, "▝▖▗▘") {
+			t.Fatalf("%s: row %d has a quarter block:\n%s", name, i, strings.Join(plain, "\n"))
+		}
 	}
 	cardW := ansi.StringWidth(plain[0])
-	end := visualIndex(foot, "▗")
-	if end+1 != cardW+popupShadowExtend {
-		t.Fatalf("%s: bottom shadow ends at col %d, want card %d + extend %d: %q", name, end+1, cardW, popupShadowExtend, foot)
+	if w := ansi.StringWidth(plain[1]); w != cardW+1 {
+		t.Fatalf("%s: side shadow should start on the second row, width %d want %d", name, w, cardW+1)
+	}
+	raw := lines[len(lines)-1]
+	if !strings.HasPrefix(ansi.Strip(raw), strings.Repeat(overlaySkip, popupShadowInset)) {
+		t.Fatalf("%s: bottom shadow should start at inset %d: %q", name, popupShadowInset, raw)
+	}
+	if w := ansi.StringWidth(plain[len(plain)-1]); w != cardW+1 {
+		t.Fatalf("%s: bottom shadow ends at col %d, want %d", name, w, cardW+1)
 	}
 }
 
