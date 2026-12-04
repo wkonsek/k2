@@ -176,3 +176,61 @@ func joinChartRows(rows []string) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+func TestChartScaleKeepsSmallFluctuationsSmall(t *testing.T) {
+	lo, hi := chartScale(1.98, 2.02, 19.9)
+	if lo != 0 || hi < 19.8 {
+		t.Fatalf("10%% of capacity should scale 0..capacity, got %g..%g", lo, hi)
+	}
+	span := hi - lo
+	if (2.02-1.98)/span > 0.05 {
+		t.Fatalf("1.98..2.02 of 19.9 filled too much of the axis (%g..%g)", lo, hi)
+	}
+	lo1, hi1 := chartScale(1.98, 1.98, 19.9)
+	lo2, hi2 := chartScale(1.98, 2.02, 19.9)
+	if lo1 != lo2 || hi1 != hi2 {
+		t.Fatalf("a tiny step must keep the same axis: %g..%g vs %g..%g", lo1, hi1, lo2, hi2)
+	}
+	lo, hi = chartScale(0.10, 0.10, 20)
+	if lo != 0 || hi != 20 {
+		t.Fatalf("flat 0.5%% should stay 0..capacity, got %g..%g", lo, hi)
+	}
+}
+
+func TestPulseChartNearConstantDoesNotFill(t *testing.T) {
+	end := time.Date(2026, 12, 3, 22, 50, 0, 0, time.Local)
+	start := end.Add(-time.Hour)
+	base := []pulseSample{
+		{at: end.Add(-8 * time.Second), cpuUsed: 1.98, cpuOf: 19.9, ok: true},
+		{at: end.Add(-4 * time.Second), cpuUsed: 1.98, cpuOf: 19.9, ok: true},
+	}
+	steady := append([]pulseSample{}, base...)
+	steady = append(steady, pulseSample{at: end, cpuUsed: 1.98, cpuOf: 19.9, ok: true})
+	wiggle := append([]pulseSample{}, base...)
+	wiggle = append(wiggle, pulseSample{at: end, cpuUsed: 2.02, cpuOf: 19.9, ok: true})
+
+	h := 8
+	a := pulseChartBars(steady, start, end, true, 40, h, lipgloss.NewStyle())
+	b := pulseChartBars(wiggle, start, end, true, 40, h, lipgloss.NewStyle())
+	if len(a) != h || len(b) != h {
+		t.Fatalf("rows %d %d", len(a), len(b))
+	}
+	for i := 0; i < h/2; i++ {
+		if countBars(stripChartRow(a[i])) != 0 || countBars(stripChartRow(b[i])) != 0 {
+			t.Fatalf("near-constant 10%% usage filled the chart:\nsteady:\n%s\nwiggle:\n%s", joinChartRows(a), joinChartRows(b))
+		}
+	}
+	if countBars(stripChartRow(a[h-1])) == 0 || countBars(stripChartRow(b[h-1])) == 0 {
+		t.Fatalf("expected a low bar for 10%% usage:\n%s\n%s", joinChartRows(a), joinChartRows(b))
+	}
+}
+
+func TestPulseSparkTinyStepStaysSmall(t *testing.T) {
+	s := pulseSpark([]int{12, 12, 13, 12}, 8)
+	if strings.ContainsRune(s, '▁') && strings.ContainsRune(s, '▅') {
+		t.Fatalf("a one-count step should not span the full spark: %q", s)
+	}
+	if !strings.ContainsAny(s, "▁▂▃▄▅") {
+		t.Fatalf("spark should still show a mark: %q", s)
+	}
+}

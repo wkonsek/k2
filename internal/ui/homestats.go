@@ -11,7 +11,7 @@ import (
 type homeStat struct {
 	pods, ready                      int
 	nodes, nodeReady                 int
-	cpuUsed, memUsed                 float64
+	cpuUsed, memUsed, cpuOf, memOf   float64
 	havePods, haveNodes, haveMetrics bool
 	at                               time.Time
 	loading                          bool
@@ -92,6 +92,14 @@ func fetchHomeStat(k kube.Client, kc, ctx, ns string) homeStat {
 	if nodes, err := k.Objects(kc, ctx, "nodes", ""); err == nil {
 		st.haveNodes = true
 		objs = append(objs, nodes...)
+		for _, o := range nodes {
+			if v, ok := kube.ParseCPU(o.Str("status", "allocatable", "cpu")); ok {
+				st.cpuOf += v
+			}
+			if v, ok := kube.ParseMem(o.Str("status", "allocatable", "memory")); ok {
+				st.memOf += v
+			}
+		}
 	}
 	if len(objs) > 0 {
 		p := kube.BuildPulse(objs, nil, nil)
@@ -139,7 +147,7 @@ func (m *model) noteHomeSample(key string, st homeStat, at time.Time) {
 	if !st.haveMetrics {
 		return
 	}
-	s := pulseSample{at: at, cpuUsed: st.cpuUsed, memUsed: st.memUsed, ok: true}
+	s := pulseSample{at: at, cpuUsed: st.cpuUsed, cpuOf: st.cpuOf, memUsed: st.memUsed, memOf: st.memOf, ok: true}
 	if m.homeLog == nil {
 		m.homeLog = map[string][]pulseSample{}
 	}

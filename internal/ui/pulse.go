@@ -470,18 +470,21 @@ func pulseSpark(vals []int, width int) string {
 	}
 	var b strings.Builder
 	n := len(vals)
-	flat := minV == maxV
-	span := maxV - minV
+	lo, hi, flat := sparkScale(minV, maxV)
+	span := hi - lo
 	for i := 0; i < width; i++ {
 		idx := 0
 		if n > 1 {
 			idx = i * (n - 1) / max(1, width-1)
 		}
-		if flat {
+		if flat || span <= 0 {
 			b.WriteRune('▁')
 			continue
 		}
-		level := (vals[idx] - minV) * (len(blocks) - 1) / span
+		level := (vals[idx] - lo) * (len(blocks) - 1) / span
+		if vals[idx] > lo && level < 1 {
+			level = 1
+		}
 		if level < 0 {
 			level = 0
 		}
@@ -800,6 +803,73 @@ func pulseSampleValue(s pulseSample, cpu bool) (used, of float64) {
 	return s.memUsed, s.memOf
 }
 
+func chartScale(minV, maxV, of float64) (lo, hi float64) {
+	if maxV < minV {
+		minV, maxV = maxV, minV
+	}
+	if minV < 0 {
+		minV = 0
+	}
+	obs := maxV - minV
+	minSpan := 0.0
+	if of > 0 {
+		minSpan = of * 0.1
+	}
+	if minSpan <= 0 {
+		minSpan = max(maxV, 1) * 0.1
+	}
+	if minSpan <= 0 {
+		minSpan = 1
+	}
+	span := obs
+	if span > 0 {
+		span *= 1.4
+	}
+	if span < minSpan {
+		span = minSpan
+	}
+	if of > 0 && (obs <= minSpan || minV <= of*0.15) {
+		hi = of
+		if maxV > hi {
+			hi = maxV
+		}
+		return 0, hi
+	}
+	lo = minV - (span-obs)/2
+	hi = lo + span
+	if lo < 0 {
+		lo = 0
+		hi = max(span, maxV)
+	}
+	if hi <= lo {
+		hi = lo + minSpan
+	}
+	return lo, hi
+}
+
+func sparkScale(minV, maxV int) (lo, hi int, flat bool) {
+	if maxV < minV {
+		minV, maxV = maxV, minV
+	}
+	if minV == maxV {
+		return minV, maxV, true
+	}
+	obs := maxV - minV
+	minSpan := max(obs, max(2, (maxV+9)/10))
+	lo = maxV - minSpan
+	if minV < lo {
+		lo = minV
+	}
+	if lo < 0 {
+		lo = 0
+	}
+	hi = lo + minSpan
+	if maxV > hi {
+		hi = maxV
+	}
+	return lo, hi, false
+}
+
 func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, height int, st lipgloss.Style) []string {
 	if width < 1 || height < 1 {
 		return nil
@@ -810,13 +880,13 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 	}
 	vals := make([]float64, width)
 	filled := make([]bool, width)
-	minV, maxV := 0.0, 0.0
+	minV, maxV, of := 0.0, 0.0, 0.0
 	n := 0
 	for _, s := range hist {
 		if !s.ok {
 			continue
 		}
-		used, _ := pulseSampleValue(s, cpu)
+		used, cap := pulseSampleValue(s, cpu)
 		if used < 0 {
 			used = 0
 		}
@@ -844,20 +914,12 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 		if n == 0 || used > maxV {
 			maxV = used
 		}
+		if cap > of {
+			of = cap
+		}
 		n++
 	}
-	flat := n == 0 || maxV-minV <= 1e-12 || maxV-minV <= max(maxV, 1)*0.02
-	lo, hi := minV, maxV
-	if !flat {
-		pad := (maxV - minV) * 0.2
-		lo, hi = minV-pad, maxV+pad
-		if lo < 0 && minV >= 0 {
-			lo = minV - pad
-			if lo < 0 && minV == 0 {
-				lo = 0
-			}
-		}
-	}
+	lo, hi := chartScale(minV, maxV, of)
 	blocks := []rune(" ▁▂▃▄▅▆▇█")
 	rows := make([]string, height)
 	steps := height * 8
@@ -870,9 +932,7 @@ func pulseChartBars(hist []pulseSample, start, end time.Time, cpu bool, width, h
 				continue
 			}
 			var h int
-			if flat {
-				h = 1
-			} else if hi > lo {
+			if hi > lo {
 				h = int((vals[x]-lo)/(hi-lo)*float64(steps) + 0.5)
 				if vals[x] > lo && h < 1 {
 					h = 1

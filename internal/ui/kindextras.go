@@ -184,7 +184,11 @@ func (m *model) noteKindUsage(name string, u kube.KindUsage, at time.Time) {
 	if at.IsZero() {
 		at = now()
 	}
-	s := pulseSample{at: at, cpuUsed: u.CPU, memUsed: float64(u.MemUsed), ok: true}
+	var memOf float64
+	if u.MemPct > 0 && u.MemUsed > 0 {
+		memOf = float64(u.MemUsed) * 100 / u.MemPct
+	}
+	s := pulseSample{at: at, cpuUsed: u.CPU, cpuOf: float64(hostCPUs()), memUsed: float64(u.MemUsed), memOf: memOf, ok: true}
 	if m.kindUsageLog == nil {
 		m.kindUsageLog = map[string][]pulseSample{}
 	}
