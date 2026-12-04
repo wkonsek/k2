@@ -81,3 +81,19 @@ func TestTLSTileFiltersExpiringCerts(t *testing.T) {
 		t.Fatalf("failIDs %v", nm.vs.failIDs)
 	}
 }
+
+func TestVersionAndAgeTilesOpenNodes(t *testing.T) {
+	end := time.Date(2026, 12, 3, 22, 40, 0, 0, time.Local)
+	for _, id := range []string{"version", "age"} {
+		m := pulseShotModel(t, shopPulse(), "shop", end)
+		selectPulseTile(t, &m, id)
+		next, _ := m.openPulseTile()
+		nm, ok := next.(model)
+		if !ok {
+			t.Fatalf("%s: model %T", id, next)
+		}
+		if nm.stage != "res" || nm.kind != "nodes" {
+			t.Fatalf("%s: stage=%s kind=%s", id, nm.stage, nm.kind)
+		}
+	}
+}

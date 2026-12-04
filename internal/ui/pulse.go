@@ -482,10 +482,20 @@ func pulseClusterColCount(width, n int) int {
 		maxCols = 10
 	}
 	if n <= maxCols {
+		if n == 10 && maxCols >= 5 {
+			return 5
+		}
 		return n
 	}
 	if n == 10 && maxCols >= 5 {
 		return 5
+	}
+	half := (n + 1) / 2
+	if maxCols >= half && half > 1 {
+		return half
+	}
+	if n%maxCols == 1 && maxCols > 1 {
+		return maxCols - 1
 	}
 	return maxCols
 }

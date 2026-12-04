@@ -9,7 +9,7 @@ import (
 
 var pulseGlyph = [10][3]string{
 	{"╭──╮", "│  │", "╰──╯"},
-	{"  ┐ ", "  │ ", "  ┴ "},
+	{"┐", "│", "┴"},
 	{"┌──┐", "┌──┘", "└──┘"},
 	{"┌──┐", " ──┤", "└──┘"},
 	{"┐  ┐", "└──┤", "   ┘"},
@@ -62,6 +62,7 @@ func pulseNumber(n int, rows int) []string {
 		if out[r] == "" {
 			out[r] = live[r]
 		}
+		out[r] = " " + out[r] + " "
 	}
 	if rows > 0 && rows < 3 {
 		return out[:rows]

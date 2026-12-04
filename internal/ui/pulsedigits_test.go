@@ -237,3 +237,82 @@ func ansiStrip(s string) string {
 	}
 	return b.String()
 }
+
+func TestPulseNumberHasSymmetricMargin(t *testing.T) {
+	for _, n := range []int{0, 1, 2, 4, 7, 10, 11, 12, 21, 26} {
+		lines := pulseNumber(n, 3)
+		w := pulseNumberWidth(n, 3)
+		if w < 3 {
+			t.Fatalf("%d: width %d", n, w)
+		}
+		for r, line := range lines {
+			if lipgloss.Width(line) != w {
+				t.Fatalf("%d row %d width %d want %d: %q", n, r, lipgloss.Width(line), w, line)
+			}
+			runes := []rune(line)
+			if len(runes) < 2 || runes[0] != ' ' || runes[len(runes)-1] != ' ' {
+				t.Fatalf("%d row %d want 1-space margins: %q", n, r, line)
+			}
+		}
+	}
+	one := pulseNumber(1, 3)
+	if lipgloss.Width(one[0]) != 3 || strings.TrimSpace(one[0]) != "┐" {
+		t.Fatalf("lone 1 should be centered in 3 cols: %q", one)
+	}
+	ten := pulseNumber(10, 3)
+	if !strings.HasPrefix(strings.TrimSpace(ten[0]), "┐") {
+		t.Fatalf("10 should start with a tight 1: %q", ten)
+	}
+}
+
+func TestPulseClusterColCountWrapsEvenly(t *testing.T) {
+	cases := []struct{ width, n, want int }{
+		{140, 10, 5},
+		{80, 10, 5},
+		{140, 11, 6},
+		{80, 11, 6},
+		{140, 9, 9},
+		{80, 9, 5},
+		{60, 11, 4},
+		{40, 8, 3},
+	}
+	for _, c := range cases {
+		if got := pulseClusterColCount(c.width, c.n); got != c.want {
+			t.Errorf("%d tiles @ %d: cols %d, want %d", c.n, c.width, got, c.want)
+		}
+	}
+}
+
+func TestPulseClusterLayoutVariableTiles(t *testing.T) {
+	full := clusterPulse(time.Date(2026, 12, 3, 22, 40, 0, 0, time.UTC)).Tiles()
+	if len(full) < 11 {
+		t.Fatalf("full access tiles %d", len(full))
+	}
+	restricted := kube.ClusterPulse{
+		Fetched: true, Version: "v1.29.3",
+		ReadyzKnown: true, Readyz: true,
+		Operators: true, OpKnown: false,
+	}.Tiles()
+	hasAge := false
+	for _, tle := range restricted {
+		if tle.ID == "age" {
+			hasAge = true
+		}
+	}
+	if hasAge {
+		t.Fatal("restricted pulse should hide the age tile")
+	}
+	for _, tiles := range [][]kube.PulseTile{full, restricted} {
+		for _, width := range []int{40, 60, 80, 100, 140} {
+			lines, cols := layoutClusterTiles(tiles, width, 20, 0, nil)
+			if cols < 1 || len(lines) == 0 {
+				t.Fatalf("n=%d width %d: empty", len(tiles), width)
+			}
+			for i, line := range lines {
+				if w := lipgloss.Width(line); w != width {
+					t.Fatalf("n=%d width %d line %d is %d: %q", len(tiles), width, i, w, line)
+				}
+			}
+		}
+	}
+}

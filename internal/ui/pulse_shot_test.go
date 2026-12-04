@@ -207,7 +207,7 @@ func TestPulseClusterRowShot(t *testing.T) {
 
 	m := pulseShotModel(t, shopPulse(), "shop", end)
 	plain := ansi.Strip(m.View())
-	for _, want := range []string{"Pulses(shop)", "Cluster", "Nodes", "CPU", "Memory", "warnings 1h", "restarts 1h", "pvc issues", "tls secrets < 30", "10d shop/api-tls", "API", "Operators", "v1.29.3", "BackOff", "13d"} {
+	for _, want := range []string{"Pulses(shop)", "Nodes", "CPU", "Memory", "warnings 1h", "restarts 1h", "pvc issues", "tls expiry", "10d shop/api-tls", "API", "Operators", "v1.29.3", "BackOff", "13d", "version", "age", "healthy"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("cluster pulse lacks %q:\n%s", want, plain)
 		}
@@ -215,6 +215,77 @@ func TestPulseClusterRowShot(t *testing.T) {
 	if dir := os.Getenv("K2_SHOT"); dir != "" {
 		if err := os.WriteFile(dir+"/k2-pulse-cluster.ansi", []byte(m.View()), 0o644); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func restrictedClusterPulse(end time.Time) kube.ClusterPulse {
+	return kube.ClusterPulse{
+		Fetched: true, At: end,
+		Version:   "v1.29.3",
+		Operators: true,
+		OpKnown:   false,
+	}
+}
+
+func TestPulseRestrictedRowRenders(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	end := time.Date(2026, 12, 3, 22, 40, 0, 0, time.Local)
+	old := now
+	now = func() time.Time { return end }
+	t.Cleanup(func() { now = old })
+
+	p := shopPulse()
+	p.Cluster = restrictedClusterPulse(end)
+	m := pulseShotModel(t, p, "shop", end)
+	plain := ansi.Strip(m.View())
+	for _, want := range []string{"Pulses(shop)", "version", "v1.29.3", "Nodes", "Operators", "unknown", "API"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("restricted pulse lacks %q:\n%s", want, plain)
+		}
+	}
+	ids := map[string]bool{}
+	for _, tle := range m.pulse.Cluster.Tiles() {
+		ids[tle.ID] = true
+	}
+	if ids["age"] {
+		t.Fatal("restricted pulse still has an age tile")
+	}
+	if !ids["operators"] || !ids["version"] {
+		t.Fatalf("restricted tiles %+v", ids)
+	}
+	for _, width := range []int{80, 100, 140} {
+		next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 40})
+		nm := next.(model)
+		view := ansi.Strip(nm.View())
+		for i, line := range strings.Split(view, "\n") {
+			if lipgloss.Width(line) > width {
+				t.Fatalf("width %d line %d is %d: %q", width, i, lipgloss.Width(line), line)
+			}
+		}
+		row := ""
+		for _, line := range strings.Split(view, "\n") {
+			if strings.Contains(line, "version") && strings.Contains(line, "Nodes") {
+				row = line
+				break
+			}
+		}
+		if row == "" || strings.Contains(row, "age") {
+			t.Fatalf("width %d: hidden age tile or missing version row:\n%s", width, view)
+		}
+	}
+	if dir := os.Getenv("K2_SHOT"); dir != "" {
+		full := pulseShotModel(t, shopPulse(), "shop", end)
+		narrow, _ := full.Update(tea.WindowSizeMsg{Width: 100, Height: 36})
+		for name, model := range map[string]model{
+			"k2-pulse-polish-full.ansi":       full,
+			"k2-pulse-polish-restricted.ansi": m,
+			"k2-pulse-polish-narrow.ansi":     narrow.(model),
+		} {
+			if err := os.WriteFile(dir+"/"+name, []byte(model.View()), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

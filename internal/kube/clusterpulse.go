@@ -372,21 +372,20 @@ func (p ClusterPulse) Tiles() []PulseTile {
 		return nil
 	}
 	var tiles []PulseTile
-	cluster := PulseTile{ID: "cluster", Label: "Cluster", Kind: "nodes", Stage: "res"}
-	if p.Since.IsZero() && p.Version == "" {
-		cluster.Unknown, cluster.Text = true, "-"
+	ver := PulseTile{ID: "version", Label: "version", Kind: "nodes", Stage: "res"}
+	if p.Version == "" {
+		ver.Unknown, ver.Text = true, "-"
 	} else {
-		if !p.Since.IsZero() {
-			cluster.Text = AgeAt(p.Since, p.atOrNow())
-		} else {
-			cluster.Text = p.Version
-		}
-		if p.Version != "" && !p.Since.IsZero() {
-			cluster.Caption = p.Version
-		}
-		cluster.Healthy, cluster.Total = 1, 1
+		ver.Text = p.Version
+		ver.Healthy, ver.Total = 1, 1
 	}
-	tiles = append(tiles, cluster)
+	tiles = append(tiles, ver)
+	if !p.Since.IsZero() {
+		age := PulseTile{ID: "age", Label: "age", Kind: "nodes", Stage: "res"}
+		age.Text = AgeAt(p.Since, p.atOrNow())
+		age.Healthy, age.Total = 1, 1
+		tiles = append(tiles, age)
+	}
 
 	nodes := PulseTile{ID: "nodes", Label: "Nodes", Kind: "nodes", Stage: "res", Main: p.NodeReady, Healthy: p.NodeReady, Total: p.Nodes, Fail: p.NodeNotReady + p.NodePressure, Names: append(append([]string{}, p.NotReadyNames...), p.PressureNames...)}
 	if !p.NodesKnown {
@@ -459,7 +458,7 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	}
 	tiles = append(tiles, pvc)
 
-	tls := PulseTile{ID: "tls", Label: "tls secrets < " + fmt.Sprint(CertSoonDays), Kind: "secrets", Stage: "res", Main: p.TLSExpiring, Names: p.TLSNames}
+	tls := PulseTile{ID: "tls", Label: "tls expiry < " + fmt.Sprint(CertSoonDays) + "d", Kind: "secrets", Stage: "res", Main: p.TLSExpiring, Names: p.TLSNames}
 	if !p.TLSKnown {
 		tls.Unknown, tls.Text = true, "-"
 		tls.Main = 0
@@ -477,11 +476,11 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	api := PulseTile{ID: "api", Label: "API"}
 	switch {
 	case !p.ReadyzKnown:
-		api.Unknown, api.Text = true, "-"
+		api.Unknown, api.Text = true, "unknown"
 	case p.Readyz:
-		api.Text, api.Healthy, api.Total, api.Caption = "ok", 1, 1, p.ReadyzDetail
+		api.Text, api.Healthy, api.Total, api.Caption = "healthy", 1, 1, p.ReadyzDetail
 	default:
-		api.Text, api.Fail, api.Total, api.Alert, api.Caption = "n", 1, 1, true, p.ReadyzDetail
+		api.Text, api.Fail, api.Total, api.Alert, api.Caption = "unhealthy", 1, 1, true, p.ReadyzDetail
 	}
 	tiles = append(tiles, api)
 

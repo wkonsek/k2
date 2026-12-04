@@ -534,12 +534,12 @@ Saved `:` commands, shared by every context. `:cmds <label, number or part of th
 ## Pulse (`:pulse`)
 
 A cluster health row and a 4x3 resource tile grid, refreshed every
-`ui.refresh_every` seconds. The cluster row shows uptime and the
-kube-apiserver version, nodes ready/total (pressure and NotReady flagged),
+`ui.refresh_every` seconds. The cluster row shows the kube-apiserver version and cluster age
+(the age tile hides when it cannot be read), nodes ready/total (pressure and NotReady flagged),
 CPU and memory requests vs actual usage (overcommit is marked), warning
 events in the last hour (`warnings 1h`) with the top reason, container restarts in the last
 hour (`restarts 1h`) with the worst pod, PVC Pending/Lost (`pvc issues`), TLS secrets expiring within 30
-days (`tls secrets < 30`, yellow even when due today), API `/readyz`, and on OpenShift, degraded or progressing
+days (`tls expiry < 30d`, yellow even when due today), API `/readyz`, and on OpenShift, degraded or progressing
 ClusterOperators. Tiles that the current RBAC cannot list degrade to a dash
 or hide. Below that: pods, deployments, statefulsets, daemonsets, jobs,
 cronjobs, persistent volumes, PVCs, HPAs, ingresses, network policies and

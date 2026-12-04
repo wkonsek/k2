@@ -109,8 +109,11 @@ func TestBuildClusterPulse(t *testing.T) {
 	for _, tle := range p.Tiles() {
 		got[tle.ID] = tle
 	}
-	if got["cluster"].Text != AgeAt(p.Since, now) || got["cluster"].Caption != "v1.29.3" {
-		t.Fatalf("cluster tile %+v", got["cluster"])
+	if got["version"].Text != "v1.29.3" || got["version"].Unknown {
+		t.Fatalf("version tile %+v", got["version"])
+	}
+	if got["age"].Text != AgeAt(p.Since, now) || got["age"].Unknown {
+		t.Fatalf("age tile %+v", got["age"])
 	}
 	if got["nodes"].Main != 2 || got["nodes"].Fail != 2 || !got["nodes"].Alert || !strings.Contains(got["nodes"].Caption, "pressure") {
 		t.Fatalf("nodes tile %+v", got["nodes"])
@@ -128,10 +131,10 @@ func TestBuildClusterPulse(t *testing.T) {
 		t.Fatalf("labels events=%q restarts=%q pvc=%q", got["events"].Label, got["restarts"].Label, got["pvcissues"].Label)
 	}
 	tlsTile := got["tls"]
-	if tlsTile.Label != "tls secrets < 30" || tlsTile.Main != 1 || tlsTile.Fail != 0 || !tlsTile.Alert || tlsTile.Caption != "10d shop/api-tls" {
+	if tlsTile.Label != "tls expiry < 30d" || tlsTile.Main != 1 || tlsTile.Fail != 0 || !tlsTile.Alert || tlsTile.Caption != "10d shop/api-tls" {
 		t.Fatalf("tls tile %+v", tlsTile)
 	}
-	if got["pvcissues"].Main != 1 || got["api"].Text != "ok" {
+	if got["pvcissues"].Main != 1 || got["api"].Text != "healthy" {
 		t.Fatalf("issue tiles %+v", got)
 	}
 	if got["operators"].Main != 1 || got["operators"].Caption != "authentication" {
@@ -154,14 +157,21 @@ func TestClusterTilesDegrade(t *testing.T) {
 	for _, tle := range p.Tiles() {
 		ids[tle.ID] = tle
 	}
-	for _, id := range []string{"cluster", "nodes", "cpu", "ram", "events", "restarts", "pvcissues", "tls", "api"} {
+	for _, id := range []string{"version", "nodes", "cpu", "ram", "events", "restarts", "pvcissues", "tls", "api"} {
 		tle, ok := ids[id]
 		if !ok {
 			t.Fatalf("missing %s", id)
 		}
-		if !tle.Unknown || tle.Text != "-" {
-			t.Fatalf("%s should hide behind a dash: %+v", id, tle)
+		want := "-"
+		if id == "api" {
+			want = "unknown"
 		}
+		if !tle.Unknown || tle.Text != want {
+			t.Fatalf("%s should be unknown: %+v", id, tle)
+		}
+	}
+	if _, ok := ids["age"]; ok {
+		t.Fatalf("age tile should hide when the cluster age is unknown")
 	}
 	if _, ok := ids["operators"]; ok {
 		t.Fatalf("operators should hide when the API is missing")
@@ -189,6 +199,27 @@ func TestClusterTilesDegrade(t *testing.T) {
 	}
 }
 
+func TestClusterTilesVersionWithoutAge(t *testing.T) {
+	p := BuildClusterPulse(ClusterPulseIn{
+		Version: "v1.29.3",
+		Readyz:  Readyz{OK: true, Known: true},
+		Now:     time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC),
+	})
+	ids := map[string]PulseTile{}
+	for _, tle := range p.Tiles() {
+		ids[tle.ID] = tle
+	}
+	if ids["version"].Text != "v1.29.3" || ids["version"].Unknown {
+		t.Fatalf("version %+v", ids["version"])
+	}
+	if _, ok := ids["age"]; ok {
+		t.Fatalf("age should hide when kube-system age is unknown: %+v", ids["age"])
+	}
+	if ids["api"].Text != "healthy" {
+		t.Fatalf("api %+v", ids["api"])
+	}
+}
+
 func TestClusterPulseReadyzAndRestartsFromEvents(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	events := mustItems(t, fmt.Sprintf(`
@@ -210,7 +241,7 @@ func TestClusterPulseReadyzAndRestartsFromEvents(t *testing.T) {
 			api = tle
 		}
 	}
-	if api.Text != "n" || !api.Alert {
+	if api.Text != "unhealthy" || !api.Alert {
 		t.Fatalf("api down %+v", api)
 	}
 }
@@ -267,9 +298,16 @@ func TestPulseHealthForbidden(t *testing.T) {
 	}
 	for _, tle := range p.Tiles() {
 		if tle.ID == "api" || tle.ID == "tls" || tle.ID == "operators" {
-			if !tle.Unknown || tle.Text != "-" {
+			want := "-"
+			if tle.ID == "api" {
+				want = "unknown"
+			}
+			if !tle.Unknown || tle.Text != want {
 				t.Fatalf("%s %+v", tle.ID, tle)
 			}
+		}
+		if tle.ID == "age" {
+			t.Fatalf("age tile should hide when forbidden: %+v", tle)
 		}
 	}
 }
