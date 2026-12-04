@@ -241,8 +241,8 @@ address pool from the kind Docker network.
 **Safe on production.** List production contexts under `prod:`:
 
 - those panes get a red border and ☠
-- every destructive action asks in a red popup that names the target and
-  context
+- every destructive action asks in a red, borderless card that names the
+  target and context
 - `enter` never confirms; only `y` does
 
 An entry is an exact name, a glob (`"*prod*"`, `"prod-*"`, `?` for one

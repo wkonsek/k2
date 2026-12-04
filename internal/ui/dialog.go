@@ -602,7 +602,7 @@ func (m model) dialogBox(width int) string {
 	for _, l := range lines {
 		body = append(body, strings.Split(ansi.Hardwrap(l, inner, true), "\n")...)
 	}
-	return drawBox(strings.Join(body, "\n"), width, len(body)+2, true, title, "", hot || d.danger)
+	return popupPaint(title, body, width, hot || d.danger)
 }
 
 func (m model) optionWindow() (start, end int) {

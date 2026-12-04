@@ -85,7 +85,7 @@ func TestThemeCommand(t *testing.T) {
 
 func boxHasRow(box, name string) bool {
 	for _, line := range strings.Split(box, "\n") {
-		row := strings.Trim(line, "│ ▸\t")
+		row := strings.Trim(line, "│▎ ▸\t")
 		if row == name {
 			return true
 		}

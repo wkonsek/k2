@@ -138,7 +138,7 @@ func TestPortForwardSuggestionCycle(t *testing.T) {
 		t.Fatalf("bad ports accepted: %q", m.pfMsg)
 	}
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "type local:remote") || !strings.Contains(view, "╭ ⇄ port-forward pod/web-1") {
+	if !strings.Contains(view, "type local:remote") || !strings.Contains(view, "⇄ port-forward pod/web-1") || !strings.Contains(view, kindEdge) {
 		t.Fatalf("popup view:\n%s", view)
 	}
 }

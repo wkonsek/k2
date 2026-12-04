@@ -182,6 +182,48 @@ func (m model) applyForward(msg fwdMsg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(m.notify(toneOK, "forward "+what), ownerCmd(m.k, msg.f))
 }
 
+func popupFill(hot bool) lipgloss.Color {
+	if hot {
+		return mixHex(th.Bg, th.Danger, 1, 7)
+	}
+	return mixHex(th.Bg, th.Accent, 1, 7)
+}
+
+func popupShadow(bg lipgloss.Color) lipgloss.Color {
+	return mixHex(bg, lipgloss.Color("#000000"), 1, 3)
+}
+
+func popupPaint(title string, body []string, width int, hot bool) string {
+	if width < 6 {
+		width = 6
+	}
+	tn := toneOK
+	if hot {
+		tn = toneErr
+	}
+	bg := popupFill(hot)
+	sh := popupShadow(bg)
+	cardW := width - 1
+	if cardW < 5 {
+		cardW = width
+	}
+	edge := kindEdgeStyle(tn, true).Background(bg).Render(kindEdge)
+	fillW := max(1, cardW-lipgloss.Width(kindEdge))
+	titleSt := kindEdgeStyle(tn, true).Bold(true)
+	rows := []string{edge + kindFillLine(titleSt.Render(clipLine(title, fillW)), fillW, bg)}
+	for _, line := range body {
+		rows = append(rows, edge+kindFillLine(line, fillW, bg))
+	}
+	rows = append(rows, edge+kindFillLine("", fillW, bg))
+	if cardW < width {
+		for i, r := range rows {
+			rows[i] = r + kindFillLine(" ", 1, sh)
+		}
+		rows = append(rows, kindFillLine(strings.Repeat(" ", width), width, sh))
+	}
+	return strings.Join(rows, "\n")
+}
+
 func (m model) popupBox(width int) string {
 	inner := width - 4
 	hot := m.cfg.IsProd(m.context)
@@ -226,7 +268,7 @@ func (m model) popupBox(width int) string {
 	for _, l := range lines {
 		body = append(body, strings.Split(ansi.Hardwrap(l, inner, true), "\n")...)
 	}
-	return drawBox(strings.Join(body, "\n"), width, len(body)+2, true, title, "", hot)
+	return popupPaint(title, body, width, hot)
 }
 
 func (m model) popupRect() (x, y, w int) {
