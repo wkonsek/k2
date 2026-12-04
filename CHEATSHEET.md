@@ -356,23 +356,28 @@ one other kind cluster still has a kubeconfig, the pane switches to it.
 After MetalLB installs on a `kind-*` cluster, k2 applies an
 IPAddressPool + L2Advertisement from the kind Docker network subnet.
 
-Clusters show as full-width cards stacked in one column (name, square
-status, uptime, a Kubernetes version line, control-plane and worker
-counts, a background pod count, CPU as cores + share of host CPUs
-(`1.4c (7%)`, bar and color follow that share), RAM usage + percent
-+ bar, installed catalog charts wrapped across lines, a `⇄ registry proxy`
-or `⇄ direct` row when the node's containerd drop-in can be read (omitted if
-unknown), kubeconfig). On a
-wide pane, k8s / nodes / pods sit on the left and CPU / RAM on the right;
-a narrow pane stacks those rows. The list scrolls if more cards are open
-than fit. The active cluster shows `⬢ active` next to its name on the left of
-the name line, and a filled hexagon (`⬢`) in the top-right corner, one
-space from the border; other cards show just the name on the left and an
-empty hexagon (`⬡`) on the right. `r` refreshes the list immediately, including pod counts. Re-opening the
+Clusters show as full-width cards stacked in one column, in the pulse
+style: a tinted background, no border, thin digits for control-plane,
+worker and pod counts, and thin health bars for nodes and pods. Unhealthy
+or stopped cards turn yellow or red; the selected card uses the pulse
+accent on the name. Each card also has square status, uptime, a Kubernetes
+version line, CPU as cores + share of host CPUs (`1.4c (7%)`, bar and
+color follow that share), RAM usage + percent + bar, installed catalog
+charts wrapped across lines, a `⇄ registry proxy` or `⇄ direct` row when
+the node's containerd drop-in can be read (omitted if unknown), and the
+kubeconfig. On a wide pane, k8s sits with CPU / RAM on one line; a narrow
+pane stacks those rows, and a very narrow pane falls back to text counts.
+The list scrolls if more cards are open than fit. The active cluster shows
+`⬢ active` next to its name on the left of the name line, and a filled
+hexagon (`⬢`) in the top-right corner, one space from the right edge;
+other cards show just the name on the left and an empty hexagon (`⬡`) on
+the right. `r` refreshes the list immediately, including pod counts. Re-opening the
 view shows the last snapshot at once; stats, pod counts and catalog
 charts otherwise refresh about every 15 seconds while the view is open.
-A new cluster appears as a `deploying` card as soon as create starts;
-`space` on a ready card uses that cluster in the pane. `enter` follows
+A new cluster appears as a `deploying` card as soon as create starts,
+with elapsed time, the current step (creating cluster, wiring registry,
+installing charts), registry cache state and the last log line, in the
+same style; `space` on a ready card uses that cluster in the pane. `enter` follows
 live control-plane logs (`docker logs --tail 200 -f
 <name>-control-plane`), or opens the job log of a deploying / failed /
 deleting cluster (auto-scrolls unless you move up; `esc` returns to the

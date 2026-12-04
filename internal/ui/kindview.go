@@ -472,12 +472,231 @@ func (m model) kindDeployCacheLine(t kindTile, width int) string {
 	return clipLine(st.Render(kindLabel(kindIconProxy, label)), width)
 }
 
+func kindCardTone(t kindTile) tone {
+	switch t.status {
+	case "failed":
+		return toneErr
+	case "stopped", "deploying", "deleting", "starting", "stopping":
+		return toneWarn
+	}
+	if t.nodes.Total > 0 && t.nodes.Running < t.nodes.Total {
+		fail := t.nodes.Total - t.nodes.Running
+		return pulseTileTone(kube.PulseTile{Healthy: t.nodes.Running, Total: t.nodes.Total, Fail: fail})
+	}
+	if t.status == "running" && t.pods.OK && t.pods.Total > 0 && t.pods.Running < t.pods.Total {
+		fail := t.pods.Total - t.pods.Running
+		return pulseTileTone(kube.PulseTile{Healthy: t.pods.Running, Total: t.pods.Total, Fail: fail})
+	}
+	return toneOK
+}
+
+func kindCardFill(tn tone, selected bool) lipgloss.Color {
+	bg := mixHex(th.Bg, th.Accent, 1, 12)
+	switch tn {
+	case toneWarn:
+		bg = mixHex(th.Bg, th.Warn, 1, 10)
+	case toneErr:
+		bg = mixHex(th.Bg, th.Danger, 1, 10)
+	case toneMuted:
+		bg = mixHex(th.Bg, th.Muted, 1, 14)
+	}
+	if selected {
+		bg = mixHex(th.Bg, th.Accent, 1, 10)
+		switch tn {
+		case toneWarn:
+			bg = mixHex(th.Bg, th.Warn, 1, 9)
+		case toneErr:
+			bg = mixHex(th.Bg, th.Danger, 1, 9)
+		}
+	}
+	return bg
+}
+
+func kindPaintCard(lines []string, width int, tn tone, selected bool) string {
+	if width < 1 {
+		width = 1
+	}
+	bg := lipgloss.NewStyle().Background(kindCardFill(tn, selected))
+	out := []string{bg.Render(strings.Repeat(" ", width))}
+	for _, line := range lines {
+		if lipgloss.Width(line) > width {
+			line = clipLine(line, width)
+		}
+		out = append(out, bg.Render(padVisual(line, width)))
+	}
+	out = append(out, bg.Render(strings.Repeat(" ", width)))
+	return strings.Join(out, "\n")
+}
+
+func kindNodeCounts(t kindTile) (cp, wr int) {
+	cp, wr = t.nodes.Planes, t.nodes.Workers
+	if cp == 0 && wr == 0 && t.nodes.Total > 0 {
+		cp = t.nodes.Total
+	}
+	return
+}
+
+func (m model) kindCountTiles(t kindTile) []kube.PulseTile {
+	cp, wr := kindNodeCounts(t)
+	pods := kube.PulseTile{ID: "pods", Label: "pods"}
+	if t.status == "running" && t.pods.OK {
+		pods.Main, pods.Healthy, pods.Total = t.pods.Total, t.pods.Running, t.pods.Total
+		if t.pods.Running < t.pods.Total {
+			pods.Fail = t.pods.Total - t.pods.Running
+		}
+	}
+	return []kube.PulseTile{
+		{ID: "control-plane", Label: "control-plane", Main: cp},
+		{ID: "workers", Label: "workers", Main: wr},
+		pods,
+	}
+}
+
+func kindCountMode(inner int) (digits, bars bool, tileW int) {
+	switch {
+	case inner >= 3*12+2:
+		return true, true, (inner - 2) / 3
+	case inner >= 3*9+2:
+		return true, false, (inner - 2) / 3
+	default:
+		return false, false, 0
+	}
+}
+
+func kindDashTile(width int, label string, selected bool) []string {
+	if width < 1 {
+		width = 1
+	}
+	fill := pulseFillStyle(toneMuted, selected)
+	numW := width
+	if numW > 6 {
+		numW = 6
+	}
+	if numW < 1 {
+		numW = 1
+	}
+	padL := max(0, (width-numW)/2)
+	var out []string
+	for r := 0; r < 3; r++ {
+		cell := strings.Repeat(" ", numW)
+		if r == 1 {
+			cell = centerText("—", numW)
+		}
+		out = append(out, padVisual(strings.Repeat(" ", padL)+fill.Render(cell), width))
+	}
+	lab := centerText(label, width)
+	if selected {
+		out = append(out, pulseSelStyle.Render(lab))
+	} else {
+		out = append(out, dimStyle.Render(lab))
+	}
+	for i, line := range out {
+		if lipgloss.Width(line) > width {
+			line = clipLine(line, width)
+		}
+		out[i] = padVisual(line, width)
+	}
+	return out
+}
+
+func (m model) kindDigitRows(t kindTile, inner int, tileW int) []string {
+	tiles := m.kindCountTiles(t)
+	gap := 1
+	extra := inner - tileW*len(tiles) - gap*(len(tiles)-1)
+	var bodies [][]string
+	var ws []int
+	for i, tile := range tiles {
+		w := tileW
+		if i < extra {
+			w++
+		}
+		if w < 8 {
+			w = max(8, tileW)
+		}
+		if tile.ID == "pods" && tile.Total == 0 {
+			bodies = append(bodies, kindDashTile(w, tile.Label, false))
+		} else {
+			bodies = append(bodies, renderPulseTile(tile, pulseTileExtra{}, w, false, false, false, 0))
+		}
+		ws = append(ws, w)
+	}
+	h := 0
+	for _, body := range bodies {
+		if len(body) > h {
+			h = len(body)
+		}
+	}
+	var lines []string
+	for r := 0; r < h; r++ {
+		var b strings.Builder
+		for j, body := range bodies {
+			if j > 0 {
+				b.WriteString(" ")
+			}
+			line := ""
+			if r < len(body) {
+				line = body[r]
+			}
+			b.WriteString(padVisual(line, ws[j]))
+		}
+		lines = append(lines, padVisual(b.String(), inner))
+	}
+	return lines
+}
+
+func (m model) kindHealthRows(t kindTile, inner int) []string {
+	if inner < 12 {
+		return nil
+	}
+	var lines []string
+	if t.nodes.Total > 0 {
+		nt := kube.PulseTile{ID: "nodes", Label: "nodes", Main: t.nodes.Total, Healthy: t.nodes.Running, Total: t.nodes.Total, Fail: max(0, t.nodes.Total-t.nodes.Running)}
+		tn := pulseTileTone(nt)
+		if t.status == "stopped" {
+			tn = toneWarn
+		}
+		barW := min(inner, max(12, inner/2))
+		cap := "nodes " + strconv.Itoa(t.nodes.Running) + "/" + strconv.Itoa(t.nodes.Total)
+		lines = append(lines, clipLine(pulseHealthBar(nt, barW, tn)+"  "+dimStyle.Render(cap), inner))
+	}
+	if t.status == "running" && t.pods.OK && t.pods.Total > 0 {
+		pt := kube.PulseTile{ID: "pods", Label: "pods", Main: t.pods.Total, Healthy: t.pods.Running, Total: t.pods.Total, Fail: max(0, t.pods.Total-t.pods.Running)}
+		barW := min(inner, max(12, inner/2))
+		cap := "pods " + t.pods.Label()
+		lines = append(lines, clipLine(pulseHealthBar(pt, barW, pulseTileTone(pt))+"  "+dimStyle.Render(cap), inner))
+	}
+	return lines
+}
+
+func (m model) kindK8sLine(t kindTile, inner int) string {
+	ver := t.nodes.Version
+	if ver == "" {
+		ver = "—"
+	}
+	return kindStatLine("k8s", ver, inner)
+}
+
+func (m model) kindCountAndHealth(t kindTile, inner int) []string {
+	var lines []string
+	digits, _, tileW := kindCountMode(inner)
+	if digits {
+		lines = append(lines, m.kindDigitRows(t, inner, tileW)...)
+	} else {
+		info := m.kindInfoLines(t, inner)
+		if len(info) > 1 {
+			lines = append(lines, info[1:]...)
+		}
+	}
+	return append(lines, m.kindHealthRows(t, inner)...)
+}
+
 func (m model) kindWideDetails(t kindTile, inner int) []string {
+	var lines []string
+	lines = append(lines, m.kindCountAndHealth(t, inner)...)
 	leftW := kindStatColWidth(inner)
-	info := m.kindInfoLines(t, leftW)
+	info := []string{m.kindK8sLine(t, leftW)}
 	side := m.kindSideLines(t, max(8, inner-leftW-kindStatGap))
 	n := max(len(info), len(side))
-	var lines []string
 	for i := 0; i < n; i++ {
 		left, right := "", ""
 		if i < len(info) {
@@ -493,7 +712,8 @@ func (m model) kindWideDetails(t kindTile, inner int) []string {
 
 func (m model) kindNarrowDetails(t kindTile, inner int) []string {
 	var lines []string
-	lines = append(lines, m.kindInfoLines(t, inner)...)
+	lines = append(lines, m.kindCountAndHealth(t, inner)...)
+	lines = append(lines, m.kindK8sLine(t, inner))
 	lines = append(lines, m.kindSideLines(t, inner)...)
 	return append(lines, m.kindExtraLines(t, inner)...)
 }
@@ -503,7 +723,12 @@ func (m model) kindTileContent(t kindTile, selected bool, inner int) []string {
 	if selected {
 		name = kindLabel(kindIconSel, t.name)
 	}
-	title := titleStyle.Render(name)
+	var title string
+	if selected {
+		title = pulseSelStyle.Render(name)
+	} else {
+		title = titleStyle.Render(name)
+	}
 	if t.active {
 		title = title + " " + keyStyle.Render(kindIconActive+" active")
 	}
@@ -545,16 +770,14 @@ func (m model) renderKindTile(t kindTile, selected bool, width, contentH int, li
 			lines = lines[:contentH]
 		}
 	}
-	border := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(th.Muted).
-		Width(inner)
-	if selected {
-		border = border.BorderForeground(th.Accent)
-	} else if t.status == "failed" {
-		border = border.BorderForeground(th.Danger)
+	padded := make([]string, len(lines))
+	for i, line := range lines {
+		if lipgloss.Width(line) > inner {
+			line = clipLine(line, inner)
+		}
+		padded[i] = " " + padVisual(line, inner)
 	}
-	return border.Render(strings.Join(lines, "\n"))
+	return kindPaintCard(padded, width, kindCardTone(t), selected)
 }
 
 func (m model) kindStatusIcon(status string) string {

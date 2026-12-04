@@ -214,7 +214,7 @@ func TestKindListView(t *testing.T) {
 			t.Fatalf("tiles lack %q:\n%s", want, view)
 		}
 	}
-	for _, want := range []string{"k8s            v1.33.1", "control-plane  1", "workers        0", "pods           14", kindIconKube + "  ~/.kube/k2"} {
+	for _, want := range []string{"k8s            v1.33.1", "control-plane", "workers", "pods", "nodes 1/1", "pods 14", kindIconKube + "  ~/.kube/k2"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("tile lines lack %q:\n%s", want, view)
 		}
@@ -782,11 +782,11 @@ func TestKindSelectedBorderDiffersFromActive(t *testing.T) {
 	if !strings.Contains(view, kindIconIdle) {
 		t.Fatalf("unselected tile should show the idle hexagon:\n%s", view)
 	}
-	if strings.ContainsAny(view, "┏┓┗┛╔╗╚╝") {
-		t.Fatalf("tiles should use rounded corners like the rest of k2:\n%s", view)
-	}
-	if !strings.Contains(view, "╭") {
-		t.Fatalf("tiles should use a rounded border:\n%s", view)
+	for _, line := range strings.Split(strings.TrimSpace(view), "\n") {
+		plain := strings.TrimSpace(line)
+		if strings.HasPrefix(plain, "╭") || strings.HasSuffix(plain, "╮") {
+			t.Fatalf("kind tiles should be borderless:\n%s", view)
+		}
 	}
 }
 
@@ -815,14 +815,14 @@ func TestKindUsageAndChartsOnTile(t *testing.T) {
 	m.kindCatalog = map[string][]string{"k2": {"metallb", "argocd"}}
 	m.stage = "kind"
 	view := ansi.Strip(m.kindBody(80))
-	for _, want := range []string{kindIconRunning, "running · up 2h", "k8s            v1.33.1", "control-plane  1", "workers        0", "pods           —", "CPU  0.04c (0.2%)", "■□□□□", "RAM  1.4 GiB (40%)", "■■□□□", kindIconCharts + "  metallb, argocd"} {
+	for _, want := range []string{kindIconRunning, "running · up 2h", "k8s            v1.33.1", "control-plane", "workers", "pods", "nodes 1/1", "CPU  0.04c (0.2%)", "■□□□□", "RAM  1.4 GiB (40%)", "■■□□□", kindIconCharts + "  metallb, argocd"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("tile lacks %q:\n%s", want, view)
 		}
 	}
 	m.kindPods = map[string]kube.KindPods{"k2": {Running: 12, Total: 14, OK: true}}
 	view = ansi.Strip(m.kindBody(80))
-	if !strings.Contains(view, "pods           12/14") {
+	if !strings.Contains(view, "pods 12/14") {
 		t.Fatalf("ready/total pods:\n%s", view)
 	}
 	m.kindCatalog["k2"] = nil
@@ -833,7 +833,7 @@ func TestKindUsageAndChartsOnTile(t *testing.T) {
 	m.vs.kindNodes["k2"] = kube.KindNodes{Planes: 1, Running: 0, Total: 1, Version: "v1.33.1"}
 	m.kindUsage = nil
 	view = ansi.Strip(m.kindBody(80))
-	if !strings.Contains(view, kindIconStopped) || !strings.Contains(view, "stopped") || !strings.Contains(view, "CPU  —") || !strings.Contains(view, "RAM  —") || !strings.Contains(view, "pods           —") {
+	if !strings.Contains(view, kindIconStopped) || !strings.Contains(view, "stopped") || !strings.Contains(view, "CPU  —") || !strings.Contains(view, "RAM  —") {
 		t.Fatalf("stopped tile:\n%s", view)
 	}
 }
@@ -927,10 +927,10 @@ func TestKindChartsWrapOnCard(t *testing.T) {
 	if strings.Contains(view, "…") {
 		t.Fatalf("catalog list should wrap, not ellipsize:\n%s", view)
 	}
-	if strings.Count(view, "╭") != 2 {
+	if strings.Count(view, "running · up 2h") != 2 {
 		t.Fatalf("expected 2 stacked cards:\n%s", view)
 	}
-	if strings.Index(view, "kube-prometheus-stack") > strings.Index(view, "│dev") && strings.Contains(view, "│dev") {
+	if i, j := strings.Index(view, "kube-prometheus-stack"), strings.Index(view, "dev"); i < 0 || j < 0 || i > j {
 		t.Fatalf("k2 card should appear above dev:\n%s", view)
 	}
 }
@@ -1346,7 +1346,7 @@ func TestKindPodsCmdAndCleanup(t *testing.T) {
 		t.Fatalf("pods %+v", m.kindPods)
 	}
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "pods           14") || !strings.Contains(view, "pods           12/14") {
+	if !strings.Contains(view, "pods 14") || !strings.Contains(view, "pods 12/14") {
 		t.Fatalf("tile pods:\n%s", view)
 	}
 	var saw bool
@@ -1436,11 +1436,15 @@ func TestKindCardsStackFullWidth(t *testing.T) {
 	wantW := kindCardWidth(80)
 	var top int
 	for _, line := range strings.Split(view, "\n") {
-		if strings.Contains(line, "╭") {
+		if ansi.StringWidth(line) == 0 {
+			continue
+		}
+		if got := ansi.StringWidth(line); got != wantW {
+			t.Fatalf("card line width %d want %d: %q", got, wantW, line)
+		}
+		plain := strings.TrimSpace(line)
+		if (strings.HasPrefix(plain, "k2") || strings.HasPrefix(plain, "dev") || strings.HasPrefix(plain, "lab") || strings.Contains(plain, kindIconSel+"  ")) && (strings.Contains(plain, kindIconIdle) || strings.Contains(plain, kindIconActive)) {
 			top++
-			if got := ansi.StringWidth(line); got != wantW {
-				t.Fatalf("card top width %d want %d: %q", got, wantW, line)
-			}
 		}
 	}
 	if top != 3 {

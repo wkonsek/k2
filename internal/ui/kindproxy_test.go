@@ -347,7 +347,7 @@ func TestKindProxyCardRendersDistinctFromClusters(t *testing.T) {
 	m := newTestModel(t, testEnv(t), &shell.Fake{})
 	m.kindProxy = kube.ProxyStatus{State: "running", StartedAt: now().Add(-3 * time.Hour), Registries: []string{"quay.io"}, CacheOK: true, CacheBytes: 3 << 20}
 	out := ansi.Strip(m.renderKindProxy(true, 90))
-	for _, want := range []string{"▸  k2-registry-proxy", "⇄ registry proxy", "up 3h", "3.0", "docker.io, quay.io", "http://k2-registry-proxy:3128/", "╭", "╯"} {
+	for _, want := range []string{"▸  k2-registry-proxy", "⇄ registry proxy", "up 3h", "3.0", "docker.io, quay.io", "http://k2-registry-proxy:3128/"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("card lacks %q:\n%s", want, out)
 		}
@@ -355,8 +355,8 @@ func TestKindProxyCardRendersDistinctFromClusters(t *testing.T) {
 	if strings.Contains(out, "control-plane  ") || strings.Contains(out, "⬡") {
 		t.Fatalf("proxy card looks like a cluster:\n%s", out)
 	}
-	if strings.ContainsAny(out, "╔╗╚╝═║") {
-		t.Fatalf("proxy card should use the single-line card border:\n%s", out)
+	if strings.ContainsAny(out, "╭╮╰╯") && strings.HasPrefix(strings.TrimSpace(out), "╭") {
+		t.Fatalf("proxy card should be borderless:\n%s", out)
 	}
 	for _, line := range strings.Split(out, "\n") {
 		if strings.Contains(line, "…") {

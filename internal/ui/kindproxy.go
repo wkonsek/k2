@@ -150,7 +150,12 @@ func (m model) kindProxyContent(selected bool, inner int) []string {
 	if selected {
 		name = kindLabel(kindIconSel, name)
 	}
-	title := titleStyle.Render(name)
+	var title string
+	if selected {
+		title = pulseSelStyle.Render(name)
+	} else {
+		title = titleStyle.Render(name)
+	}
 	badge := warnStyle.Render(kindIconProxy + " " + kindProxyBadge)
 	title = kindJoinRight(title, badge, inner, lipgloss.Width(badge)+kindTileSafe)
 	cache := "—"
@@ -181,16 +186,27 @@ func (m model) kindProxyContent(selected bool, inner int) []string {
 	return lines
 }
 
+func kindProxyTone(m model) tone {
+	if m.kindProxy.Running() {
+		return toneOK
+	}
+	if m.kindProxy.State == "exited" || m.kindProxy.State == "stopped" || !m.kindProxy.Exists() {
+		return toneWarn
+	}
+	return toneMuted
+}
+
 func (m model) renderKindProxy(selected bool, width int) string {
 	inner := max(8, width-2)
-	border := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(th.Muted).
-		Width(inner)
-	if selected {
-		border = border.BorderForeground(th.Accent)
+	lines := m.kindProxyContent(selected, inner)
+	padded := make([]string, len(lines))
+	for i, line := range lines {
+		if lipgloss.Width(line) > inner {
+			line = clipLine(line, inner)
+		}
+		padded[i] = " " + padVisual(line, inner)
 	}
-	return border.Render(strings.Join(m.kindProxyContent(selected, inner), "\n"))
+	return kindPaintCard(padded, width, kindProxyTone(m), selected)
 }
 
 func (m model) kindProxyBusyMsg() (tea.Model, tea.Cmd) {

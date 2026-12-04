@@ -295,16 +295,21 @@ func TestKindProxyBorderMatchesClusters(t *testing.T) {
 	f := kindProxyFake(t, []string{"lab"}, "running")
 	m := open(t, proxyModel(t, f), "kind")
 	m = selectKindTile(t, m, "lab")
-	proxy := m.renderKindProxy(false, 90)
-	cluster := m.renderKindTile(m.kindTileFor("lab"), false, 90, 0, nil)
-	want := sgr(th.Muted)
-	if colorBefore(proxy, "╭") != want || colorBefore(cluster, "╭") != want {
-		t.Fatalf("unselected borders differ: proxy %q cluster %q want %q", colorBefore(proxy, "╭"), colorBefore(cluster, "╭"), want)
+	proxy := ansi.Strip(m.renderKindProxy(false, 90))
+	cluster := ansi.Strip(m.renderKindTile(m.kindTileFor("lab"), false, 90, 0, nil))
+	for _, card := range []string{proxy, cluster} {
+		for _, line := range strings.Split(strings.TrimSpace(card), "\n") {
+			plain := strings.TrimSpace(line)
+			if strings.HasPrefix(plain, "╭") || strings.HasSuffix(plain, "╮") {
+				t.Fatalf("cards should be borderless:\n%s", card)
+			}
+		}
 	}
-	if colorBefore(proxy, kindIconProxy) != sgr(th.Warn) {
-		t.Fatalf("badge color %q", colorBefore(proxy, kindIconProxy))
+	if colorBefore(m.renderKindProxy(false, 90), kindIconProxy) != sgr(th.Warn) {
+		t.Fatalf("badge color %q", colorBefore(m.renderKindProxy(false, 90), kindIconProxy))
 	}
-	if colorBefore(m.renderKindProxy(true, 90), "╭") != sgr(th.Accent) {
-		t.Fatal("selected proxy border should be the accent")
+	sel := ansi.Strip(m.renderKindProxy(true, 90))
+	if !strings.Contains(sel, kindIconSel+"  ") {
+		t.Fatalf("selected proxy should use the pulse marker:\n%s", sel)
 	}
 }

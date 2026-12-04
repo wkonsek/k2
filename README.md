@@ -202,8 +202,11 @@ upgrade or roll back uses the helm CLI, when it's installed.
 ![Helm history, diff and rollback](docs/demo/helm.gif)
 
 **Kind clusters.** `:kind` (or `~`) shows local kind clusters as full-width stacked
-cards, with square status, uptime, CPU and RAM bars, and installed catalog
-charts wrapped across lines. `A` (or `:kind create`) opens a form: name,
+cards in the pulse style: a tinted background, thin digits for control-plane,
+worker and pod counts, and thin health bars for nodes and pods. Unhealthy or
+stopped cards turn yellow or red; the selected card highlights like pulse.
+Uptime, CPU and RAM bars, and installed catalog charts (wrapped across lines)
+stay on the card. `A` (or `:kind create`) opens a form: name,
 control-planes, workers, a config path (prefilled with the generated Kind
 YAML, which stays in sync with the form; `enter` on the config row opens it in `$EDITOR`
 and those edits flow back into the form, or type your own path), plus a node
@@ -494,10 +497,13 @@ blocks those and `e`.
 **Kind** (`:kind`, `~`, `:kind create [name]`). A stack of full-width
 cluster cards from `kind get clusters` (`j`/`k`, arrows and tab move up
 and down; the list scrolls if there are more cards than fit). Each card
-keeps Kubernetes version, control-plane count, worker count and a pod
-count clearly labeled (so the version never has to share a cramped row
-or truncate). On a wide pane those facts sit on the left with CPU and RAM
-on the right; a narrow pane stacks them. Node counts and the version come
+uses the pulse look: a tinted background, no border, thin digits for
+control-plane, worker and pod counts, and thin health bars (`nodes 1/1`,
+`pods 12/14` or `pods 14`). Unhealthy or stopped cards turn yellow or red;
+the selected card uses the pulse accent on the name. Kubernetes version
+stays on its own labeled row. On a wide pane k8s and CPU/RAM sit on one
+line; a narrow pane stacks them, and a very narrow pane falls back to text
+counts. Node counts and the version come
 from `docker ps` (control-plane / worker labels). Pod counts are fetched
 in the background per running cluster (`kubectl get pods -A`, shown as
 `14` when every pod is ready or `12/14` otherwise, and `—` while loading
@@ -511,9 +517,12 @@ containerd drop-in points at the registry proxy (probed from a running node;
 omitted if unknown). Then the kubeconfig path. Status uses square icons (`■` running, `□`
 stopped). The active cluster shows `⬢ active` next to its name on the left
 of the name line, and a filled hexagon (`⬢`) in the top-right corner, one
-space from the border; other cards show just the name on the left and an
+space from the right edge; other cards show just the name on the left and an
 empty hexagon (`⬡`) on the right. `space` uses a ready cluster in the pane;
-`enter` opens live control-plane logs (`docker logs --tail 200 -f
+A deploying or deleting card keeps elapsed time, the current step
+(creating cluster, wiring registry, installing charts), registry cache
+state and the last log line, in the same style. `enter` opens live
+control-plane logs (`docker logs --tail 200 -f
 <name>-control-plane`; `esc` returns to the tiles), or the job log of a
 deploying / failed / deleting cluster. Re-opening this view shows the last
 snapshot at once; stats, pod counts, catalog charts and the registry-proxy
