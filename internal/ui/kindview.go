@@ -737,8 +737,8 @@ func (m model) kindCountTiles(t kindTile) []kube.PulseTile {
 		pods.Label = "pods " + t.pods.Label()
 	}
 	return []kube.PulseTile{
-		{ID: "control-plane", Label: "control-plane", Main: cp},
-		{ID: "workers", Label: "workers", Main: wr},
+		{ID: "control-plane", Label: "control-plane", Main: cp, Healthy: cp, Total: cp},
+		{ID: "workers", Label: "workers", Main: wr, Healthy: wr, Total: wr},
 		pods,
 	}
 }
@@ -758,14 +758,14 @@ func kindDashDigits(width int) []string {
 	if width < 1 {
 		width = 1
 	}
-	fill := pulseFillStyle(toneMuted, false)
+	block := digitBlockStyle(toneMuted)
 	var out []string
 	for r := 0; r < 3; r++ {
-		cell := strings.Repeat(" ", width)
+		cell := "   "
 		if r == 1 {
-			cell = centerText("—", width)
+			cell = " — "
 		}
-		out = append(out, fill.Render(cell))
+		out = append(out, centerText(block.Render(cell), width))
 	}
 	return out
 }
@@ -774,13 +774,28 @@ func kindPulseDigits(tile kube.PulseTile, width int) []string {
 	if width < 1 {
 		width = 1
 	}
-	fill := pulseFillStyle(pulseTileTone(tile), false)
+	block := digitBlockStyle(pulseTileTone(tile))
 	num := pulseNumber(tile.Main, 3)
+	numW := 0
+	for _, row := range num {
+		numW = max(numW, lipgloss.Width(row))
+	}
 	out := make([]string, 3)
 	for i, row := range num {
-		out[i] = fill.Render(centerText(row, width))
+		out[i] = centerText(block.Render(padVisual(row, numW)), width)
 	}
 	return out
+}
+
+func digitBlockStyle(tn tone) lipgloss.Style {
+	st := pulseFillStyle(tn, false)
+	switch tn {
+	case toneOK:
+		st = st.Background(mixHex(th.Bg, th.Accent, 1, 5))
+	case toneMuted:
+		st = st.Background(mixHex(th.Bg, th.Muted, 1, 5))
+	}
+	return st
 }
 
 func kindCountLabel(tile kube.PulseTile, width int) string {

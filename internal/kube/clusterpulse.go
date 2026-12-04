@@ -415,7 +415,7 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	} else {
 		ev.Total = p.WarnHour
 		if p.WarnHour > 0 {
-			ev.Fail, ev.Alert = p.WarnHour, true
+			ev.Alert = true
 		} else {
 			ev.Healthy = 1
 			ev.Total = 1
