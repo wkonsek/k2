@@ -29,8 +29,14 @@ func TestPulseNumberGlyphs(t *testing.T) {
 	if lipgloss.Width(ten[0]) <= lipgloss.Width(nine[0]) {
 		t.Fatalf("10 should be wider than 9: %q vs %q", ten[0], nine[0])
 	}
-	if !strings.Contains(strings.Join(pulseNumber(0, 3), "\n"), "┌──┐") {
+	if !strings.Contains(strings.Join(pulseNumber(0, 3), "\n"), pulseGlyph[0][0]) {
 		t.Fatalf("zero should use the 0 glyph: %q", pulseNumber(0, 3))
+	}
+	if strings.Contains(strings.Join(pulseNumber(0, 3), "\n"), "┌──┐") {
+		t.Fatalf("zero should not look like a hollow rectangle: %q", pulseNumber(0, 3))
+	}
+	if strings.Contains(strings.Join(pulseNumber(10, 3), "\n"), "┌──┐") {
+		t.Fatalf("10 should not read as 1 plus a hollow box: %q", pulseNumber(10, 3))
 	}
 	if !strings.Contains(strings.Join(pulseNumber(8, 3), "\n"), "┌") {
 		t.Fatalf("missing box drawing: %q", pulseNumber(8, 3))

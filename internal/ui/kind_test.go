@@ -191,6 +191,18 @@ func kindCalls(f *shell.Fake, verb string) []string {
 	return out
 }
 
+func looksLikeRoundFrame(line string) bool {
+	plain := strings.TrimSpace(ansi.Strip(line))
+	plain = strings.TrimSpace(strings.TrimPrefix(plain, kindEdge))
+	if lipgloss.Width(plain) < 8 {
+		return false
+	}
+	return (strings.HasPrefix(plain, "╭") && strings.HasSuffix(plain, "╮")) ||
+		(strings.HasPrefix(plain, "╰") && strings.HasSuffix(plain, "╯")) ||
+		(strings.HasPrefix(plain, "┌") && strings.HasSuffix(plain, "┐")) ||
+		(strings.HasPrefix(plain, "└") && strings.HasSuffix(plain, "┘"))
+}
+
 func TestKindListView(t *testing.T) {
 	withKindCLIs(t)
 	f := kindFake(t, []string{"k2", "dev"})
@@ -783,8 +795,7 @@ func TestKindSelectedBorderDiffersFromActive(t *testing.T) {
 		t.Fatalf("unselected tile should show the idle hexagon:\n%s", view)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(view), "\n") {
-		plain := strings.TrimSpace(line)
-		if strings.HasPrefix(plain, "╭") || strings.HasSuffix(plain, "╮") {
+		if looksLikeRoundFrame(line) {
 			t.Fatalf("kind tiles should be borderless:\n%s", view)
 		}
 	}

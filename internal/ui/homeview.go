@@ -213,6 +213,38 @@ func homeLabelRow(tiles []kube.PulseTile, inner int, ws []int, gap, pad int) str
 	return lines[0]
 }
 
+func (m model) homeErrorsHint() string {
+	if len(m.errLog) == 0 {
+		return ""
+	}
+	k := m.cfg.Keys.LastError.Short()
+	if k == "" {
+		return ""
+	}
+	return k + " to view"
+}
+
+func (m model) homeLabelRows(tiles []kube.PulseTile, inner int, ws []int, gap, pad int) []string {
+	row := homeLabelRow(tiles, inner, ws, gap, pad)
+	if row == "" {
+		return nil
+	}
+	hint := m.homeErrorsHint()
+	if hint == "" {
+		return []string{row}
+	}
+	cols := make([][]string, len(tiles))
+	for i, tile := range tiles {
+		if tile.ID == "errors" {
+			cols[i] = []string{dimStyle.Render(centerText(hint, ws[i]))}
+		} else {
+			cols[i] = []string{strings.Repeat(" ", ws[i])}
+		}
+	}
+	extra := kindZipCols(cols, ws, gap, pad, inner)
+	return append([]string{row}, extra...)
+}
+
 func homeBarRow(tiles []kube.PulseTile, inner int, ws []int, gap, pad int) string {
 	cols := make([][]string, len(tiles))
 	for i, t := range tiles {
@@ -302,11 +334,14 @@ func (m model) homeContextCard(width int) string {
 				lines = append(lines, row)
 			}
 		}
-		if row := homeLabelRow(tiles, inner, ws, gap, pad); row != "" {
-			lines = append(lines, row)
+		if rows := m.homeLabelRows(tiles, inner, ws, gap, pad); len(rows) > 0 {
+			lines = append(lines, rows...)
 		}
 	} else {
 		lines = append(lines, m.homeTextCounts(inner, tiles)...)
+		if hint := m.homeErrorsHint(); hint != "" {
+			lines = append(lines, dimStyle.Render(clipLine(hint, inner)))
+		}
 	}
 	charts := digits && inner >= kindSplitMin
 	if metric := m.homeMetricLines(inner, charts); len(metric) > 0 {

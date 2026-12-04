@@ -35,7 +35,7 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 The start pane, and the screen `q` returns to, is a set of pulse-style
 cards: a context card (name, kubeconfig, namespace) with equal-width
 tiles for pods (ready bar), nodes (ready bar), forwards (alive/total,
-yellow or red if any are dead) and recent errors from `!`. If node
+yellow or red if any are dead) and recent errors, with a dim `! to view` hint (the bound last-error key) when any remain. Deleting a port-forward also drops its restart and dead errors from this tile and from the last-error popup. If node
 metrics are available, a 30-minute CPU and RAM history chart sits under
 the tiles; unknown or narrow panes show text only. Counts load in the
 background and never block the pane.

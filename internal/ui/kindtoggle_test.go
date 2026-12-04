@@ -299,8 +299,7 @@ func TestKindProxyBorderMatchesClusters(t *testing.T) {
 	cluster := ansi.Strip(m.renderKindTile(m.kindTileFor("lab"), false, 90, 0, nil))
 	for _, card := range []string{proxy, cluster} {
 		for _, line := range strings.Split(strings.TrimSpace(card), "\n") {
-			plain := strings.TrimSpace(line)
-			if strings.HasPrefix(plain, "╭") || strings.HasSuffix(plain, "╮") {
+			if looksLikeRoundFrame(line) {
 				t.Fatalf("cards should be borderless:\n%s", card)
 			}
 		}

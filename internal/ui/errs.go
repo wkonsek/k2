@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"k2/internal/forward"
 	"k2/internal/shell"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -38,6 +39,69 @@ func (m *model) noteErr(full string) {
 	m.errLog = append(m.errLog, e)
 	if len(m.errLog) > 40 {
 		m.errLog = append([]lastErr(nil), m.errLog[len(m.errLog)-40:]...)
+	}
+}
+
+func errTiedToForward(text string, f forward.Forward) bool {
+	if f.Local == "" || !strings.Contains(text, "port-forward") {
+		return false
+	}
+	for _, p := range []string{
+		"port-forward " + f.Local + " →",
+		"port-forward " + f.Local + "→",
+		"port-forward " + f.Local + " ",
+		"localhost:" + f.Local,
+	} {
+		if strings.Contains(text, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *model) forgetFwdErrs(fs ...forward.Forward) {
+	if len(fs) == 0 {
+		return
+	}
+	keep := make([]lastErr, 0, len(m.errLog))
+	for _, e := range m.errLog {
+		drop := false
+		for _, f := range fs {
+			if errTiedToForward(e.text, f) {
+				drop = true
+				break
+			}
+		}
+		if !drop {
+			keep = append(keep, e)
+		}
+	}
+	if len(keep) == len(m.errLog) {
+		return
+	}
+	m.errLog = keep
+	if m.lastErr.text != "" {
+		found := false
+		for _, e := range keep {
+			if e.text == m.lastErr.text && e.at.Equal(m.lastErr.at) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			if len(keep) > 0 {
+				m.lastErr = keep[len(keep)-1]
+			} else {
+				m.lastErr = lastErr{}
+			}
+		}
+	}
+	if m.dlg != nil && m.dlg.act == "error" {
+		if len(keep) == 0 {
+			m.dlg = nil
+		} else {
+			*m = m.fillErr()
+		}
 	}
 }
 

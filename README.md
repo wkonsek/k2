@@ -140,10 +140,11 @@ died (when auto-restart says so).
 
 **Home.** The start screen (and `q` back to it) uses the same card language
 as pulse and kind: a tinted context card with a tone-colored left edge,
-thin digits for pods, nodes, forwards and recent errors (`!`), and health
+thin digits for pods, nodes, forwards and recent errors (a dim `! to view` hint uses the bound last-error key), and health
 bars under those tiles. Running forwards are compact cards (port, target,
 a colored state dot). A dead forward shows a short human error, not raw
-API JSON. Shortcuts sit in a grouped grid (key in accent, command dim).
+API JSON. Deleting a port-forward drops its restart and dead errors from the
+home tile and from the last-error popup. Shortcuts sit in a grouped grid (key in accent, command dim).
 CPU and RAM history charts appear when metrics are available. A narrow
 pane falls back to text; the body is padded so stale cells do not show
 through. Keys and commands are unchanged.

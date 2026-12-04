@@ -78,7 +78,7 @@ func TestHomePulseStyleCards(t *testing.T) {
 			t.Fatalf("home lacks %q:\n%s", want, plain)
 		}
 	}
-	for _, want := range []string{"pods 12/14", "nodes 3", "forwards 1/2", "errors", "8080 → 8080", "8083 → 8083", `namespaces "cluster1" not found`, "list pods", "Explore", "Context", "Tools", kindEdge, "CPU", "RAM"} {
+	for _, want := range []string{"pods 12/14", "nodes 3", "forwards 1/2", "errors", "! to view", "8080 → 8080", "8083 → 8083", `namespaces "cluster1" not found`, "list pods", "Explore", "Context", "Tools", kindEdge, "CPU", "RAM"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("home lacks %q:\n%s", want, plain)
 		}
@@ -172,5 +172,93 @@ func TestHomeFwdBadgeHasRightPadding(t *testing.T) {
 		if strings.HasSuffix(line, "dead") {
 			t.Fatalf("badge hugs the right edge:\n%q", line)
 		}
+	}
+}
+
+func TestHomeErrorsTileHint(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	seedHomeFixture(&m)
+	plain := ansi.Strip(m.statusBody(90))
+	if !strings.Contains(plain, "! to view") {
+		t.Fatalf("errors tile missing key hint:\n%s", plain)
+	}
+	m.errLog = nil
+	plain = ansi.Strip(m.statusBody(90))
+	if strings.Contains(plain, "to view") {
+		t.Fatalf("hint shown with no errors:\n%s", plain)
+	}
+	m.cfg.Keys.LastError[0] = "ctrl+e"
+	m.noteErr("boom")
+	plain = ansi.Strip(m.statusBody(90))
+	if !strings.Contains(plain, "^e to view") || strings.Contains(plain, "! to view") {
+		t.Fatalf("hint should follow the bound key:\n%s", plain)
+	}
+}
+
+func TestStopForwardDropsTiedErrors(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	f8083 := forward.Forward{Namespace: "cluster1", Pod: "kafka-connect-7bf45b66c5-cwpzj", Local: "8083", Remote: "8083", PID: -1, Kind: "pod"}
+	f8080 := forward.Forward{Namespace: "shop", Pod: "web", Local: "8080", Remote: "8080", PID: -2, Kind: "pod"}
+	m.forwards = []forward.Forward{f8080, f8083}
+	m.noteErr("list pods failed: forbidden")
+	m.noteErr("restart of port-forward 8083 → pod/kafka-connect-7bf45b66c5-cwpzj failed:\n\nnamespaces \"cluster1\" not found")
+	m.noteErr("port-forward 8083 → pod/kafka-connect-7bf45b66c5-cwpzj (cluster1, kind-k2) is dead: lost connection")
+	if len(m.errLog) != 3 {
+		t.Fatalf("errLog %d", len(m.errLog))
+	}
+	next, _ := m.openLastErr()
+	m = next.(model)
+	if m.dlg == nil || m.dlg.act != "error" {
+		t.Fatal("last error popup not open")
+	}
+	m.forgetFwdErrs(f8083)
+	if len(m.errLog) != 1 || !strings.Contains(m.errLog[0].text, "list pods") {
+		t.Fatalf("tied errors not dropped: %+v", m.errLog)
+	}
+	if strings.Contains(m.lastErr.text, "port-forward") {
+		t.Fatalf("lastErr still tied: %q", m.lastErr.text)
+	}
+	if m.dlg == nil || m.dlg.act != "error" {
+		t.Fatal("popup should stay open for the remaining error")
+	}
+	view := ansi.Strip(m.dialogBox(80))
+	if !strings.Contains(view, "list pods") || strings.Contains(view, "port-forward") {
+		t.Fatalf("popup not refreshed:\n%s", view)
+	}
+	var n int
+	for _, tle := range m.homeCountTiles() {
+		if tle.ID == "errors" {
+			n = tle.Main
+		}
+	}
+	if n != 1 {
+		t.Fatalf("errors tile Main %d", n)
+	}
+
+	m.noteErr("restart of port-forward 8080 → pod/web failed:\n\nbang")
+	next, _ = m.openLastErr()
+	m = next.(model)
+	m.forgetFwdErrs(f8080)
+	if len(m.errLog) != 1 || !strings.Contains(m.errLog[0].text, "list pods") {
+		t.Fatalf("unrelated error lost: %+v", m.errLog)
+	}
+
+	m.errLog = []lastErr{{text: "restart of port-forward 8083 → pod/kafka-connect-7bf45b66c5-cwpzj failed:\n\ngone", at: now()}}
+	m.lastErr = m.errLog[0]
+	next, _ = m.openLastErr()
+	m = next.(model)
+	m.forgetFwdErrs(f8083)
+	if len(m.errLog) != 0 || m.lastErr.text != "" || m.dlg != nil {
+		t.Fatalf("popup should close when none remain: log=%+v last=%q dlg=%v", m.errLog, m.lastErr.text, m.dlg)
+	}
+
+	if errTiedToForward("list pods failed", f8083) {
+		t.Fatal("unrelated text treated as a forward error")
+	}
+	if errTiedToForward("restart of port-forward 8080 → pod/web failed", f8083) {
+		t.Fatal("another port's error treated as this forward")
+	}
+	if !errTiedToForward("restart of port-forward 8083 → pod/x failed", f8083) {
+		t.Fatal("restart error not matched")
 	}
 }

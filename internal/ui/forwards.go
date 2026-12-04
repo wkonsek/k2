@@ -50,24 +50,30 @@ func (m *model) stopSelected() {
 	}
 	it := sel.(item)
 	pid, _ := strconv.Atoi(it.id)
-	forward.Stop(pid)
+	var gone []forward.Forward
 	var keep []forward.Forward
 	for _, f := range m.forwards {
-		if f.PID != pid {
-			keep = append(keep, f)
+		if f.PID == pid {
+			gone = append(gone, f)
+			continue
 		}
+		keep = append(keep, f)
 	}
+	forward.Stop(pid)
 	m.forwards = keep
+	m.forgetFwdErrs(gone...)
 	m.save()
 	m.status = "forward stopped"
 	_ = m.showForwards()
 }
 
 func (m *model) stopAll() {
-	for _, f := range m.forwards {
+	gone := append([]forward.Forward(nil), m.forwards...)
+	for _, f := range gone {
 		forward.Stop(f.PID)
 	}
 	m.forwards = nil
+	m.forgetFwdErrs(gone...)
 	m.save()
 	m.status = "all forwards stopped"
 	_ = m.showForwards()
@@ -179,15 +185,17 @@ func replaceForwardCmd(k kube.Client, logDir, kc, ctx, ns, kind, name, local, re
 }
 
 func (m *model) dropLocal(port string) {
-	var keep []forward.Forward
+	var gone, keep []forward.Forward
 	for _, f := range m.forwards {
 		if f.Local == port {
 			forward.Stop(f.PID)
+			gone = append(gone, f)
 			continue
 		}
 		keep = append(keep, f)
 	}
 	m.forwards = keep
+	m.forgetFwdErrs(gone...)
 }
 
 func resumeForwards(k kube.Client, logDir string, fs []forward.Forward, auto func(forward.Forward) bool) tea.Cmd {
