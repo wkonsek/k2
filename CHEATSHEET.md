@@ -25,6 +25,7 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 | `Q`, `ctrl+c` | `keys.quit` | quit k2 (exports the focused pane's kubeconfig). `:q` or `:quit` does the same |
 | `:` | `keys.command` | open the command line |
 | `q`, `esc` | `keys.back` | back one screen (the previous `:` view or drill, or home), or clear a filter. With rows selected, the first press clears them (`cleared N selections`); another press does the usual back or filter clear |
+| `ctrl+q` | `keys.view_back` | always the previous view, including screens where `q` has another meaning (in Kustomize, `q` goes up a folder). Closes a local or pod shell. Not forwarded into vim, so an unsaved edit is not abandoned |
 | `H` | `keys.helm` | helm releases (`:helm`); uses the pane's namespace, or all namespaces when the namespace is all. Not while typing in a filter, the `:` line, a form, vim or the shell |
 | `E` | `keys.kind` | open kind clusters (the home shortcut is unset by default; bind `keys.home` if you want one) |
 | `~` | `keys.term` | local shell in k2's working dir (`:term`); `KUBECONFIG` points at the pane's kubeconfig and context. Works with split, zoom, copy mode and close pane. Restored on restart and in a saved profile (fresh shell, same dir and context); pod shells are not |

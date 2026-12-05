@@ -113,6 +113,7 @@ First start writes a commented config to `~/.k2/config.yaml`. Then:
 | `ctrl+arrows` | move between panes |
 | `0` | all namespaces and back |
 | `q` / `esc` | back (previous `:` view or drill, or home); with rows selected, clear the selection first |
+| `ctrl+q` | always back to the previous view (`keys.view_back`), also where `q` goes up a Kustomize folder, and in a local or pod shell; not forwarded into vim |
 | `H` | helm releases (`:helm`); uses the pane's namespace |
 | `E` | kind clusters (`:kind`); `q` goes back to where you were |
 | `~` | local terminal (`:term`) in k2's working dir, `KUBECONFIG` set to the pane's kubeconfig and context |

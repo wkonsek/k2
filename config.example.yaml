@@ -233,6 +233,7 @@
 #   help: "?"
 #   quit: [Q, ctrl+c]
 #   back: [q, esc]
+#   view_back: ctrl+q           # always previous view, even where q goes up a folder
 #   home: []
 #   kind: E
 #   term: "~"                 # local terminal (:term)

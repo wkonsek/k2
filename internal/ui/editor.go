@@ -310,7 +310,7 @@ func (m model) editorKey(msg tea.KeyMsg) (model, bool) {
 	key := msg.String()
 	if m.ed.done {
 		switch {
-		case km.Back.Has(key):
+		case km.Back.Has(key) || km.ViewBack.Has(key):
 			m.ed = nil
 			m.status = ""
 			return m, true
@@ -320,6 +320,12 @@ func (m model) editorKey(msg tea.KeyMsg) (model, bool) {
 		return m, true
 	}
 
+	if m.ed.kind == "shell" && km.ViewBack.Has(key) {
+		if m.ed.t != nil {
+			m.ed.t.Kill()
+		}
+		return m, true
+	}
 	if m.paneMoveKey(key) || km.Fullscreen.Has(key) {
 		return m, false
 	}

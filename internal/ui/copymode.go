@@ -91,7 +91,7 @@ func (m model) copyKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	cs := *m.copy
 	h := m.copyHeight()
 	switch {
-	case km.Back.Has(key):
+	case km.Back.Has(key) || km.ViewBack.Has(key):
 		m.copy = nil
 		m.shellYank = nil
 		return m, m.mouseForShells()

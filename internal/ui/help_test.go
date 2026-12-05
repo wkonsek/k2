@@ -102,10 +102,10 @@ func TestHelpFitsTheScreen(t *testing.T) {
 			}
 		}
 	}
-	m.width, m.height = 120, 35
+	m.width, m.height = 120, 36
 	box, w, _ := helpAt(t, m, "kdir", "").helpBox()
 	if text := ansi.Strip(box); !strings.Contains(text, "Kustomize") || strings.Contains(text, "more") || w > 120 {
-		t.Fatalf("120x35 should show it all:\n%s", text)
+		t.Fatalf("120x36 should show it all:\n%s", text)
 	}
 }
 

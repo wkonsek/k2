@@ -1659,7 +1659,7 @@ func (m model) helmResultKey(key string) (tea.Model, tea.Cmd) {
 	case km.Bottom.Has(key):
 		d.idx = 1 << 20
 		return m, nil
-	case km.Cancel.Has(key) || km.Back.Has(key) || km.Submit.Has(key):
+	case km.Cancel.Has(key) || km.Back.Has(key) || km.ViewBack.Has(key) || km.Submit.Has(key):
 		m.dlg = nil
 		return m, nil
 	}

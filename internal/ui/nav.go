@@ -437,6 +437,56 @@ func (m *model) back() tea.Cmd {
 	return nil
 }
 
+func (m model) leaveView(force bool) (tea.Model, tea.Cmd) {
+	if m.cancelLoad() {
+		if !m.vs.listed && (m.stage == "workpods" || m.stage == "res" || m.stage == "projects") {
+			if next, cmd, ok := m.screenBack(); ok {
+				return next, cmd
+			}
+		}
+		return m, nil
+	}
+	if m.canClearMarks() {
+		return m, m.clearMarks()
+	}
+	if m.hasFailFilter() {
+		m.clearFailFilter(true)
+		m.status = "filter cleared"
+		return m, nil
+	}
+	if m.listFiltering() || m.stage != "nav" && m.content.FilterState() == list.FilterApplied {
+		m.content.ResetFilter()
+		m.status = "filter cleared"
+		return m, nil
+	}
+	if next, cmd, ok := m.screenBack(); ok {
+		return next, cmd
+	}
+	if m.inContainers() {
+		return m.backToPods()
+	}
+	if m.vs.parent != "" && (m.stage == "workpods" || m.stage == "res") {
+		return m.backToParent()
+	}
+	if histable(m.stage) {
+		if next, cmd, ok := m.popHist(); ok {
+			return next, cmd
+		}
+	}
+	if force && (m.stage == "kdir" || m.stage == "kust") {
+		if next, cmd, ok := m.popHist(); ok {
+			return next, cmd
+		}
+		m.stage = "nav"
+		m.status = m.context
+		return m, nil
+	}
+	if m.stage != "nav" {
+		return m, m.back()
+	}
+	return m, nil
+}
+
 func (m *model) noteNS() {
 	switch m.stage {
 	case "projects", "contexts", "files":

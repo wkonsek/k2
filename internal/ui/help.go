@@ -138,6 +138,7 @@ func (m model) navSection() helpSection {
 		{duo(k.Top, k.Bottom), "top / bottom"},
 		{keyList(k.Select, 1), "open / select"},
 		{keyList(k.Back, 2), "back (previous view, or home)"},
+		{keyList(k.ViewBack, 1), "always the previous view"},
 		{keyList(k.Kind, 1) + "/" + keyList(k.Helm, 1), "kind / helm"},
 		{keyList(k.Term, 1), "local terminal in the working dir"},
 		{keyList(k.Command, 1), "command line"},
@@ -586,7 +587,7 @@ func (m model) helpKey(key string) (tea.Model, tea.Cmd) {
 	km := m.cfg.Keys
 	_, _, room := m.helpLayout()
 	switch {
-	case km.Help.Has(key) || km.Cancel.Has(key) || km.Back.Has(key):
+	case km.Help.Has(key) || km.Cancel.Has(key) || km.Back.Has(key) || km.ViewBack.Has(key):
 		m.dlg = nil
 	case km.ScrollDown.Has(key):
 		m.scrollHelp(1)

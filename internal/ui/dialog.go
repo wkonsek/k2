@@ -146,7 +146,7 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case isFormDialog(d.act) && d.ask == "" && !d.editing && len(d.pickVers) > 0 && km.Cancel.Has(key):
 		return m.closeHelmVersionPicker()
-	case isFormDialog(d.act) && d.ask == "" && !d.editing && (km.Cancel.Has(key) || km.Back.Has(key)):
+	case isFormDialog(d.act) && d.ask == "" && !d.editing && (km.Cancel.Has(key) || km.Back.Has(key) || km.ViewBack.Has(key)):
 		m.dlg = nil
 		m.status = "cancelled"
 		return m, nil
