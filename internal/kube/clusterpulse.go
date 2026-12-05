@@ -36,10 +36,12 @@ type ClusterPulse struct {
 
 	WarnHour  int
 	WarnTop   string
+	WarnNames []string
 	WarnKnown bool
 
 	RestartsHour  int
 	RestartWorst  string
+	RestartNames  []string
 	RestartsKnown bool
 
 	PVCPending, PVCLost int
@@ -262,6 +264,7 @@ func BuildClusterPulse(in ClusterPulseIn) ClusterPulse {
 	}
 	reasonN := map[string]int{}
 	restartN := map[string]int{}
+	warnN := map[string]int{}
 	for _, e := range in.Events {
 		at := eventTime(e)
 		if at.IsZero() || at.Before(cutoff) {
@@ -272,12 +275,16 @@ func BuildClusterPulse(in ClusterPulseIn) ClusterPulse {
 		if r := e.Str("reason"); r != "" {
 			reasonN[r] += n
 		}
+		if ref := objRef(e); ref != "" {
+			warnN[ref] += n
+		}
 		if restartReason(e.Str("reason")) {
 			ref := involvedRef(e)
 			restartN[ref] += n
 		}
 	}
 	p.WarnTop = topKey(reasonN)
+	p.WarnNames = keysByCountDesc(warnN)
 
 	if in.AllPods {
 		p.RestartsKnown = true
@@ -290,13 +297,15 @@ func BuildClusterPulse(in ClusterPulseIn) ClusterPulse {
 			p.RestartsHour += n
 			byPod[objRef(o)] += n
 		}
-		p.RestartWorst = topKey(byPod)
+		p.RestartNames = keysByCountDesc(byPod)
+		p.RestartWorst = firstKey(p.RestartNames)
 	} else if in.Events != nil {
 		p.RestartsKnown = true
 		for _, n := range restartN {
 			p.RestartsHour += n
 		}
-		p.RestartWorst = topKey(restartN)
+		p.RestartNames = keysByCountDesc(restartN)
+		p.RestartWorst = firstKey(p.RestartNames)
 	}
 
 	if in.PVCs != nil {
@@ -409,9 +418,10 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	tiles = append(tiles, resourceTile("cpu", "CPU", p.CPUUsed, p.CPUReq, p.CPUAlloc, p.CPUOver, p.UsageKnown, p.ReqKnown, p.AllocKnown, true))
 	tiles = append(tiles, resourceTile("ram", "Memory", p.MemUsed, p.MemReq, p.MemAlloc, p.MemOver, p.UsageKnown, p.ReqKnown, p.AllocKnown, false))
 
-	ev := PulseTile{ID: "events", Label: "warnings 1h", Kind: "events", Stage: "res", Main: p.WarnHour, Caption: p.WarnTop}
+	ev := PulseTile{ID: "events", Label: "warnings 1h", Kind: "events", Stage: "res", Main: p.WarnHour, Caption: p.WarnTop, Names: append([]string{}, p.WarnNames...)}
 	if !p.WarnKnown {
 		ev.Unknown, ev.Text = true, "-"
+		ev.Names = nil
 	} else {
 		ev.Total = p.WarnHour
 		if p.WarnHour > 0 {
@@ -423,11 +433,7 @@ func (p ClusterPulse) Tiles() []PulseTile {
 	}
 	tiles = append(tiles, ev)
 
-	rst := PulseTile{ID: "restarts", Label: "restarts 1h", Kind: "pods", Stage: "workpods", Main: p.RestartsHour, Caption: p.RestartWorst}
-	if p.RestartWorst != "" {
-		rst.Names = []string{p.RestartWorst}
-		rst.Needle = p.RestartWorst
-	}
+	rst := PulseTile{ID: "restarts", Label: "restarts 1h", Kind: "pods", Stage: "workpods", Main: p.RestartsHour, Caption: p.RestartWorst, Names: append([]string{}, p.RestartNames...)}
 	if !p.RestartsKnown {
 		rst.Unknown, rst.Text = true, "-"
 		rst.Main = 0
@@ -610,16 +616,39 @@ func involvedRef(o Object) string {
 }
 
 func topKey(n map[string]int) string {
-	best, score := "", 0
+	return firstKey(keysByCountDesc(n))
+}
+
+func firstKey(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return names[0]
+}
+
+func keysByCountDesc(n map[string]int) []string {
+	type kv struct {
+		k string
+		v int
+	}
+	var out []kv
 	for k, v := range n {
 		if k == "" {
 			continue
 		}
-		if v > score || (v == score && (best == "" || k < best)) {
-			best, score = k, v
-		}
+		out = append(out, kv{k, v})
 	}
-	return best
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].v != out[j].v {
+			return out[i].v > out[j].v
+		}
+		return out[i].k < out[j].k
+	})
+	names := make([]string, len(out))
+	for i, x := range out {
+		names[i] = x.k
+	}
+	return names
 }
 
 func certSoonLabel(exp, now time.Time) string {

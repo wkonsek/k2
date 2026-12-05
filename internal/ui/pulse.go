@@ -271,9 +271,19 @@ func (m model) openPulseTile() (tea.Model, tea.Cmd) {
 	}
 	if len(t.Names) > 0 && (t.Fail > 0 || t.Alert) {
 		nm.vs.failIDs = append([]string{}, t.Names...)
-	}
-	if t.Needle != "" && (t.Fail > 0 || t.Alert) {
-		nm.vs.failText = t.Needle
+		nm.vs.failText = ""
+		nm.vs.failLabel = t.Label
+		if t.ID == "restarts" {
+			nm.vs.sortCol, nm.vs.sortDesc = "RESTARTS", true
+		}
+		if t.ID == "events" {
+			nm.vs.sortCol, nm.vs.sortDesc = "LAST SEEN", true
+		}
+		pick := t.Names[0]
+		if nm.namespace != "" {
+			pick = nameOf(pick)
+		}
+		nm.vs.pick = pick
 	}
 	return nm, cmd
 }
@@ -337,6 +347,76 @@ func (m *model) applyFailFilter(items []list.Item) []list.Item {
 		return items
 	}
 	return filterPulseItems(items, m.vs.failIDs, m.vs.failText)
+}
+
+func (m *model) hasFailFilter() bool {
+	return len(m.vs.failIDs) > 0 || m.vs.failText != "" || m.vs.failLabel != ""
+}
+
+func (m *model) clearFailFilter(restore bool) bool {
+	if !m.hasFailFilter() {
+		m.vs.failIDs, m.vs.failText, m.vs.failLabel, m.vs.failSrc = nil, "", "", nil
+		return false
+	}
+	src := m.vs.failSrc
+	m.vs.failIDs, m.vs.failText, m.vs.failLabel, m.vs.failSrc = nil, "", "", nil
+	if restore && len(src) > 0 && m.content.FilterState() == list.Unfiltered {
+		setRows(&m.content, m.content.Title, src, m.vs, "")
+	}
+	return true
+}
+
+func (m *model) storeAndApplyFail(lst *list.Model, vs *viewState, header string, items []list.Item, pick string) []list.Item {
+	vs.failSrc = append([]list.Item(nil), items...)
+	if len(vs.failIDs) > 0 || vs.failText != "" {
+		items = filterPulseItems(items, vs.failIDs, vs.failText)
+	}
+	setRows(lst, header, items, *vs, pick)
+	return items
+}
+
+func (m model) failFilterStatus(n int) string {
+	return failFilterMark(m.vs, m.kind, n)
+}
+
+func failFilterMark(vs viewState, kind string, n int) string {
+	if vs.failLabel == "" {
+		return ""
+	}
+	word := failKindWord(kind)
+	return vs.failLabel + " · " + plural(n, word, word+"s") + " · esc clears"
+}
+
+func failKindWord(kind string) string {
+	switch kube.BaseKind(kind) {
+	case "pods":
+		return "pod"
+	case "events":
+		return "event"
+	case "secrets":
+		return "secret"
+	case "nodes":
+		return "node"
+	case "clusteroperators":
+		return "operator"
+	case "persistentvolumeclaims":
+		return "pvc"
+	case "deployments":
+		return "deployment"
+	case "statefulsets":
+		return "statefulset"
+	case "daemonsets":
+		return "daemonset"
+	case "jobs":
+		return "job"
+	case "cronjobs":
+		return "cronjob"
+	default:
+		if kind == "" {
+			return "item"
+		}
+		return kind
+	}
 }
 
 func pulseTitle(ns string) string {

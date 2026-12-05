@@ -374,6 +374,9 @@ func (m model) paneLabel(i int) string {
 			label += " · /" + f
 		}
 	}
+	if mark := failFilterMark(s.vs, s.kind, len(s.content.Items())); mark != "" && (s.stage == "workpods" || s.stage == "res") {
+		label += " · " + mark
+	}
 	if s.load.active() {
 		label += " · " + m.loadLabel(s.load)
 	}

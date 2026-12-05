@@ -185,7 +185,7 @@ func (m model) openListToggled(stage, kind string) (tea.Model, tea.Cmd) {
 }
 
 func (m model) openListAs(stage, kind string, toggled bool) (tea.Model, tea.Cmd) {
-	m.vs.failIDs, m.vs.failText = nil, ""
+	m.clearFailFilter(false)
 	if !m.histSkip && m.inContainers() && stage == "workpods" {
 		m.rememberView()
 		ns, pod, _ := parseContainerSel(m.vs.podSel)
@@ -334,11 +334,7 @@ func (m *model) showRows(msg openedMsg) tea.Cmd {
 	m.kind = msg.kind
 	m.stage = msg.stage
 	header, items := m.withMetrics(msg.header, msg.items, m.kubeconfig, m.context, m.namespace, m.tableWidth())
-	failing := len(m.vs.failIDs) > 0 || m.vs.failText != ""
-	if failing {
-		items = m.applyFailFilter(items)
-	}
-	setRows(&m.content, header, items, m.vs, m.vs.pick)
+	items = m.storeAndApplyFail(&m.content, &m.vs, header, items, m.vs.pick)
 	m.vs.pick = ""
 	m.applyHistRest()
 	if msg.stage == "workpods" {
@@ -349,8 +345,8 @@ func (m *model) showRows(msg openedMsg) tea.Cmd {
 	} else {
 		m.status = msg.kind + alsoNote(msg.also)
 	}
-	if failing {
-		m.status += " · failing"
+	if hint := m.failFilterStatus(len(m.content.Items())); hint != "" {
+		m.status = hint
 	}
 	return nil
 }
@@ -422,5 +418,8 @@ func (m *model) applyEditDone(msg editDoneMsg) {
 		return
 	}
 	header, items = m.withMetrics(header, items, m.kubeconfig, m.context, m.namespace, m.tableWidth())
-	setRows(&m.content, header, items, m.vs, "")
+	m.storeAndApplyFail(&m.content, &m.vs, header, items, "")
+	if hint := m.failFilterStatus(len(m.content.Items())); hint != "" {
+		m.status = hint
+	}
 }

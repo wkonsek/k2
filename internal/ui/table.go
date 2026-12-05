@@ -811,7 +811,7 @@ func (m *model) applyRows(msg rowsMsg) {
 	if msg.err != nil {
 		return
 	}
-	apply := func(lst *list.Model, vs viewState, stage, kind, kc, ctx, ns, sel string) {
+	apply := func(lst *list.Model, vs *viewState, stage, kind, kc, ctx, ns, sel string) {
 		if lst.FilterState() != list.Unfiltered {
 			return
 		}
@@ -819,16 +819,19 @@ func (m *model) applyRows(msg rowsMsg) {
 			return
 		}
 		header, items := m.withMetrics(msg.header, msg.items, kc, ctx, ns, m.paneTableWidth(msg.id))
-		setRows(lst, header, items, vs, "")
+		m.storeAndApplyFail(lst, vs, header, items, "")
 	}
 	if m.logID == msg.id && (m.stage == "workpods" || m.stage == "res") {
-		apply(&m.content, m.vs, m.stage, m.kind, m.kubeconfig, m.context, m.namespace, m.vs.podSel)
+		apply(&m.content, &m.vs, m.stage, m.kind, m.kubeconfig, m.context, m.namespace, m.vs.podSel)
+		if hint := m.failFilterStatus(len(m.content.Items())); hint != "" {
+			m.status = hint
+		}
 		m.noteClusterListed(m.kubeconfig, m.context)
 		return
 	}
 	for i := range m.panes {
 		if p := &m.panes[i]; p.logID == msg.id && (p.stage == "workpods" || p.stage == "res") {
-			apply(&p.content, p.vs, p.stage, p.kind, p.kubeconfig, p.context, p.namespace, p.vs.podSel)
+			apply(&p.content, &p.vs, p.stage, p.kind, p.kubeconfig, p.context, p.namespace, p.vs.podSel)
 			m.noteClusterListed(p.kubeconfig, p.context)
 			return
 		}

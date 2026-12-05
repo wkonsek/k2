@@ -89,11 +89,11 @@ func TestBuildClusterPulse(t *testing.T) {
 	if !p.AllocKnown || p.CPUAlloc != 10000 || p.CPUOver || p.MemOver {
 		t.Fatalf("alloc cpu=%v over cpu=%v mem=%v", p.CPUAlloc, p.CPUOver, p.MemOver)
 	}
-	if p.WarnHour != 5 || p.WarnTop != "BackOff" {
-		t.Fatalf("events hour=%d top=%s", p.WarnHour, p.WarnTop)
+	if p.WarnHour != 5 || p.WarnTop != "BackOff" || strings.Join(p.WarnNames, ",") != "shop/e1,shop/e2" {
+		t.Fatalf("events hour=%d top=%s names=%v", p.WarnHour, p.WarnTop, p.WarnNames)
 	}
-	if p.RestartsHour != 1 || p.RestartWorst != "shop/web-2" {
-		t.Fatalf("restarts %d %s", p.RestartsHour, p.RestartWorst)
+	if p.RestartsHour != 1 || p.RestartWorst != "shop/web-2" || strings.Join(p.RestartNames, ",") != "shop/web-2" {
+		t.Fatalf("restarts %d %s %v", p.RestartsHour, p.RestartWorst, p.RestartNames)
 	}
 	if !p.PVCKnown || p.PVCPending != 1 || p.PVCLost != 0 {
 		t.Fatalf("pvc %+v", p)
@@ -121,10 +121,10 @@ func TestBuildClusterPulse(t *testing.T) {
 	if got["cpu"].Unknown || got["ram"].Unknown || got["cpu"].Main <= 0 {
 		t.Fatalf("usage tiles cpu=%+v ram=%+v", got["cpu"], got["ram"])
 	}
-	if got["events"].Main != 5 || got["events"].Caption != "BackOff" || !got["events"].Alert {
+	if got["events"].Main != 5 || got["events"].Caption != "BackOff" || !got["events"].Alert || strings.Join(got["events"].Names, ",") != "shop/e1,shop/e2" {
 		t.Fatalf("events tile %+v", got["events"])
 	}
-	if got["restarts"].Main != 1 || got["restarts"].Caption != "shop/web-2" {
+	if got["restarts"].Main != 1 || got["restarts"].Caption != "shop/web-2" || strings.Join(got["restarts"].Names, ",") != "shop/web-2" || got["restarts"].Needle != "" {
 		t.Fatalf("restarts tile %+v", got["restarts"])
 	}
 	if got["events"].Label != "warnings 1h" || got["restarts"].Label != "restarts 1h" || got["pvcissues"].Label != "pvc issues" {
@@ -331,5 +331,28 @@ func TestCertSoonLabel(t *testing.T) {
 	}
 	if got := certSoonLabel(now.Add(3*24*time.Hour+time.Hour), now); got != "3d" {
 		t.Fatalf("3d %q", got)
+	}
+}
+
+func TestRestartNamesOrderByCount(t *testing.T) {
+	now := time.Date(2026, 12, 3, 22, 40, 0, 0, time.UTC)
+	pods := mustItems(t, fmt.Sprintf(`
+{"kind":"Pod","metadata":{"name":"a","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"lastState":{"terminated":{"finishedAt":"%[1]s"}}},{"lastState":{"terminated":{"finishedAt":"%[1]s"}}}]}},
+{"kind":"Pod","metadata":{"name":"b","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"lastState":{"terminated":{"finishedAt":"%[1]s"}}}]}},
+{"kind":"Pod","metadata":{"name":"ok","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"restartCount":0}]}}
+`, now.Add(-10*time.Minute).Format(time.RFC3339)))
+	p := BuildClusterPulse(ClusterPulseIn{Pods: pods, AllPods: true, Now: now})
+	if strings.Join(p.RestartNames, ",") != "shop/a,shop/b" || p.RestartWorst != "shop/a" || p.RestartsHour != 3 {
+		t.Fatalf("restarts %+v", p)
+	}
+	got := p.Tiles()
+	var rst PulseTile
+	for _, tle := range got {
+		if tle.ID == "restarts" {
+			rst = tle
+		}
+	}
+	if strings.Join(rst.Names, ",") != "shop/a,shop/b" || rst.Needle != "" {
+		t.Fatalf("tile %+v", rst)
 	}
 }

@@ -728,6 +728,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.clearMarks()
 			}
 
+			if m.hasFailFilter() {
+				m.clearFailFilter(true)
+				m.status = "filter cleared"
+				return m, nil
+			}
 			if filtering || m.stage != "nav" && m.content.FilterState() == list.FilterApplied {
 				m.content.ResetFilter()
 				m.status = "filter cleared"
@@ -801,6 +806,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.stage == "nav" {
 
 		return m, nil
+	}
+	if msg, ok := msg.(tea.KeyMsg); ok && m.hasFailFilter() && m.cfg.Keys.Search.Has(msg.String()) {
+		m.clearFailFilter(true)
 	}
 	m.content, cmd = m.content.Update(msg)
 	return m, cmd

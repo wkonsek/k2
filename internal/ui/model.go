@@ -106,13 +106,15 @@ type viewState struct {
 	rbacName string
 	rbacHead string
 
-	listFrom string
-	homeAt   int
-	marks    map[string]bool
-	pulseSel int
-	failIDs  []string
-	failText string
-	listed   bool
+	listFrom  string
+	homeAt    int
+	marks     map[string]bool
+	pulseSel  int
+	failIDs   []string
+	failText  string
+	failLabel string
+	failSrc   []list.Item
+	listed    bool
 }
 
 type kmark struct {

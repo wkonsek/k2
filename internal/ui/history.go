@@ -29,6 +29,12 @@ func cloneMarkSet(m map[string]bool) map[string]bool {
 func cloneVS(vs viewState) viewState {
 	vs.marks = cloneMarkSet(vs.marks)
 	vs.sortBack.marks = cloneMarkSet(vs.sortBack.marks)
+	if vs.failIDs != nil {
+		vs.failIDs = append([]string{}, vs.failIDs...)
+	}
+	if vs.failSrc != nil {
+		vs.failSrc = append([]list.Item(nil), vs.failSrc...)
+	}
 	if vs.logMarks != nil {
 		vs.logMarks = append([]int(nil), vs.logMarks...)
 	}

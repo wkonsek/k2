@@ -692,7 +692,7 @@ refreshed every `ui.refresh_every` seconds. The cluster row shows the kube-apise
 (the age tile hides when it cannot be read), nodes ready/total (pressure and NotReady
 flagged), CPU and memory requests vs actual usage (overcommit is marked),
 warning events in the last hour (`warnings 1h`) with the top reason, container restarts in
-the last hour (`restarts 1h`) with the worst pod, PVC Pending/Lost (`pvc issues`), TLS secrets expiring
+the last hour (`restarts 1h`) with the worst pod named, PVC Pending/Lost (`pvc issues`), TLS secrets expiring
 within 30 days (`tls expiry < 30d`, yellow even when due today), API `/readyz`, and on OpenShift, degraded or progressing
 ClusterOperators. Tiles that the current RBAC cannot list degrade to a
 dash or hide. Below that: pods, deployments, statefulsets, daemonsets,
@@ -705,7 +705,9 @@ the grid as block-character area charts (against limits when
 metrics-server is there), covering `pulse.history` (two hours by default).
 k2 samples the current context in the background so those charts are
 already filled when you open pulse. `tab` / arrows move, enter opens that
-list (failing items when there are any). In all namespaces (`0`) the
+list filtered to every matching item (all pods that restarted in the last
+hour, all expiring certs, and so on), sorted by severity where it applies.
+The filter survives refreshes until `esc` (or `/`). In all namespaces (`0`) the
 resource tiles show cluster-wide totals; the cluster row is always
 cluster-wide.
 
