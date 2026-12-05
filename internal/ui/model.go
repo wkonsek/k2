@@ -396,6 +396,7 @@ type model struct {
 	kindSnap           kindSnap
 	kindExtrasAt       time.Time
 	kindExtrasForce    bool
+	homeStatsForce     bool
 	kindLogCancel      context.CancelFunc
 	kindProxy          kube.ProxyStatus
 	kindProxyOp        string

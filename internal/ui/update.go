@@ -341,7 +341,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd := m.notify(toneErr, msg.what+" failed")
 			return m, cmd
 		}
-		return m, m.notify(toneOK, msg.what)
+		cmd := m.notify(toneOK, msg.what)
+		if clusterStateChanged(msg) {
+			cmd = tea.Batch(cmd, tea.Batch(m.refreshVisibleCluster()...))
+		}
+		return m, cmd
 	case fwdMsg:
 		return m.applyForward(msg)
 	case tea.WindowSizeMsg:

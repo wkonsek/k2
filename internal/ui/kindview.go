@@ -277,8 +277,22 @@ func (m model) kindTiles() []kindTile {
 	return tiles
 }
 
+func (m model) kindNodesFor(name string) kube.KindNodes {
+	if n, ok := m.vs.kindNodes[name]; ok && n.Total > 0 {
+		return n
+	}
+	_, nodes := m.visibleKindTargets()
+	if n, ok := nodes[name]; ok {
+		return n
+	}
+	if n, ok := m.kindSnap.nodes[name]; ok {
+		return n
+	}
+	return kube.KindNodes{}
+}
+
 func (m model) kindTileFor(name string) kindTile {
-	t := kindTile{name: name, nodes: m.vs.kindNodes[name]}
+	t := kindTile{name: name, nodes: m.kindNodesFor(name)}
 	if path, ok := m.kindKubeconfigFor(name); ok {
 		t.kubeconfig, t.kcOK = path, true
 		t.active = m.kubeconfig == path && (m.context == kube.KindContext(name) || strings.HasPrefix(m.context, "kind-"+name))

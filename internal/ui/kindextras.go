@@ -27,16 +27,70 @@ type kindSnap struct {
 	sel   int
 }
 
-func (m model) kindVisible() bool {
-	if m.stage == "kind" || m.stage == "kindlog" {
-		return true
+func (m model) shownIDs() map[string]bool {
+	out := map[string]bool{}
+	for _, id := range m.tabIDs() {
+		out[id] = true
 	}
-	for i := range m.panes {
-		if m.panes[i].stage == "kind" || m.panes[i].stage == "kindlog" {
-			return true
+	return out
+}
+
+func (m model) visitVisible(fn func(id, stage, kc, ctx, ns string, vs viewState, l load)) {
+	shown := m.shownIDs()
+	if shown[m.logID] {
+		fn(m.logID, m.stage, m.kubeconfig, m.context, m.namespace, m.vs, m.load)
+	}
+	for i, p := range m.panes {
+		if i != m.focus && shown[p.logID] {
+			fn(p.logID, p.stage, p.kubeconfig, p.context, p.namespace, p.vs, p.load)
 		}
 	}
-	return false
+}
+
+func (m model) kindVisible() bool {
+	visible := false
+	m.visitVisible(func(_, stage, _, _, _ string, _ viewState, _ load) {
+		if stage == "kind" || stage == "kindlog" {
+			visible = true
+		}
+	})
+	return visible
+}
+
+func (m model) visibleKindTargets() (names []string, nodes map[string]kube.KindNodes) {
+	nodes = map[string]kube.KindNodes{}
+	seen := map[string]bool{}
+	add := func(vs viewState) {
+		for _, name := range vs.kindNames {
+			if name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			names = append(names, name)
+		}
+		for k, v := range vs.kindNodes {
+			if _, ok := nodes[k]; !ok {
+				nodes[k] = v
+			}
+		}
+	}
+	m.visitVisible(func(_, stage string, _ string, _ string, _ string, vs viewState, _ load) {
+		if stage == "kind" || stage == "kindlog" {
+			add(vs)
+		}
+	})
+	if len(names) == 0 {
+		for _, name := range m.kindSnap.names {
+			if name != "" && !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	if len(nodes) == 0 && m.kindSnap.nodes != nil {
+		nodes = cloneKindNodes(m.kindSnap.nodes)
+	}
+	return names, nodes
 }
 
 func cloneKindNodes(in map[string]kube.KindNodes) map[string]kube.KindNodes {
@@ -122,10 +176,7 @@ func (m *model) kindExtrasCmds() tea.Cmd {
 func (m model) kindUsageCmd() tea.Cmd {
 	docker := m.dockerCLI()
 	run := m.run
-	nodes := m.vs.kindNodes
-	if len(nodes) == 0 {
-		nodes = m.kindSnap.nodes
-	}
+	_, nodes := m.visibleKindTargets()
 	ids := runningKindIDs(nodes)
 	return func() tea.Msg {
 		if docker == "" || len(ids) == 0 {
@@ -218,7 +269,8 @@ func (m model) kindCatalogCmd() tea.Cmd {
 		seen[name] = true
 		targets = append(targets, kindCatalogTarget{name: name, kubeconfig: t.kubeconfig})
 	}
-	for _, name := range m.vs.kindNames {
+	names, _ := m.visibleKindTargets()
+	for _, name := range names {
 		add(name)
 	}
 	return func() tea.Msg {
@@ -277,7 +329,8 @@ func (m model) kindPodsCmd() tea.Cmd {
 		seen[name] = true
 		targets = append(targets, kindCatalogTarget{name: name, kubeconfig: t.kubeconfig})
 	}
-	for _, name := range m.vs.kindNames {
+	names, _ := m.visibleKindTargets()
+	for _, name := range names {
 		add(name)
 	}
 	return func() tea.Msg {
@@ -301,14 +354,12 @@ func (m *model) applyKindPods(msg kindPodsMsg) {
 	if m.kindPods == nil {
 		m.kindPods = map[string]kube.KindPods{}
 	}
-	keep := map[string]bool{}
 	for name, p := range msg.pods {
 		m.kindPods[name] = p
-		keep[name] = true
 	}
 	for name := range m.kindPods {
 		t := m.kindTileFor(name)
-		if t.status != "running" || !t.kcOK || !keep[name] {
+		if t.status != "running" || !t.kcOK {
 			delete(m.kindPods, name)
 		}
 	}
@@ -323,7 +374,8 @@ func (m model) kindClusterProxyCmd() tea.Cmd {
 	run := m.run
 	type target struct{ name, node string }
 	var targets []target
-	for _, name := range m.vs.kindNames {
+	names, _ := m.visibleKindTargets()
+	for _, name := range names {
 		t := m.kindTileFor(name)
 		if t.status != "running" || t.nodes.Running == 0 {
 			continue

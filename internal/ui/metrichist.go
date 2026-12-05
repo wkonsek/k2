@@ -208,15 +208,13 @@ func (m *model) hydratePulseHist() {
 }
 
 func (m model) pulseVisible() bool {
-	if m.stage == "pulse" {
-		return true
-	}
-	for i := range m.panes {
-		if m.panes[i].stage == "pulse" {
-			return true
+	visible := false
+	m.visitVisible(func(_, stage, _, _, _ string, _ viewState, _ load) {
+		if stage == "pulse" {
+			visible = true
 		}
-	}
-	return false
+	})
+	return visible
 }
 
 func (m *model) persistMetricHistSoon() {

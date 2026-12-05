@@ -42,19 +42,22 @@ func (m model) currentHomeStat() (homeStat, bool) {
 }
 
 func (m *model) homeStatsCmds() []tea.Cmd {
-	shown := map[string]bool{}
-	for _, id := range m.tabIDs() {
-		shown[id] = true
-	}
+	force := m.homeStatsForce
+	m.homeStatsForce = false
 	var cmds []tea.Cmd
+	seen := map[string]bool{}
 	try := func(id, stage, kc, ctx, ns string) {
-		if !shown[id] || stage != "nav" || kc == "" || ctx == "" {
+		if stage != "nav" || kc == "" || ctx == "" {
 			return
 		}
 		key := homeStatKey(kc, ctx, ns)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
 		cur := m.homeStats[key]
 		fresh := cur.havePods || cur.haveNodes
-		if cur.loading || (fresh && !cur.at.IsZero() && now().Sub(cur.at) < time.Duration(max(5, m.cfg.UI.RefreshEvery))*time.Second) {
+		if cur.loading || (!force && fresh && !cur.at.IsZero() && now().Sub(cur.at) < time.Duration(max(5, m.cfg.UI.RefreshEvery))*time.Second) {
 			return
 		}
 		cur.loading = true
@@ -73,12 +76,9 @@ func (m *model) homeStatsCmds() []tea.Cmd {
 			}
 		})
 	}
-	try(m.logID, m.stage, m.kubeconfig, m.context, m.namespace)
-	for i, p := range m.panes {
-		if i != m.focus {
-			try(p.logID, p.stage, p.kubeconfig, p.context, p.namespace)
-		}
-	}
+	m.visitVisible(func(id, stage, kc, ctx, ns string, _ viewState, _ load) {
+		try(id, stage, kc, ctx, ns)
+	})
 	return cmds
 }
 

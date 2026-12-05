@@ -1,12 +1,37 @@
 package ui
 
 import (
+	"strings"
+
 	"k2/internal/config"
 	"k2/internal/kube"
 
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+func (m *model) refreshVisibleCluster() []tea.Cmd {
+	m.homeStatsForce = true
+	m.kindExtrasForce = true
+	var cmds []tea.Cmd
+	cmds = append(cmds, m.pulseTick()...)
+	cmds = append(cmds, m.homeStatsCmds()...)
+	if cmd := m.kindExtrasCmds(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+	return cmds
+}
+
+func clusterStateChanged(msg editDoneMsg) bool {
+	if msg.err != nil {
+		return false
+	}
+	what := strings.ToLower(msg.what)
+	if strings.Contains(what, "cancelled") || strings.HasPrefix(what, "unchanged") {
+		return false
+	}
+	return true
+}
 
 func (m *model) screenTick() []tea.Cmd {
 	cmds := m.mlogTick()
