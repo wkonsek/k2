@@ -309,6 +309,9 @@ func (m model) editorKey(msg tea.KeyMsg) (model, bool) {
 	km := m.cfg.Keys
 	key := msg.String()
 	if m.ed.done {
+		if m.doneEditorScrollKey(key) {
+			return m, true
+		}
 		switch {
 		case km.Back.Has(key) || km.ViewBack.Has(key):
 			m.ed = nil
@@ -640,6 +643,54 @@ func (m *model) killEditors() {
 	}
 }
 
+func (m model) doneEditorViewSize() (w, h int) {
+	bw, bh := m.paneBox(m.logID)
+	return max(bw-4, 4), max(bh-2, 2)
+}
+
+func (m *model) doneEditorScrollKey(key string) bool {
+	if m.ed == nil || !m.ed.done {
+		return false
+	}
+	w, h := m.doneEditorViewSize()
+	room := max(h-1, 1)
+	maxScroll := max(len(m.ed.wrappedScreen(w))-room, 0)
+	if maxScroll == 0 {
+		return false
+	}
+	km := m.cfg.Keys
+	page := max(room-1, 1)
+	switch {
+	case key == "pgup" || key == "shift+pgup" || km.PageUp.Has(key):
+		m.ed.scroll = min(m.ed.scroll+page, maxScroll)
+	case key == "pgdown" || key == "shift+pgdown" || km.PageDown.Has(key):
+		m.ed.scroll = max(m.ed.scroll-page, 0)
+	case km.ScrollUp.Has(key):
+		m.ed.scroll = min(m.ed.scroll+1, maxScroll)
+	case km.ScrollDown.Has(key):
+		m.ed.scroll = max(m.ed.scroll-1, 0)
+	case km.Top.Has(key):
+		m.ed.scroll = maxScroll
+	case km.Bottom.Has(key):
+		m.ed.scroll = 0
+	default:
+		return false
+	}
+	return true
+}
+
+func (e *editor) wrappedScreen(w int) []string {
+	raw := strings.Split(e.screen, "\n")
+	for len(raw) > 0 && strings.TrimSpace(raw[len(raw)-1]) == "" {
+		raw = raw[:len(raw)-1]
+	}
+	out := make([]string, 0, len(raw))
+	for _, l := range raw {
+		out = append(out, wrapLine(l, w)...)
+	}
+	return out
+}
+
 func (e *editor) body(focused bool, w, h int, back string) string {
 	if !e.done {
 		cursor := focused && e.scroll == 0 && !e.mark
@@ -648,15 +699,22 @@ func (e *editor) body(focused bool, w, h int, back string) string {
 		}
 		return e.t.ViewOffset(cursor, e.scroll)
 	}
-	lines := strings.Split(e.screen, "\n")
-	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
-		lines = lines[:len(lines)-1]
-	}
-	if len(lines) > h-1 {
-		lines = lines[len(lines)-(h-1):]
-	}
-	for i, l := range lines {
-		lines[i] = clipLine(l, w)
+	lines := e.wrappedScreen(w)
+	room := max(h-1, 1)
+	if len(lines) > room {
+		maxScroll := len(lines) - room
+		scroll := e.scroll
+		if scroll > maxScroll {
+			scroll = maxScroll
+		}
+		if scroll < 0 {
+			scroll = 0
+		}
+		top := len(lines) - room - scroll
+		if top < 0 {
+			top = 0
+		}
+		lines = lines[top : top+room]
 	}
 	foot := errStyle.Render(clipLine(fmt.Sprintf("── exit %d · %s closes ──", e.code, back), w))
 	return strings.Join(lines, "\n") + "\n" + foot
