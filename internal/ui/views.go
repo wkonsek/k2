@@ -643,6 +643,7 @@ func pageLines(lines []string, at, height int) []string {
 func (m model) rightBody(innerW int) string {
 	switch m.stage {
 	case "workpods", "res", "rbac", "xray", "helm", "helmhist", "projects":
+		m.content.SetShowTitle(false)
 		pick := m.canMarkRows()
 		m.content.SetDelegate(rowDelegate{width: innerW, marks: m.vs.marks, pick: pick})
 		reflowList(&m.content, rowBodyWidth(pick, innerW))

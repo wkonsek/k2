@@ -190,6 +190,7 @@ func setRows(lst *list.Model, header string, items []list.Item, vs viewState, pi
 		}
 	}
 	lst.Title = header
+	lst.SetShowTitle(false)
 	if cmd := lst.SetItems(sortItems(items, vs.sortCol, vs.sortDesc)); cmd != nil {
 		*lst, _ = lst.Update(cmd())
 	}

@@ -517,6 +517,7 @@ func initialModel(opts Options) model {
 	content.SetFilteringEnabled(true)
 	content.SetShowHelp(false)
 	content.SetShowPagination(false)
+	content.SetShowTitle(false)
 	content.Styles.Title = titleStyle
 	content.KeyMap = listKeyMap(cfg.Keys)
 
