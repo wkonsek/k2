@@ -96,11 +96,17 @@ func (m *model) save() {
 		if stage == "mlogs" && logs == "" {
 			stage = "nav"
 		}
+		cwd := ""
+		if dir, ok := localTermDir(p.ed); ok {
+			stage, cwd, kind = "term", dir, ""
+			logs, logsTitle, target = "", "", ""
+		}
 		st.Panes = append(st.Panes, state.Pane{
 			Stage: stage, Kind: kind, LogPod: p.logPod, Pod: p.pod,
 			Kubeconfig: p.kubeconfig, Context: p.context, Namespace: p.namespace,
 			NsPrev: p.vs.nsPrev, Logs: logs, LogsTitle: logsTitle,
 			HelmAll: p.vs.helmAll, Target: target, PodSel: p.vs.podSel, PodTitle: p.vs.podTitle,
+			Cwd: cwd,
 		})
 	}
 	for _, t := range m.tabs {
@@ -442,6 +448,11 @@ func (m *model) hydrate(sp state.Pane) paneSnap {
 		alt.stage = "kcmd"
 		alt.subject = sp.Target
 		alt.status = "kubectl"
+	case "term":
+		alt.stage = "nav"
+		alt.status = "term"
+		alt.vs.termCwd = sp.Cwd
+		alt.vs.termRestore = true
 	}
 	return alt.snap()
 }
@@ -505,6 +516,30 @@ func (m *model) resumeViews() []tea.Cmd {
 		}
 		p := m.panes[i]
 		start(p.logID, p.stage, p.kind, xrayOrHist(p.vs), p.kubeconfig, p.context, p.namespace, p.vs.helmAll)
+	}
+	cmds = append(cmds, m.resumeTermPanes()...)
+	return cmds
+}
+
+func (m *model) resumeTermPanes() []tea.Cmd {
+	var cmds []tea.Cmd
+	start := func(id string) {
+		m.withPane(id, func() {
+			if !m.vs.termRestore || m.ed.live() {
+				return
+			}
+			next, cmd := m.openTermAt(m.vs.termCwd)
+			*m = next.(model)
+			if cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+		})
+	}
+	start(m.logID)
+	for i, p := range m.panes {
+		if i != m.focus {
+			start(p.logID)
+		}
 	}
 	return cmds
 }

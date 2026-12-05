@@ -71,6 +71,7 @@ type Pane struct {
 	NsPrev string `json:"nsPrev,omitempty"`
 
 	HelmAll  bool   `json:"helmAll,omitempty"`
+	Cwd      string `json:"cwd,omitempty"`
 	Target   string `json:"target,omitempty"`
 	PodSel   string `json:"podSel,omitempty"`
 	PodTitle string `json:"podTitle,omitempty"`

@@ -102,6 +102,11 @@ func profilePane(s paneSnap) config.ProfilePane {
 	if p.Namespace == "" {
 		p.Namespace = "*"
 	}
+	if dir, ok := localTermDir(s.ed); ok {
+		p.View = "term"
+		p.Cwd = dir
+		return p
+	}
 	switch s.stage {
 	case "workpods":
 		p.View = "pods"
@@ -276,6 +281,8 @@ func (m model) openProfilePane(pane config.ProfilePane) (tea.Model, tea.Cmd) {
 	case "", "home", "nav":
 		m.stage = "nav"
 		return m, nil
+	case "term", "terminal":
+		return m.openTermAt(pane.Cwd)
 	case "pods", "pod", "po":
 		return m.openList("workpods", "pods")
 	case "pulse":

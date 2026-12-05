@@ -256,5 +256,7 @@
 # profiles are files in ~/.k2/profiles/<name>.yaml
 # ctrl+p or :profile save name writes the open panes and the split tree.
 # tab after :profile cycles the names in that directory.
+# A local terminal pane is view: term with cwd: (the shell's working dir).
+#     - {context: kind-dev, namespace: shop, view: term, cwd: ~/src}
 
 

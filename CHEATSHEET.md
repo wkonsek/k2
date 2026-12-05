@@ -27,7 +27,7 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 | `q`, `esc` | `keys.back` | back one screen (the previous `:` view or drill, or home), or clear a filter. With rows selected, the first press clears them (`cleared N selections`); another press does the usual back or filter clear |
 | `H` | `keys.helm` | helm releases (`:helm`); uses the pane's namespace, or all namespaces when the namespace is all. Not while typing in a filter, the `:` line, a form, vim or the shell |
 | `E` | `keys.kind` | open kind clusters (the home shortcut is unset by default; bind `keys.home` if you want one) |
-| `~` | `keys.term` | local shell in k2's working dir (`:term`); `KUBECONFIG` points at the pane's kubeconfig and context. Works with split, zoom, copy mode and close pane |
+| `~` | `keys.term` | local shell in k2's working dir (`:term`); `KUBECONFIG` points at the pane's kubeconfig and context. Works with split, zoom, copy mode and close pane. Restored on restart and in a saved profile (fresh shell, same dir and context); pod shells are not |
 | `left`, `h` | `keys.left` | back too, but ignored while filtering |
 | `enter`, `right`, `l` | `keys.select` | open / choose the selected row |
 
@@ -135,7 +135,7 @@ cuts them with `…`).
 | — | — | logs of many pods, stern-like (`:logs app=web`, `:logs ^web- --since=10m -c app`; options `--since`, `--tail`, `-c`, `--all=false`) |
 | `H` | `keys.helm` | helm releases (`:helm`, `:helm all` for every namespace; `:helm install` / `:helm upgrade` prefill the install form) |
 | `E` | `keys.kind` | kind clusters (`:kind`, `:kind create [name]`) |
-| `~` | `keys.term` | local terminal (`:term`) |
+| `~` | `keys.term` | local terminal (`:term`); restored on restart |
 | — | — | pulse: cluster health as a tile grid, one namespace or all (`:pulse`) |
 | — | — | pods (`:pods`, `:pod`, `:po`, `:r`); the pods list to start a forward from (`:forward`, `:p`) |
 | `tab` | `keys.complete` | complete a `:` command (targets, cluster resources, aliases); again cycles |

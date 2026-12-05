@@ -19,6 +19,7 @@ type editor struct {
 	label   string
 	name    string
 	cleanup string
+	dir     string
 	local   bool
 
 	scroll int

@@ -21,11 +21,37 @@ var localShell = func() string {
 	return "/bin/sh"
 }
 
-func (m model) openTerm() (tea.Model, tea.Cmd) {
-	dir, err := os.Getwd()
-	if err != nil {
-		dir = os.Getenv("HOME")
+func localTermDir(ed *editor) (string, bool) {
+	if ed == nil || !ed.live() || !ed.local || ed.kind != "shell" {
+		return "", false
 	}
+	if ed.dir != "" {
+		return ed.dir, true
+	}
+	return "", true
+}
+
+func termWorkDir(dir string) string {
+	if dir != "" {
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			return dir
+		}
+	}
+	if wd, err := os.Getwd(); err == nil && wd != "" {
+		return wd
+	}
+	if home := os.Getenv("HOME"); home != "" {
+		return home
+	}
+	return dir
+}
+
+func (m model) openTerm() (tea.Model, tea.Cmd) {
+	return m.openTermAt("")
+}
+
+func (m model) openTermAt(dir string) (tea.Model, tea.Cmd) {
+	dir = termWorkDir(dir)
 	env := os.Environ()
 	tmp := ""
 	if m.kubeconfig != "" {
@@ -59,6 +85,8 @@ func (m model) openTerm() (tea.Model, tea.Cmd) {
 	nm := next.(model)
 	if nm.ed != nil && nm.ed.name == localTermName && nm.ed.kind == "shell" {
 		nm.ed.local = true
+		nm.ed.dir = dir
+		nm.vs.termCwd, nm.vs.termRestore = dir, false
 		nm.status = "term · " + filepath.Base(sh) + " · pgup scrolls · " + nm.cfg.Keys.Prefix.Label() + " y copies"
 	} else if tmp != "" && nm.ed == nil {
 		_ = os.Remove(tmp)

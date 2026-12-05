@@ -13,6 +13,7 @@ type ProfilePane struct {
 	Context    string `yaml:"context,omitempty"`
 	Namespace  string `yaml:"namespace,omitempty"`
 	View       string `yaml:"view,omitempty"`
+	Cwd        string `yaml:"cwd,omitempty"`
 	Target     string `yaml:"target,omitempty"`
 	Selector   string `yaml:"selector,omitempty"`
 }

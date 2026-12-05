@@ -115,6 +115,9 @@ type viewState struct {
 	failLabel string
 	failSrc   []list.Item
 	listed    bool
+
+	termCwd     string
+	termRestore bool
 }
 
 type kmark struct {

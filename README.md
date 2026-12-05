@@ -218,7 +218,9 @@ directory k2 started in, as an embedded pane titled `term · ~/path`.
 `KUBECONFIG` points at the pane's kubeconfig; when the pane uses another
 context or namespace, a temporary copy with them set is used and removed
 on exit. `K2_CONTEXT` and `K2_NAMESPACE` are set too. Split, zoom, copy
-mode, mouse focus and close pane work as in the pod shell.
+mode, mouse focus and close pane work as in the pod shell. A restart or a
+saved profile opens a fresh shell in the same dir, with the same
+kubeconfig, context and namespace; a pod shell is not restored.
 
 **Kind clusters.** `:kind` (or `E`) shows local kind clusters as full-width stacked
 cards in the pulse style: an even tinted rectangle with a tone-colored left
@@ -841,7 +843,9 @@ next start:
   stern view (`:logs` / `M`, same query, lines read again), the forwards
   list or a picker. Describe and YAML come back as their list. The owner
   tree, Helm, pulse and `:kind` come back too, and back from a restored
-  stern view goes home
+  stern view goes home. A local terminal (`~` / `:term`) comes back in
+  the same split with a fresh shell in the saved working dir and the
+  pane's kubeconfig, context and namespace; a pod shell is not restored
 - port-forwards: live processes are kept. A dead one is restarted only
   when its own auto-restart is on, or when it has no override and
   `portforward.auto_restart` is true; otherwise it stays on the list as
