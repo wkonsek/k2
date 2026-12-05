@@ -135,18 +135,11 @@ func (c Client) PulseHealth(kubeconfig, context, namespace string, objs, events,
 			in.PVCs = append(in.PVCs, o)
 		}
 	}
-	if namespace != "" {
-		if ev, err := c.WarningEvents(kubeconfig, context, ""); err == nil {
-			in.Events = ev
-		}
-		if pvcs, err := c.listMany(kubeconfig, context, "", "persistentvolumeclaims", ""); err == nil {
-			in.PVCs = pvcs
-		} else if isForbiddenText(err.Error()) {
-			in.PVCs = nil
-		}
+	if in.Pods == nil {
+		in.Pods = []Object{}
 	}
 	var tlsErr, opErr error
-	in.TLS, tlsErr = c.listMany(kubeconfig, context, "", "secrets", "type=kubernetes.io/tls")
+	in.TLS, tlsErr = c.listMany(kubeconfig, context, namespace, "secrets", "type=kubernetes.io/tls")
 	in.TLSErr = tlsErr
 	if tlsErr == nil && in.TLS == nil {
 		in.TLS = []Object{}
@@ -263,7 +256,6 @@ func BuildClusterPulse(in ClusterPulseIn) ClusterPulse {
 		p.WarnKnown = true
 	}
 	reasonN := map[string]int{}
-	restartN := map[string]int{}
 	warnN := map[string]int{}
 	for _, e := range in.Events {
 		at := eventTime(e)
@@ -278,33 +270,13 @@ func BuildClusterPulse(in ClusterPulseIn) ClusterPulse {
 		if ref := objRef(e); ref != "" {
 			warnN[ref] += n
 		}
-		if restartReason(e.Str("reason")) {
-			ref := involvedRef(e)
-			restartN[ref] += n
-		}
 	}
 	p.WarnTop = topKey(reasonN)
 	p.WarnNames = keysByCountDesc(warnN)
 
-	if in.AllPods {
+	if in.Pods != nil {
 		p.RestartsKnown = true
-		byPod := map[string]int{}
-		for _, o := range in.Pods {
-			n := recentRestarts(o, cutoff)
-			if n == 0 {
-				continue
-			}
-			p.RestartsHour += n
-			byPod[objRef(o)] += n
-		}
-		p.RestartNames = keysByCountDesc(byPod)
-		p.RestartWorst = firstKey(p.RestartNames)
-	} else if in.Events != nil {
-		p.RestartsKnown = true
-		for _, n := range restartN {
-			p.RestartsHour += n
-		}
-		p.RestartNames = keysByCountDesc(restartN)
+		p.RestartsHour, p.RestartNames = restartPulse(in.Pods, cutoff)
 		p.RestartWorst = firstKey(p.RestartNames)
 	}
 
@@ -588,6 +560,19 @@ func nodePressured(o Object) bool {
 	return false
 }
 
+func restartPulse(pods []Object, since time.Time) (count int, names []string) {
+	byPod := map[string]int{}
+	for _, o := range pods {
+		n := recentRestarts(o, since)
+		if n == 0 {
+			continue
+		}
+		byPod[objRef(o)] += n
+	}
+	names = keysByCountDesc(byPod)
+	return len(names), names
+}
+
 func recentRestarts(o Object, since time.Time) int {
 	n := 0
 	for _, c := range o.Status.ContainerStatuses {
@@ -596,23 +581,6 @@ func recentRestarts(o Object, since time.Time) int {
 		}
 	}
 	return n
-}
-
-func restartReason(reason string) bool {
-	switch reason {
-	case "BackOff", "Killing", "Failed", "CrashLoopBackOff", "Unhealthy":
-		return true
-	}
-	return false
-}
-
-func involvedRef(o Object) string {
-	ns := o.Str("involvedObject", "namespace")
-	name := o.Str("involvedObject", "name")
-	if ns != "" && name != "" {
-		return ns + "/" + name
-	}
-	return name
 }
 
 func topKey(n map[string]int) string {

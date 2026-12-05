@@ -232,8 +232,8 @@ func TestClusterPulseReadyzAndRestartsFromEvents(t *testing.T) {
 		AllPods: false,
 		Now:     now,
 	})
-	if p.RestartsHour != 3 || p.RestartWorst != "shop/web" {
-		t.Fatalf("event restarts %d %s", p.RestartsHour, p.RestartWorst)
+	if p.RestartsHour != 0 || p.RestartWorst != "" {
+		t.Fatalf("event restarts should not count %d %s", p.RestartsHour, p.RestartWorst)
 	}
 	api := PulseTile{}
 	for _, tle := range p.Tiles() {
@@ -342,8 +342,11 @@ func TestRestartNamesOrderByCount(t *testing.T) {
 {"kind":"Pod","metadata":{"name":"ok","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"restartCount":0}]}}
 `, now.Add(-10*time.Minute).Format(time.RFC3339)))
 	p := BuildClusterPulse(ClusterPulseIn{Pods: pods, AllPods: true, Now: now})
-	if strings.Join(p.RestartNames, ",") != "shop/a,shop/b" || p.RestartWorst != "shop/a" || p.RestartsHour != 3 {
+	if strings.Join(p.RestartNames, ",") != "shop/a,shop/b" || p.RestartWorst != "shop/a" || p.RestartsHour != 2 {
 		t.Fatalf("restarts %+v", p)
+	}
+	if p.RestartsHour != len(p.RestartNames) {
+		t.Fatalf("count %d != names %d", p.RestartsHour, len(p.RestartNames))
 	}
 	got := p.Tiles()
 	var rst PulseTile
@@ -352,7 +355,125 @@ func TestRestartNamesOrderByCount(t *testing.T) {
 			rst = tle
 		}
 	}
-	if strings.Join(rst.Names, ",") != "shop/a,shop/b" || rst.Needle != "" {
+	if strings.Join(rst.Names, ",") != "shop/a,shop/b" || rst.Needle != "" || rst.Main != 2 || rst.Main != len(rst.Names) {
 		t.Fatalf("tile %+v", rst)
+	}
+}
+
+func TestRestartPulseMatchesInBothScopes(t *testing.T) {
+	now := time.Date(2026, 12, 5, 4, 0, 0, 0, time.UTC)
+	recent := now.Add(-55 * time.Minute).Format(time.RFC3339)
+	old := now.Add(-97 * time.Minute).Format(time.RFC3339)
+	pods := mustItems(t, fmt.Sprintf(`
+{"kind":"Pod","metadata":{"name":"connect","namespace":"cluster1"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":1,"lastState":{"terminated":{"finishedAt":"%s"}}}]}},
+{"kind":"Pod","metadata":{"name":"ok","namespace":"cluster1"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0}]}},
+{"kind":"Pod","metadata":{"name":"coredns","namespace":"kube-system"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":2,"lastState":{"terminated":{"finishedAt":"%s"}}}]}},
+{"kind":"Pod","metadata":{"name":"noisy","namespace":"cluster1"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0}]}}
+`, recent, old))
+	events := mustItems(t, fmt.Sprintf(`
+{"kind":"Event","metadata":{"name":"e1","namespace":"cluster1"},"reason":"BackOff","count":12,"lastTimestamp":"%[1]s","involvedObject":{"kind":"Pod","namespace":"cluster1","name":"connect"}},
+{"kind":"Event","metadata":{"name":"e2","namespace":"cluster1"},"reason":"Unhealthy","count":5,"lastTimestamp":"%[1]s","involvedObject":{"kind":"Pod","namespace":"cluster1","name":"noisy"}},
+{"kind":"Event","metadata":{"name":"e3","namespace":"cluster1"},"reason":"Killing","count":2,"lastTimestamp":"%[1]s","involvedObject":{"kind":"Pod","namespace":"cluster1","name":"ok"}},
+{"kind":"Event","metadata":{"name":"e4","namespace":"kube-system"},"reason":"BackOff","count":8,"lastTimestamp":"%[1]s","involvedObject":{"kind":"Pod","namespace":"kube-system","name":"coredns"}}
+`, now.Add(-time.Minute).Format(time.RFC3339)))
+	nsPods := append([]Object{}, pods[0], pods[1], pods[3])
+	nsEvents := events[:3]
+	all := BuildClusterPulse(ClusterPulseIn{Pods: pods, Events: events, AllPods: true, Now: now})
+	ns := BuildClusterPulse(ClusterPulseIn{Pods: nsPods, Events: nsEvents, AllPods: false, Now: now})
+	if all.RestartsHour != 1 || strings.Join(all.RestartNames, ",") != "cluster1/connect" {
+		t.Fatalf("all restarts %d %v", all.RestartsHour, all.RestartNames)
+	}
+	if ns.RestartsHour != 1 || strings.Join(ns.RestartNames, ",") != "cluster1/connect" {
+		t.Fatalf("ns restarts %d %v", ns.RestartsHour, ns.RestartNames)
+	}
+	if all.RestartsHour != len(all.RestartNames) || ns.RestartsHour != len(ns.RestartNames) {
+		t.Fatalf("count != names all=%d/%d ns=%d/%d", all.RestartsHour, len(all.RestartNames), ns.RestartsHour, len(ns.RestartNames))
+	}
+	if all.WarnHour == ns.WarnHour {
+		t.Fatalf("warnings should follow event scope all=%d ns=%d", all.WarnHour, ns.WarnHour)
+	}
+	if ns.WarnHour != 19 {
+		t.Fatalf("ns warnings %d want 19 (not used as restarts)", ns.WarnHour)
+	}
+	for i := 0; i < 3; i++ {
+		again := BuildClusterPulse(ClusterPulseIn{Pods: nsPods, Events: nsEvents, AllPods: false, Now: now})
+		if again.RestartsHour != ns.RestartsHour || strings.Join(again.RestartNames, ",") != strings.Join(ns.RestartNames, ",") {
+			t.Fatalf("refresh %d changed restarts %d %v", i, again.RestartsHour, again.RestartNames)
+		}
+	}
+}
+
+func TestPulseHealthKeepsNamespaceScope(t *testing.T) {
+	now := time.Date(2026, 12, 5, 4, 0, 0, 0, time.UTC)
+	recent := now.Add(-55 * time.Minute).Format(time.RFC3339)
+	old := now.Add(-97 * time.Minute).Format(time.RFC3339)
+	_, soonPEM := makeCert(t, certOpts{cn: "api", notBefore: now.Add(-time.Hour), notAfter: now.Add(10 * 24 * time.Hour)})
+	_, otherPEM := makeCert(t, certOpts{cn: "sys", notBefore: now.Add(-time.Hour), notAfter: now.Add(5 * 24 * time.Hour)})
+	item := func(s string) string { return `{"items":[` + s + `]}` }
+	nsTLS := item(fmt.Sprintf(`{"kind":"Secret","metadata":{"name":"api-tls","namespace":"cluster1"},"type":"kubernetes.io/tls","data":{"tls.crt":%s}}`, jsonString(t, soonPEM)))
+	allTLS := item(fmt.Sprintf(`
+{"kind":"Secret","metadata":{"name":"api-tls","namespace":"cluster1"},"type":"kubernetes.io/tls","data":{"tls.crt":%s}},
+{"kind":"Secret","metadata":{"name":"sys-tls","namespace":"kube-system"},"type":"kubernetes.io/tls","data":{"tls.crt":%s}}
+`, jsonString(t, soonPEM), jsonString(t, otherPEM)))
+	f := &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		line := strings.Join(r.Args, " ")
+		switch {
+		case strings.Contains(line, "get --raw /version"):
+			return shell.OK(`{"gitVersion":"v1.29.3"}`)
+		case strings.Contains(line, "get --raw /readyz"):
+			return shell.OK("ok")
+		case strings.HasPrefix(line, "get secrets") && strings.Contains(line, "type=kubernetes.io/tls") && strings.Contains(line, "-n cluster1"):
+			return shell.OK(nsTLS)
+		case strings.HasPrefix(line, "get secrets") && strings.Contains(line, "type=kubernetes.io/tls") && strings.Contains(line, "-A"):
+			return shell.OK(allTLS)
+		case strings.HasPrefix(line, "get clusteroperators"):
+			return shell.Fail(1, `the server doesn't have a resource type "clusteroperators"`)
+		case strings.HasPrefix(line, "top nodes"):
+			return shell.OK("n1 100m 2% 1Gi 10%\n")
+		case strings.Contains(line, "get events") || strings.Contains(line, "persistentvolumeclaims"):
+			t.Fatalf("health must not refetch events or pvcs: %s", line)
+			return shell.Fail(1, "unexpected "+line)
+		default:
+			return shell.Fail(1, "unexpected "+line)
+		}
+	}}
+	pods := mustItems(t, fmt.Sprintf(`
+{"kind":"Pod","metadata":{"name":"connect","namespace":"cluster1"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":1,"lastState":{"terminated":{"finishedAt":"%s"}}}]}},
+{"kind":"Pod","metadata":{"name":"ok","namespace":"cluster1"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0}]}},
+{"kind":"Pod","metadata":{"name":"coredns","namespace":"kube-system"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":2,"lastState":{"terminated":{"finishedAt":"%s"}}}]}}
+`, recent, old))
+	pvcs := mustItems(t, `
+{"kind":"PersistentVolumeClaim","metadata":{"name":"data","namespace":"cluster1"},"status":{"phase":"Pending"}},
+{"kind":"PersistentVolumeClaim","metadata":{"name":"sys","namespace":"kube-system"},"status":{"phase":"Pending"}}
+`)
+	events := mustItems(t, fmt.Sprintf(`
+{"kind":"Event","metadata":{"name":"e1","namespace":"cluster1"},"reason":"BackOff","count":12,"lastTimestamp":"%[1]s","involvedObject":{"kind":"Pod","namespace":"cluster1","name":"connect"}},
+{"kind":"Event","metadata":{"name":"e2","namespace":"kube-system"},"reason":"BackOff","count":8,"lastTimestamp":"%[1]s","involvedObject":{"kind":"Pod","namespace":"kube-system","name":"coredns"}}
+`, now.Add(-time.Minute).Format(time.RFC3339)))
+	nsObjs := append(append([]Object{}, pods[0], pods[1]), pvcs[0])
+	allObjs := append(append([]Object{}, pods...), pvcs...)
+	c := New(f)
+	all := c.PulseHealth("/kc", "kind-k2", "", allObjs, events, nil, nil, now)
+	ns := c.PulseHealth("/kc", "kind-k2", "cluster1", nsObjs, events[:1], nil, nil, now)
+	if all.RestartsHour != 1 || strings.Join(all.RestartNames, ",") != "cluster1/connect" {
+		t.Fatalf("all restarts %d %v", all.RestartsHour, all.RestartNames)
+	}
+	if ns.RestartsHour != 1 || strings.Join(ns.RestartNames, ",") != "cluster1/connect" {
+		t.Fatalf("ns restarts %d %v", ns.RestartsHour, ns.RestartNames)
+	}
+	if all.WarnHour != 20 || ns.WarnHour != 12 {
+		t.Fatalf("warnings all=%d ns=%d", all.WarnHour, ns.WarnHour)
+	}
+	if all.PVCPending != 2 || ns.PVCPending != 1 || strings.Join(ns.PVCNames, ",") != "cluster1/data" {
+		t.Fatalf("pvc all=%d %v ns=%d %v", all.PVCPending, all.PVCNames, ns.PVCPending, ns.PVCNames)
+	}
+	if all.TLSExpiring != 2 || ns.TLSExpiring != 1 || strings.Join(ns.TLSNames, ",") != "cluster1/api-tls" {
+		t.Fatalf("tls all=%d %v ns=%d %v", all.TLSExpiring, all.TLSNames, ns.TLSExpiring, ns.TLSNames)
+	}
+	for i := 0; i < 3; i++ {
+		again := c.PulseHealth("/kc", "kind-k2", "cluster1", nsObjs, events[:1], nil, nil, now)
+		if again.RestartsHour != ns.RestartsHour || again.WarnHour != ns.WarnHour || again.PVCPending != ns.PVCPending || again.TLSExpiring != ns.TLSExpiring {
+			t.Fatalf("refresh %d changed pulse restarts=%d warn=%d pvc=%d tls=%d", i, again.RestartsHour, again.WarnHour, again.PVCPending, again.TLSExpiring)
+		}
 	}
 }
