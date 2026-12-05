@@ -93,6 +93,8 @@ func TestPaneOriginFollowsSidebar(t *testing.T) {
 
 func TestStripCapsForwards(t *testing.T) {
 	m := placedModel(t, "bottom", 140, 40)
+	m.cfg.UI.Logo = "wordmark"
+	m.refit()
 	for i := 0; i < 9; i++ {
 		m.forwards = append(m.forwards, forward.Forward{Local: fmt.Sprint(9000 + i), Remote: "80", Pod: fmt.Sprintf("p-%d", i)})
 	}
@@ -128,6 +130,8 @@ func TestZoomHidesStrip(t *testing.T) {
 
 func TestRightSidebarHugsTheEdge(t *testing.T) {
 	m := placedModel(t, "right", 120, 35)
+	m.cfg.UI.Logo = "wordmark"
+	m.refit()
 	sideW, _, panelH := m.layout()
 	w := sideW - 2
 	lines := strings.Split(ansi.Strip(m.sidebarBody(w, panelH-4)), "\n")
@@ -150,6 +154,8 @@ func TestRightSidebarHugsTheEdge(t *testing.T) {
 		}
 	}
 	left := placedModel(t, "left", 120, 35)
+	left.cfg.UI.Logo = "wordmark"
+	left.refit()
 	if plain := ansi.Strip(left.sidebarBody(w, panelH-4)); !strings.Contains(plain, "\nC  Kubeconfig\n") || !strings.Contains(plain, "\n■ 8080 → 80\n") {
 		t.Fatalf("left sidebar changed:\n%s", plain)
 	}

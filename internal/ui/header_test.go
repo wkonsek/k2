@@ -215,6 +215,8 @@ func TestHeaderLogoAndLegendAlign(t *testing.T) {
 	}
 	for _, c := range cases {
 		m := headerModel(t, "square", c.pos, c.w, c.h, c.split)
+		m.cfg.UI.Logo = "wordmark"
+		m.refit()
 		plain := ansi.Strip(m.View())
 		lines := strings.Split(plain, "\n")
 		logoCol, tagCol := -1, -1

@@ -57,12 +57,13 @@ func TestReadOnlyBlocksMutations(t *testing.T) {
 func TestReadOnlyMountainStripKeepsBadge(t *testing.T) {
 	m := mountainModel(t, "bottom")
 	m.readOnly = true
-	lines := strings.Split(ansi.Strip(m.stripBody(130, stripRows)), "\n")
+	room := len(mountain) + 2
+	lines := strings.Split(ansi.Strip(m.stripBody(130, room)), "\n")
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "READ-ONLY") || !strings.Contains(joined, lockIcon) {
 		t.Fatalf("strip badge missing:\n%s", joined)
 	}
-	if len(lines) > stripRows {
+	if len(lines) > room {
 		t.Fatalf("strip grew to %d rows", len(lines))
 	}
 }

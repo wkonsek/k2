@@ -106,9 +106,9 @@
 #   kubeconfig_ttl: 60        # seconds a live check is reused, 5..3600
 #   wrap: false
 #   copy_mode_hint: true      # hint line at the bottom of copy mode
-#   logo: wordmark            # wordmark (default) | mountain
+#   logo: mountain            # mountain (default) | wordmark
 #   logo_title_color: green   # logo color: green | accent
-#   logo_twinkle: true        # a few logo pixels blink in the bright color
+#   logo_twinkle: true        # mountain: a highlight sweeps from the base up to the peak; false keeps it still
 #   clipboard: auto           # auto | wl-copy | xclip | xsel | osc52
 # keys:                       # one key, or a list. "direct " means without the ctrl+a prefix
 #   kubeconfig: C

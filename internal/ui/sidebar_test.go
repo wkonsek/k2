@@ -66,7 +66,9 @@ func TestForwardCommandOpensPods(t *testing.T) {
 }
 
 func TestSidebarIdentity(t *testing.T) {
-	m := newTestModel(t, testEnv(t), nil)
+	cfg := testEnv(t)
+	cfg.UI.Logo = "wordmark"
+	m := newTestModel(t, cfg, nil)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)

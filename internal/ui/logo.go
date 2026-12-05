@@ -16,16 +16,14 @@ import (
 const tagline = "kubectl, elevated"
 
 const (
-	twinklePeriod = 13
-	twinkleHold   = 3
-	twinkleStride = 5
-	twinkleStep   = time.Second
+	sweepHold = 10
+	sweepTick = 100 * time.Millisecond
 )
 
 type twinkleMsg struct{ seq int }
 
 func twinkleTick(seq int) tea.Cmd {
-	return tea.Tick(twinkleStep, func(time.Time) tea.Msg { return twinkleMsg{seq} })
+	return tea.Tick(sweepTick, func(time.Time) tea.Msg { return twinkleMsg{seq} })
 }
 
 func (m model) twinkleOn() bool {
@@ -61,33 +59,6 @@ func (m *model) twinkleStart() tea.Cmd {
 	return twinkleTick(m.twinkleSeq)
 }
 
-func twinkleLevel(frame, idx int) int {
-	if frame <= 0 {
-		return 0
-	}
-	phase := (frame + idx*twinkleStride) % twinklePeriod
-	switch phase {
-	case 0, 2:
-		return 1
-	case 1:
-		return 2
-	default:
-		return 0
-	}
-}
-
-func twinkleAny(frame, n int) bool {
-	if frame <= 0 || n < 1 {
-		return false
-	}
-	for i := 0; i < n; i++ {
-		if twinkleLevel(frame, i) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
 func parseHex(s string) (r, g, b int, ok bool) {
 	s = strings.TrimPrefix(strings.ToLower(s), "#")
 	if len(s) != 6 {
@@ -112,37 +83,158 @@ func mixHex(a, b lipgloss.Color, num, den int) lipgloss.Color {
 	return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", ar+(br-ar)*num/den, ag+(bg-ag)*num/den, ab+(bb-ab)*num/den))
 }
 
-func twinkleColor(base, bright lipgloss.Color, level int) lipgloss.Color {
-	switch level {
-	case 1:
-		return mixHex(base, bright, 1, 2)
-	case 2:
-		return bright
+func sweepLit(frame, idx, n int) bool {
+	if frame <= 0 || n < 1 {
+		return false
+	}
+	pos := (frame - 1) % (n + sweepHold)
+	if pos >= n {
+		return true
+	}
+	return idx <= pos
+}
+
+func sweepColor(base, bright lipgloss.Color) lipgloss.Color {
+	if base == bright {
+		return mixHex(base, lipgloss.Color("#ffffff"), 1, 3)
+	}
+	return mixHex(base, bright, 2, 5)
+}
+
+func glyphQuads(ch rune) (tl, tr, bl, br bool) {
+	switch ch {
+	case '█':
+		return true, true, true, true
+	case '▀':
+		return true, true, false, false
+	case '▄':
+		return false, false, true, true
+	case '▟':
+		return false, true, true, true
+	case '▙':
+		return true, false, true, true
+	case '▛':
+		return true, true, true, false
+	case '▜':
+		return true, true, false, true
+	case '▌':
+		return true, false, true, false
+	case '▐':
+		return false, true, false, true
+	case '▘':
+		return true, false, false, false
+	case '▝':
+		return false, true, false, false
+	case '▖':
+		return false, false, true, false
+	case '▗':
+		return false, false, false, true
+	case '▚':
+		return true, false, false, true
+	case '▞':
+		return false, true, true, false
+	}
+	return false, false, false, false
+}
+
+func quadGlyph(on [2][2]bool) rune {
+	tl, tr, bl, br := on[0][0], on[0][1], on[1][0], on[1][1]
+	switch {
+	case tl && tr && bl && br:
+		return '█'
+	case tl && tr && !bl && !br:
+		return '▀'
+	case !tl && !tr && bl && br:
+		return '▄'
+	case tl && !tr && bl && !br:
+		return '▌'
+	case !tl && tr && !bl && br:
+		return '▐'
+	case tl && !tr && !bl && !br:
+		return '▘'
+	case !tl && tr && !bl && !br:
+		return '▝'
+	case !tl && !tr && bl && !br:
+		return '▖'
+	case !tl && !tr && !bl && br:
+		return '▗'
+	case tl && tr && bl && !br:
+		return '▛'
+	case tl && tr && !bl && br:
+		return '▜'
+	case tl && !tr && bl && br:
+		return '▙'
+	case !tl && tr && bl && br:
+		return '▟'
+	case tl && !tr && !bl && br:
+		return '▚'
+	case !tl && tr && bl && !br:
+		return '▞'
 	default:
-		return base
+		return 0
 	}
 }
 
-func glyphHalves(ch rune) (top, bot bool) {
-	return ch == '█' || ch == '▀', ch == '█' || ch == '▄'
+func quadColor(on [2][2]bool, col [2][2]lipgloss.Color, y, x int) (lipgloss.Color, bool) {
+	if !on[y][x] {
+		return "", false
+	}
+	return col[y][x], true
 }
 
-func paintCell(ch rune, topLv, botLv int, base, bright lipgloss.Color, style lipgloss.Style) string {
-	topOn, botOn := glyphHalves(ch)
-	if !topOn && !botOn {
+func halfColor(on [2][2]bool, col [2][2]lipgloss.Color, y int) (lipgloss.Color, bool) {
+	a, oka := quadColor(on, col, y, 0)
+	b, okb := quadColor(on, col, y, 1)
+	switch {
+	case oka && okb:
+		if a == b {
+			return a, true
+		}
+		return a, true
+	case oka:
+		return a, true
+	case okb:
+		return b, true
+	default:
+		return "", false
+	}
+}
+
+func paintQuads(on [2][2]bool, col [2][2]lipgloss.Color, style lipgloss.Style) string {
+	g := quadGlyph(on)
+	if g == 0 {
 		return " "
 	}
-	topC, botC := twinkleColor(base, bright, topLv), twinkleColor(base, bright, botLv)
-	switch {
-	case topOn && botOn && topC == botC:
-		return style.Foreground(topC).Render("█")
-	case topOn && botOn:
-		return style.Foreground(topC).Background(botC).Render("▀")
-	case topOn:
-		return style.Foreground(topC).Render("▀")
-	default:
-		return style.Foreground(botC).Render("▄")
+	var first lipgloss.Color
+	n, same := 0, true
+	for y := 0; y < 2; y++ {
+		for x := 0; x < 2; x++ {
+			if !on[y][x] {
+				continue
+			}
+			if n == 0 {
+				first = col[y][x]
+			} else if col[y][x] != first {
+				same = false
+			}
+			n++
+		}
 	}
+	if n == 0 {
+		return " "
+	}
+	if same {
+		return style.Foreground(first).Render(string(g))
+	}
+	topC, topOK := halfColor(on, col, 0)
+	botC, botOK := halfColor(on, col, 1)
+	if topOK && botOK && on[0][0] == on[0][1] && on[1][0] == on[1][1] {
+		return style.Foreground(topC).Background(botC).Render("▀")
+	}
+	if topOK {
+		return style.Foreground(topC).Render(string(g))
+	}
+	return style.Foreground(botC).Render(string(g))
 }
 
 func taglineRows(text string, inner int) []string {
@@ -183,48 +275,10 @@ func logoTitle(color string) lipgloss.Style {
 
 var wordmark = []string{"█ ▄ ▀█", "█▀▄ █▄"}
 
-func wordmarkPixels() int {
-	n := 0
-	for _, row := range wordmark {
-		for _, ch := range row {
-			top, bot := glyphHalves(ch)
-			if top {
-				n++
-			}
-			if bot {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-func paintWordmark(style lipgloss.Style, base, bright lipgloss.Color, frame int) []string {
-	if !twinkleAny(frame, wordmarkPixels()) {
-		out := make([]string, len(wordmark))
-		for i, row := range wordmark {
-			out[i] = style.Render(row)
-		}
-		return out
-	}
+func paintWordmark(style lipgloss.Style) []string {
 	out := make([]string, len(wordmark))
-	idx := 0
 	for i, row := range wordmark {
-		var b strings.Builder
-		for _, ch := range row {
-			top, bot := glyphHalves(ch)
-			topLv, botLv := 0, 0
-			if top {
-				topLv = twinkleLevel(frame, idx)
-				idx++
-			}
-			if bot {
-				botLv = twinkleLevel(frame, idx)
-				idx++
-			}
-			b.WriteString(paintCell(ch, topLv, botLv, base, bright, style))
-		}
-		out[i] = b.String()
+		out[i] = style.Render(row)
 	}
 	return out
 }
@@ -237,7 +291,7 @@ func brandRowsLocked(cfg config.UI, inner int, big, lock bool, frame int) []stri
 	style := logoTitle(cfg.LogoTitleColor)
 	var rows []string
 	if big && ansi.StringWidth(wordmark[0]) <= inner {
-		rows = append(rows, paintWordmark(style, logoBase(cfg.LogoTitleColor), th.Bright, frame)...)
+		rows = append(rows, paintWordmark(style)...)
 	} else {
 		rows = append(rows, style.Render("k2"))
 	}
@@ -247,9 +301,31 @@ func brandRowsLocked(cfg config.UI, inner int, big, lock bool, frame int) []stri
 	return decorateReadOnly(rows, lock, inner)
 }
 
-var mountain = []string{"    ▄█▄    ", "  ▄█████▄  ", "▄█████████▄"}
+var mountain = []string{
+	"      ▄      ",
+	"     ▟█▙     ",
+	"    ▟███▙    ",
+	"  ▄▟█████▙▄  ",
+	"▄▟█████████▙▄",
+}
 
-var mountainMask = []string{"    SSS    ", "  ASSSSSA  ", "BAAAAAAAAAB"}
+var mountainMask = []string{
+	"      S      ",
+	"     SSS     ",
+	"    AAAAA    ",
+	"  BAAAAAAAB  ",
+	"BBAAAAAAAAABB",
+}
+
+func mountainWidth() int {
+	w := 0
+	for _, row := range mountain {
+		if n := ansi.StringWidth(row); n > w {
+			w = n
+		}
+	}
+	return w
+}
 
 func mountainColor(kind rune) lipgloss.Color {
 	switch kind {
@@ -275,25 +351,31 @@ func mountainStyle(kind rune) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(c)
 }
 
-func mountainTwinkleN() int {
-	n := 0
-	for i, row := range mountain {
+type mdot struct {
+	row, col, dy, dx int
+}
+
+func mountainDots() []mdot {
+	var out []mdot
+	for i := len(mountain) - 1; i >= 0; i-- {
+		r := []rune(mountain[i])
 		mk := []rune(mountainMask[i])
-		for j, ch := range []rune(row) {
-			base := mountainColor(mk[j])
-			if base == "" || base == th.Bright {
-				continue
-			}
-			top, bot := glyphHalves(ch)
-			if top {
-				n++
-			}
-			if bot {
-				n++
+		for dy := 1; dy >= 0; dy-- {
+			for j, ch := range r {
+				if mountainColor(mk[j]) == "" {
+					continue
+				}
+				tl, tr, bl, br := glyphQuads(ch)
+				on := [2][2]bool{{tl, tr}, {bl, br}}
+				for dx := 0; dx < 2; dx++ {
+					if on[dy][dx] {
+						out = append(out, mdot{i, j, dy, dx})
+					}
+				}
 			}
 		}
 	}
-	return n
+	return out
 }
 
 func paintMountainPlain(i int) string {
@@ -320,50 +402,47 @@ func paintMountainPlain(i int) string {
 }
 
 func paintMountain(i int, frame int) string {
-	if !twinkleAny(frame, mountainTwinkleN()) {
+	dots := mountainDots()
+	if frame <= 0 {
 		return paintMountainPlain(i)
 	}
 	r, mk := []rune(mountain[i]), []rune(mountainMask[i])
-	idx := 0
-	for row := 0; row < i; row++ {
-		prev := []rune(mountain[row])
-		prevMk := []rune(mountainMask[row])
-		for j, ch := range prev {
-			base := mountainColor(prevMk[j])
-			if base == "" || base == th.Bright {
-				continue
-			}
-			top, bot := glyphHalves(ch)
-			if top {
-				idx++
-			}
-			if bot {
-				idx++
-			}
-		}
-	}
 	var b strings.Builder
 	for j, ch := range r {
-		base := mountainColor(mk[j])
-		top, bot := glyphHalves(ch)
-		if base == "" || base == th.Bright || (!top && !bot) {
-			if ch == ' ' {
-				b.WriteRune(' ')
-				continue
-			}
-			b.WriteString(mountainStyle(mk[j]).Render(string(ch)))
+		if ch == ' ' || mk[j] == ' ' {
+			b.WriteRune(' ')
 			continue
 		}
-		topLv, botLv := 0, 0
-		if top {
-			topLv = twinkleLevel(frame, idx)
-			idx++
+		tl, tr, bl, br := glyphQuads(ch)
+		on := [2][2]bool{{tl, tr}, {bl, br}}
+		var lit [2][2]bool
+		var col [2][2]lipgloss.Color
+		base := mountainColor(mk[j])
+		for idx, d := range dots {
+			if d.row != i || d.col != j {
+				continue
+			}
+			if sweepLit(frame, idx, len(dots)) {
+				lit[d.dy][d.dx] = true
+			}
 		}
-		if bot {
-			botLv = twinkleLevel(frame, idx)
-			idx++
+		for y := 0; y < 2; y++ {
+			for x := 0; x < 2; x++ {
+				if !on[y][x] {
+					continue
+				}
+				if lit[y][x] {
+					col[y][x] = sweepColor(base, th.Bright)
+				} else {
+					col[y][x] = base
+				}
+			}
 		}
-		b.WriteString(paintCell(ch, topLv, botLv, base, th.Bright, mountainStyle(mk[j])))
+		style := mountainStyle(mk[j])
+		if lit[0][0] || lit[0][1] || lit[1][0] || lit[1][1] {
+			style = lipgloss.NewStyle()
+		}
+		b.WriteString(paintQuads(on, col, style))
 	}
 	return b.String()
 }
@@ -432,8 +511,19 @@ func mountainRows(cfg config.UI, inner int, lock bool, frame int) []string {
 }
 
 func logoRows(cfg config.UI, inner, room int, big, lock bool, frame int) []string {
-	if cfg.Logo == "mountain" && ansi.StringWidth(mountain[0]) <= inner {
+	if cfg.Logo == "mountain" && mountainWidth() <= inner {
 		if rows := mountainRows(cfg, inner, lock, frame); len(rows) <= room {
+			return rows
+		}
+		var art []string
+		for i := range mountain {
+			row := paintMountain(i, frame)
+			if cfg.SidebarPosition != "right" {
+				row = strings.TrimRight(row, " ")
+			}
+			art = append(art, row)
+		}
+		if rows := decorateReadOnly(art, lock, inner); len(rows) <= room {
 			return rows
 		}
 	}
@@ -441,7 +531,7 @@ func logoRows(cfg config.UI, inner, room int, big, lock bool, frame int) []strin
 }
 
 func (m model) mark(inner, level int) string {
-	if level >= 2 && m.cfg.UI.Logo == "mountain" && ansi.StringWidth(mountain[0]) <= inner {
+	if level >= 2 && m.cfg.UI.Logo == "mountain" && mountainWidth() <= inner {
 		return strings.Join(mountainRows(m.cfg.UI, inner, m.readOnly, m.logoFrame()), "\n") + "\n\n"
 	}
 	return strings.Join(brandRowsLocked(m.cfg.UI, inner, level >= 1, m.readOnly, m.logoFrame()), "\n") + "\n\n"

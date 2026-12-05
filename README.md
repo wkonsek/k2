@@ -959,9 +959,9 @@ ui:
   background: transparent   # transparent (default) | theme
   active_border: thick      # focused pane: thick (default) | normal | double
   dim_inactive: true        # mute the other panes' borders and titles (default false)
-  logo: wordmark            # wordmark (default) | mountain
+  logo: mountain            # mountain (default) | wordmark
   logo_title_color: green   # logo color: green | accent
-  logo_twinkle: true        # a few logo pixels blink in the bright color
+  logo_twinkle: true        # mountain: a highlight sweeps from the base up to the peak; false keeps it still
   sidebar_position: left    # left (default) | right | top | bottom
   forward_scroll: true      # scroll long forwards instead of cutting them
 ```
@@ -978,11 +978,12 @@ ui:
   stand out best. A production pane stays red with ☠ either way.
 - The sidebar leads with the logo and `kubectl, elevated`, then the
   focused context, the kubeconfig path and the namespace, then the
-  actions. `ui.logo: wordmark` (default) is the pixel `k2`; `mountain`
-  swaps it for a small pixel mountain with `k2` and the tagline under it.
-  Where the mountain does not fit, the wordmark is shown. A few pixels
-  light up in the theme's bright color now and then (`ui.logo_twinkle:
-  false` or `ui.animations: false` keeps it still). Under that,
+  actions. `ui.logo: mountain` (default) is a tall pixel mountain with
+  `k2` and the tagline under it; `wordmark` is the pixel `k2`.
+  Where the mountain does not fit, the wordmark is shown. With
+  `ui.logo_twinkle` (on by default), a highlight sweeps left to right
+  from the base up to the peak, then pauses and repeats
+  (`ui.logo_twinkle: false` or `ui.animations: false` keeps it still). Under that,
   when it fits, are `k2`, `kubectl`, `k8s server` and (when readable)
   `ocp` versions of the focused context, fetched in the background
   (`ui.cluster_info: false` hides them). If the API answers but the

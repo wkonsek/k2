@@ -16,7 +16,7 @@ const (
 	stripPad     = 2
 	stripLeftPad = 1
 	stripMidW    = 24
-	stripLogo    = 17
+	stripLogo    = 18
 	stripInfo    = 26
 	stripFwds    = 30
 	stripGap     = 2
@@ -37,7 +37,11 @@ func (m model) stripH() int {
 		h = 24
 	}
 	room := h - 1 - m.tabBarRows() - 8
-	return min(stripRows, max(room, 3))
+	top := stripRows
+	if m.cfg.UI.Logo == "mountain" {
+		top = len(mountain) + 2
+	}
+	return min(top, max(room, 3))
 }
 
 func (m model) mainOrigin() (x, y int) {

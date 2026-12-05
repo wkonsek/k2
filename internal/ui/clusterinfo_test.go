@@ -98,6 +98,7 @@ func TestClusterInfoForbiddenOCP(t *testing.T) {
 func TestClusterInfoOffAndSmall(t *testing.T) {
 	var calls int32
 	cfg := testEnv(t)
+	cfg.UI.Logo = "wordmark"
 	cfg.UI.ClusterInfo = false
 	m := newTestModel(t, cfg, versionFake(&calls, "4.16.3"))
 	m.kubeconfig, m.context = "/kc", "dev"
@@ -106,7 +107,9 @@ func TestClusterInfoOffAndSmall(t *testing.T) {
 		t.Fatalf("off: calls %d\n%s", calls, sidebarText(m))
 	}
 
-	m = newTestModel(t, testEnv(t), versionFake(&calls, "4.16.3"))
+	cfg = testEnv(t)
+	cfg.UI.Logo = "wordmark"
+	m = newTestModel(t, cfg, versionFake(&calls, "4.16.3"))
 	m.kubeconfig, m.context = "/kc", "a-very-long-context-name-that-wraps"
 	m = tickOnce(t, m)
 
