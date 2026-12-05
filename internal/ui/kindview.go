@@ -758,7 +758,7 @@ func kindDashDigits(width int) []string {
 	if width < 1 {
 		width = 1
 	}
-	block := digitBlockStyle(toneMuted)
+	block := digitBlockStyle(toneMuted, false)
 	var out []string
 	for r := 0; r < 3; r++ {
 		cell := "   "
@@ -774,28 +774,11 @@ func kindPulseDigits(tile kube.PulseTile, width int) []string {
 	if width < 1 {
 		width = 1
 	}
-	block := digitBlockStyle(pulseTileTone(tile))
-	num := pulseNumber(tile.Main, 3)
-	numW := 0
-	for _, row := range num {
-		numW = max(numW, lipgloss.Width(row))
-	}
-	out := make([]string, 3)
-	for i, row := range num {
-		out[i] = centerText(block.Render(padVisual(row, numW)), width)
+	out := pulseDigitRows(tile, false)
+	for i, row := range out {
+		out[i] = centerText(row, width)
 	}
 	return out
-}
-
-func digitBlockStyle(tn tone) lipgloss.Style {
-	st := pulseFillStyle(tn, false)
-	switch tn {
-	case toneOK:
-		st = st.Background(mixHex(th.Bg, th.Accent, 1, 4))
-	case toneMuted:
-		st = st.Background(mixHex(th.Bg, th.Muted, 1, 4))
-	}
-	return st
 }
 
 func kindCountLabel(tile kube.PulseTile, width int) string {

@@ -17,7 +17,7 @@ func loneOneTinted(t *testing.T, name string, rows []string) {
 	for _, r := range rows {
 		plain := []rune(ansi.Strip(r))
 		for i, c := range plain {
-			if !strings.ContainsRune("│┴┐└┘┌┤├─╷╵", c) {
+			if !strings.ContainsRune("│┴┐└┘┌┤├─╷╵╶╴╭╮╰╯", c) {
 				continue
 			}
 			if i < 1 || i+1 >= len(plain) {
@@ -28,7 +28,7 @@ func loneOneTinted(t *testing.T, name string, rows []string) {
 				t.Fatalf("%s: glyph cell outside the tinted block: %q in %q", name, cell, string(plain))
 			}
 		}
-		if strings.ContainsAny(string(plain), "│┴") {
+		if strings.ContainsAny(string(plain), "│┴┐╷╵╶╴") {
 			glyph++
 		}
 	}

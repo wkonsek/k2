@@ -753,26 +753,18 @@ func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, s
 		return nil
 	}
 	tn := pulseTileTone(t)
-	fill := pulseFillStyle(tn, selected)
-	num := pulseNumber(t.Main, 3)
 	delta := ""
-	if t.Text != "" {
-		num = pulseTextBlock(t.Text, 3)
-	} else if ex.delta > 0 {
+	if t.Text == "" && ex.delta > 0 {
 		delta = "▲" + fmt.Sprintf("%d", ex.delta)
-	} else if ex.delta < 0 {
+	} else if t.Text == "" && ex.delta < 0 {
 		delta = "▼" + fmt.Sprintf("%d", -ex.delta)
 	}
 	deltaSt := okStyle
 	if ex.delta < 0 {
 		deltaSt = errStyle
 	}
-	numW := 0
-	for _, row := range num {
-		if w := lipgloss.Width(row); w > numW {
-			numW = w
-		}
-	}
+	num := pulseDigitRows(t, selected)
+	numW := pulseDigitWidth(num)
 	dW := lipgloss.Width(delta)
 	gap := 0
 	if delta != "" {
@@ -791,26 +783,24 @@ func renderPulseTile(t kube.PulseTile, ex pulseTileExtra, width int, selected, s
 	}
 	padL := max(0, (width-blockW)/2)
 	var out []string
-	blank := fill.Render(strings.Repeat(" ", blockW))
 	for i := 0; i < pad; i++ {
-		out = append(out, padVisual(strings.Repeat(" ", padL)+blank, width))
+		out = append(out, strings.Repeat(" ", width))
 	}
 	for r := 0; r < 3; r++ {
-		row := padVisual(num[r], numW)
-		plain := fill.Render(row)
+		plain := num[r]
 		if dW > 0 {
 			tail := strings.Repeat(" ", dW)
 			if r == 1 {
-				plain = fill.Render(row+strings.Repeat(" ", gap)) + deltaSt.Render(padVisual(delta, dW))
+				plain = num[r] + strings.Repeat(" ", gap) + deltaSt.Render(padVisual(delta, dW))
 			} else {
-				plain = fill.Render(row + strings.Repeat(" ", gap) + tail)
+				plain = num[r] + strings.Repeat(" ", gap) + tail
 			}
 		}
 		line := strings.Repeat(" ", padL) + plain
 		out = append(out, padVisual(line, width))
 	}
 	for i := 0; i < pad; i++ {
-		out = append(out, padVisual(strings.Repeat(" ", padL)+blank, width))
+		out = append(out, strings.Repeat(" ", width))
 	}
 	if spark {
 		line := pulseSpark(ex.spark, width)

@@ -8,6 +8,7 @@ import (
 	"k2/internal/kube"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 func TestPulseNumberGlyphs(t *testing.T) {
@@ -259,15 +260,65 @@ func TestPulseNumberHasSymmetricMargin(t *testing.T) {
 		}
 	}
 	one := pulseNumber(1, 3)
-	if lipgloss.Width(one[0]) != 3 || strings.TrimSpace(one[0]) != "│" {
-		t.Fatalf("lone 1 should be centered in 3 cols: %q", one)
+	if lipgloss.Width(one[0]) != 5 || strings.TrimSpace(one[0]) != "╶┐" {
+		t.Fatalf("lone 1 should be a mid-cell 3-col glyph: %q", one)
 	}
-	if strings.TrimSpace(one[1]) != "│" || strings.TrimSpace(one[2]) != "┴" {
-		t.Fatalf("lone 1 stem should be centered: %q", one)
+	if strings.TrimSpace(one[1]) != "│" || strings.TrimSpace(one[2]) != "╶┴╴" {
+		t.Fatalf("lone 1 stem and foot: %q", one)
 	}
-	ten := pulseNumber(10, 3)
-	if !strings.HasPrefix(strings.TrimSpace(ten[0]), "│") {
-		t.Fatalf("10 should start with a tight 1: %q", ten)
+	for r, line := range one {
+		if r != 1 && strings.Contains(line, "│") {
+			t.Fatalf("1 row %d should end mid-cell, not a full-height │: %q", r, line)
+		}
+		runes := []rune(line)
+		if runes[2] != []rune("┐│┴")[r] {
+			t.Fatalf("1 stem should stay in the middle column: row %d %q", r, line)
+		}
+	}
+	for _, n := range []int{1, 10, 11, 14, 21} {
+		top := pulseNumber(n, 3)[0]
+		if !strings.Contains(top, "╶┐") {
+			t.Fatalf("%d top row needs the ╶┐ corner flag: %q", n, pulseNumber(n, 3))
+		}
+		if strings.Contains(strings.TrimSpace(top)[:len([]rune(strings.TrimSpace(top)))], "│") && !strings.Contains(top, "╶┐") {
+			t.Fatalf("%d top row has a bare │ instead of a corner: %q", n, top)
+		}
+	}
+}
+
+func TestHomeAndPulseOneMatch(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	for _, n := range []int{0, 1, 9, 10, 11, 14, 21} {
+		tile := kube.PulseTile{ID: "nodes", Label: "nodes", Main: n, Healthy: n, Total: max(n, 1)}
+		home := kindPulseDigits(tile, 24)
+		pulse := renderPulseTile(tile, pulseTileExtra{}, 24, false, false, false, false, 1)
+		var homeGlyph, pulseGlyph []string
+		for _, row := range home {
+			p := ansiStrip(row)
+			if strings.ContainsAny(p, "╭╰┌└┐┘┤├│┴─╶╴") {
+				homeGlyph = append(homeGlyph, strings.TrimSpace(p))
+			}
+		}
+		for _, row := range pulse {
+			p := ansiStrip(row)
+			if strings.ContainsAny(p, "╭╰┌└┐┘┤├│┴─╶╴") {
+				pulseGlyph = append(pulseGlyph, strings.TrimSpace(p))
+			}
+		}
+		if len(homeGlyph) != 3 || len(pulseGlyph) != 3 {
+			t.Fatalf("%d: home rows %q pulse rows %q", n, homeGlyph, pulseGlyph)
+		}
+		for r := range homeGlyph {
+			if homeGlyph[r] != pulseGlyph[r] {
+				t.Fatalf("%d row %d home %q pulse %q", n, r, homeGlyph[r], pulseGlyph[r])
+			}
+		}
+		if n == 1 || n == 10 || n == 11 || n == 14 || n == 21 {
+			if !strings.Contains(homeGlyph[0], "╶┐") {
+				t.Fatalf("%d home/pulse missing corner flag: %q", n, homeGlyph)
+			}
+		}
 	}
 }
 
