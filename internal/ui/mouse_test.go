@@ -149,8 +149,13 @@ func TestRestoreMouseEnablesForClickFocus(t *testing.T) {
 	}
 	m.cfg.Mouse.FocusOnClick = false
 	cmd = m.restoreMouse()
+	if !sameMouseCmd(cmd, tea.EnableMouseCellMotion) {
+		t.Fatalf("mouse stays on for in-pane drag select, got %T %#v", cmd(), cmd())
+	}
+	m.copy = &copyState{}
+	cmd = m.restoreMouse()
 	if !sameMouseCmd(cmd, tea.DisableMouse) {
-		t.Fatalf("focus off and no shell should disable mouse, got %T %#v", cmd(), cmd())
+		t.Fatalf("copy mode should disable mouse, got %T %#v", cmd(), cmd())
 	}
 }
 

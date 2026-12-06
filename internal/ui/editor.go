@@ -427,10 +427,7 @@ func (m model) restoreMouse() tea.Cmd {
 	if m.copy != nil {
 		return tea.DisableMouse
 	}
-	if m.shellLive() || m.cfg.Mouse.FocusOnClick {
-		return tea.EnableMouseCellMotion
-	}
-	return tea.DisableMouse
+	return tea.EnableMouseCellMotion
 }
 
 func (m model) mouseForShells() tea.Cmd {

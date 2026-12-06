@@ -302,6 +302,7 @@ type model struct {
 	lastErr            lastErr
 	errLog             []lastErr
 	clusterSince       map[string]time.Time
+	sel                dragSel
 	dlg                *dialog
 	pfOn               bool
 	pfKind             string

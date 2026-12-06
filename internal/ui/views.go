@@ -795,6 +795,9 @@ func (m model) paneBlock(i, width, h int) string {
 		foot := clipLine(m.cmdView(bodyW), bodyW) + "\n" + dimStyle.Render(clipLine(hint, bodyW))
 		body = padBlock(body, bodyW, h-4) + "\n" + foot
 	}
+	if i == m.focus {
+		body = m.paintSel(body, bodyW, h-2)
+	}
 	foot := ""
 	if i == m.focus {
 		foot = m.toastLabel(width - 2)

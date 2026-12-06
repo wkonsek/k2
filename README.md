@@ -334,7 +334,7 @@ what they mean in tmux. k2 also has `h` (split down), `v` (split right),
 - `ctrl+arrows` or the prefix plus arrows move to the nearest pane; more
   arrows within 1 s keep moving.
 - `ctrl+a o` cycles panes, `ctrl+a ;` jumps back, `ctrl+a z` or `Z` zooms.
-- A click on a pane focuses it (`mouse.focus_on_click`, on by default). Mouse reporting is on from start and after an external editor or shell, so clicks reach k2. That click does not also act on a row; drag-select in a focused shell still works.
+- A click on a pane focuses it (`mouse.focus_on_click`, on by default). Mouse reporting is on from start and after an external editor or shell, so clicks reach k2. That click does not also act on a row. Drag across text in a pane (tables, describe, YAML, logs, kustomize, pulse, the pod shell) highlights only the pane interior and copies on release (`ui.clipboard`); a click without a drag still focuses or, in a list, selects the row. The existing yank / copy-mode keys are unchanged.
 - Pane frames use `ui.borders`: `square` (the default) is `┌┐└┘`, `rounded` is the previous look. `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's full frame weight for both styles: thick is `┏┓┗┛━┃`, double is `╔╗╚╝═║`. The left and right sidebar use the same corners, without the active weight. The top or bottom header is borderless: accent key chips, dim labels, and a health hexagon on the context, with a short margin on both sides.
 - `]` / `[` switch tabs on their own (inside inputs and vim use
   `ctrl+a n` / `ctrl+a p`).
@@ -793,8 +793,9 @@ are not revoked.
 
 **In-pane vim and shells.** All keys go to the program except
 `ctrl+arrows` and the prefix (`Z` or `ctrl+a z` zooms, `ctrl+a x` close,
-`ctrl+a Q` quit …). Drag in a shell to copy; dragging past the top or
-bottom, or the mouse wheel, scrolls the scrollback so a longer log can
+`ctrl+a Q` quit …). Drag in a pane or a shell to copy the highlighted
+text (no frames or neighbouring panes). Dragging past the top or
+bottom, or the mouse wheel, scrolls so a longer log can
 be copied. A program that uses the mouse (vim, less) keeps it. vim
 follows splits and resizes. When the pane is zoomed (`Z`) or is the only
 pane, vim uses the whole terminal with no k2 frames, so a mouse

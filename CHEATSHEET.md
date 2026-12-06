@@ -79,7 +79,7 @@ description. Keys and behavior are unchanged.
 
 After `ctrl+a` plus an arrow, more arrows within 1 s keep moving (tmux
 style, each press renews the window); any other key ends it and works as
-usual. The sidebar is never focused. A click on a pane focuses it (`mouse.focus_on_click`, default on). Mouse reporting is on from start and after an external editor or shell. The click that changes focus does not also run a row action; drag-select in an already focused shell still works.
+usual. The sidebar is never focused. A click on a pane focuses it (`mouse.focus_on_click`, default on). Mouse reporting is on from start and after an external editor or shell. The click that changes focus does not also run a row action. Drag across text in any pane (tables, describe, YAML, logs, kustomize, pulse, the pod shell) to highlight the pane interior and copy it on release; a click without a drag still focuses or selects the row in a list. Yank and copy mode are unchanged.
 
 Pane frames follow `ui.borders` (`square` by default, `┌┐└┘`; `rounded` is the previous look). `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's full frame weight for both styles: thick is `┏┓┗┛━┃`, double is `╔╗╚╝═║`. The left and right sidebar use the same corners, without the active weight.
 
@@ -665,7 +665,7 @@ the jump keys.
 
 vim stays in the pane when the screen is split. When the pane is zoomed (`Z`) or is the only pane, it uses the full terminal with no k2 frames (so a mouse selection does not copy the border). `ui.editor_inline: false` always opens vim as a fullscreen process.
 
-In a shell, drag to copy; dragging past the top or bottom (or the mouse wheel) scrolls the scrollback and keeps the selection. vim / less with mouse still get the mouse as they do now.
+In a pane or a shell, drag to copy the interior text (no frames). Dragging past the top or bottom (or the mouse wheel) scrolls and keeps the selection. vim / less with mouse still get the mouse as they do now.
 
 
 | Key | Config | What it does |

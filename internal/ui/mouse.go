@@ -35,17 +35,26 @@ func (m model) paneAt(x, y int) (id string, ok bool) {
 }
 
 func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.copy != nil {
+		return m, nil
+	}
 	if m.dlg != nil && m.dlg.act == "help" {
 		return m.helpWheel(msg)
 	}
 	if m.ed != nil && m.ed.drag {
 		return m.shellWheel(msg)
 	}
-	if m.cfg.Mouse.FocusOnClick && msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress && !m.dialogActive() && !m.pfOn && m.copy == nil {
+	if m.sel.drag {
+		return m.textDrag(msg)
+	}
+	if m.cfg.Mouse.FocusOnClick && msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress && !m.dialogActive() && !m.pfOn {
 		if id, ok := m.paneAt(msg.X, msg.Y); ok && id != m.logID {
 			m.focusID(id)
 			return m, nil
 		}
 	}
-	return m.shellWheel(msg)
+	if m.ed != nil && m.ed.live() && m.ed.kind == "shell" && !m.ed.t.AltScreen() {
+		return m.shellWheel(msg)
+	}
+	return m.textWheel(msg)
 }
