@@ -254,13 +254,17 @@ func (m model) askClosePane() model {
 		details = append(details, m.ed.tool()+" runs in this pane and is killed")
 		danger = true
 	}
-	return m.ask(askSpec{
+	m = m.ask(askSpec{
 		title: "✗ close pane", question: "close pane?", details: details, danger: danger,
 		onYes: func(m model) (tea.Model, tea.Cmd) {
 			m.closePane()
 			return m, m.relayout()
 		},
 	})
+	if m.dlg != nil {
+		m.dlg.where = ""
+	}
+	return m
 }
 
 func (m model) askCloseTab() model {
@@ -271,27 +275,92 @@ func (m model) askCloseTab() model {
 		details = append(details, "vim or a shell runs in "+plural(e, "pane", "panes")+" and is killed")
 		danger = true
 	}
-	return m.ask(askSpec{
+	m = m.ask(askSpec{
 		title: "✗ close tab", question: fmt.Sprintf("close tab %d?", m.tab+1), details: details, danger: danger,
 		onYes: func(m model) (tea.Model, tea.Cmd) {
 			m.closeTab()
 			return m, m.relayout()
 		},
 	})
+	if m.dlg != nil {
+		m.dlg.where = ""
+	}
+	return m
 }
 
 func (m model) paneTitleLine() string {
-	s := m.stage
-	switch {
-	case m.ed.live():
-		s = m.ed.tool()
-	case m.stage == "nav":
-		s = "home"
-	case strings.TrimSpace(m.content.Title) != "":
-		s = strings.TrimSpace(m.content.Title)
+	var parts []string
+	if m.ed.live() {
+		parts = append(parts, m.ed.tool())
+	} else {
+		parts = append(parts, m.paneCloseLabel())
 	}
 	if m.context != "" {
-		s += " · " + m.context
+		parts = append(parts, m.context)
 	}
-	return s
+	if m.paneCloseShowsNS() {
+		parts = append(parts, or(m.namespace, "all namespaces"))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func (m model) paneCloseLabel() string {
+	switch m.stage {
+	case "nav", "":
+		return "home"
+	case "workpods":
+		if _, pod, ok := parseContainerSel(m.vs.podSel); ok {
+			return "containers · " + pod
+		}
+		return "pods"
+	case "res":
+		return or(m.kind, "resources")
+	case "logs":
+		return logLabel(m.logPod)
+	case "describe":
+		return "describe " + or(m.subject, "object")
+	case "yaml", "view":
+		return or(m.subject, or(m.kind, m.stage))
+	case "fwds":
+		return "forwards"
+	case "kdir", "kust":
+		return "kustomize"
+	case "kcmd":
+		return "kubectl"
+	case "kout":
+		return or(m.subject, "kustomize")
+	case "xray":
+		return "owner tree"
+	case "helm":
+		return "helm releases"
+	case "helmhist":
+		return "helm history"
+	case "kind":
+		return "kind clusters"
+	case "kindlog":
+		return "kind logs"
+	case "pulse":
+		return "pulse"
+	case "mlogs":
+		return "logs"
+	case "projects":
+		return "namespace"
+	case "contexts":
+		return "context"
+	case "files":
+		return "kubeconfig"
+	default:
+		if s := strings.TrimSpace(m.paneView()); s != "" {
+			return s
+		}
+		return or(m.stage, "home")
+	}
+}
+
+func (m model) paneCloseShowsNS() bool {
+	switch m.stage {
+	case "workpods", "res", "rbac", "xray", "helm", "helmhist", "projects", "pulse", "mlogs", "logs", "describe", "yaml", "view":
+		return true
+	}
+	return false
 }

@@ -205,3 +205,98 @@ func TestPopupSwallowsKeys(t *testing.T) {
 		t.Fatalf("calls %v", mutations(f))
 	}
 }
+
+func TestClosePanePopupUsesShortLabel(t *testing.T) {
+	f := deleteCluster()
+	m := actionModel(t, f)
+	next, cmd := m.split(true)
+	m = settle(t, next.(model), cmd)
+	m.namespace = ""
+	n, c := m.openPods()
+	m = settle(t, n.(model), c)
+	if m.stage != "workpods" {
+		t.Fatalf("stage %s", m.stage)
+	}
+	if !strings.Contains(m.content.Title, "NAME") && !strings.Contains(tableHeader(m.content, m.vs), "NAME") {
+		t.Fatalf("expected a table header in the list, title %q", m.content.Title)
+	}
+	m = press(t, m, "ctrl+a", "x")
+	if m.dlg == nil || m.dlg.title != "✗ close pane" {
+		t.Fatalf("no close pane popup: %+v", m.dlg)
+	}
+	if line := m.paneTitleLine(); line != "pods · kind-dev · all namespaces" {
+		t.Fatalf("label %q", line)
+	}
+	if m.dlg.where != "" {
+		t.Fatalf("where %q should be empty so context is not shown twice", m.dlg.where)
+	}
+	if got := strings.Join(m.dlg.details, "\n"); got != "pods · kind-dev · all namespaces" {
+		t.Fatalf("details %q", got)
+	}
+	box := ansi.Strip(m.dialogBox(60))
+	if !strings.Contains(box, "pods · kind-dev · all namespaces") {
+		t.Fatalf("popup missing short label:\n%s", box)
+	}
+	if strings.Contains(box, "NAMESPACE") || strings.Contains(box, "RESTARTS") || strings.Contains(box, "READY") {
+		t.Fatalf("table header leaked into the popup:\n%s", box)
+	}
+	plain := ansi.Strip(m.View())
+	for _, w := range []string{"close pane?", "y / n", "default no", "pods · kind-dev · all namespaces"} {
+		if !strings.Contains(plain, w) {
+			t.Fatalf("popup lacks %q:\n%s", w, plain)
+		}
+	}
+}
+
+func TestClosePanePopupNamespaced(t *testing.T) {
+	m := actionModel(t, deleteCluster())
+	next, cmd := m.split(true)
+	m = settle(t, next.(model), cmd)
+	n, c := m.openPods()
+	m = settle(t, n.(model), c)
+	m = press(t, m, "ctrl+a", "x")
+	if m.dlg == nil || m.paneTitleLine() != "pods · kind-dev · shop" {
+		t.Fatalf("label %q dlg %+v", m.paneTitleLine(), m.dlg)
+	}
+	box := ansi.Strip(m.dialogBox(60))
+	if strings.Contains(box, "NAMESPACE") || strings.Contains(box, "RESTARTS") {
+		t.Fatalf("table header leaked:\n%s", box)
+	}
+}
+
+func TestCloseTabPopupHasNoTableHeader(t *testing.T) {
+	m := actionModel(t, deleteCluster())
+	n, c := m.openPods()
+	m = settle(t, n.(model), c)
+	m = press(t, m, "ctrl+a", "t", "ctrl+a", "w")
+	if m.dlg == nil || m.dlg.title != "✗ close tab" {
+		t.Fatalf("no close tab popup: %+v", m.dlg)
+	}
+	if m.dlg.where != "" {
+		t.Fatalf("where %q", m.dlg.where)
+	}
+	box := ansi.Strip(m.dialogBox(60))
+	if strings.Contains(box, "NAMESPACE") || strings.Contains(box, "RESTARTS") {
+		t.Fatalf("table header leaked into close tab:\n%s", box)
+	}
+	if !strings.Contains(box, "tab 2 · 1 pane") {
+		t.Fatalf("close tab label missing:\n%s", box)
+	}
+}
+
+func TestClosePanePopupShot(t *testing.T) {
+	f := deleteCluster()
+	m := actionModel(t, f)
+	next, cmd := m.split(true)
+	m = settle(t, next.(model), cmd)
+	m.namespace = ""
+	n, c := m.openPods()
+	m = settle(t, n.(model), c)
+	m = press(t, m, "ctrl+a", "x")
+	m = resize(t, m, 140, 40)
+	box := ansi.Strip(m.dialogBox(60))
+	if !strings.Contains(box, "pods · kind-dev · all namespaces") || strings.Contains(box, "RESTARTS") {
+		t.Fatalf("shot box:\n%s", box)
+	}
+	writeKindShot(t, "k2-close-pane.ansi", m)
+}

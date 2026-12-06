@@ -408,7 +408,7 @@ func (m model) dialogBox(width int) string {
 			lines = append(lines, dimStyle.Render(l))
 		}
 		lines = append(lines, "")
-	} else {
+	} else if strings.TrimSpace(d.where) != "" {
 		lines = append(lines, dimStyle.Render(fitWidth(d.where, inner)), "")
 	}
 
