@@ -42,3 +42,22 @@ func (m *model) retheme(pal theme.Palette) {
 	clear(m.mlogPaint)
 	m.fitContent(0, 0)
 }
+
+func (m model) themedPane(i, w, h int) string {
+	if i == m.focus || i < 0 || i >= len(m.panes) {
+		return m.paneBlock(i, w, h)
+	}
+	s := m.panes[i]
+	pal := m.cfg.PaletteNamed(m.cfg.ThemeFor(s.kubeconfig, s.context))
+	if pal.Name == th.Name {
+		return m.paneBlock(i, w, h)
+	}
+	active := th
+	useTheme(pal)
+	defer useTheme(active)
+	block := m.paneBlock(i, w, h)
+	if m.paintBg || m.cfg.UI.PaintBackground(pal.Light) {
+		block = paintBackground(block, w, h)
+	}
+	return block
+}

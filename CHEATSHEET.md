@@ -130,7 +130,7 @@ cuts them with `…`).
 | `b` | `keys.favorites` | favorites picker: pinned context + namespace (+ view) (`:fav`, `:favorites`); every screen, not in text inputs |
 | `B` | `keys.cmd_favorites` | favorite commands popup (`:cmds`, `:commands`): saved `:` commands such as `logs app=web -c main`, run with one key; every screen, not in text inputs |
 | `ctrl+s` | `keys.cmd_save` | in the `:` line: save the typed command as a favorite without running it (`:cmds add <command>` does the same) |
-| `ctrl+t` | `keys.theme` | popup of themes for the current context (`:theme`), previewed as you move, `esc` restores; the choice is written to `ui.context_themes`. Not `ctrl+shift+t`: the terminal takes that chord, and k2 does not receive ctrl+shift+letter |
+| `ctrl+t` | `keys.theme` | popup of themes for the current context (`:theme`), previewed as you move, `esc` restores; the choice is written to `ui.context_themes`. Panes keep their own themes; only the sidebar, tab bar, hints and popups follow the focused pane. Not `ctrl+shift+t`: the terminal takes that chord, and k2 does not receive ctrl+shift+letter |
 | `ctrl+l` | `keys.login` | paste a new token for the current context (`:login`); it replaces that user's `token` in the kubeconfig, or the `tokenFile` when the token lives in a file. In the kubeconfig picker it is the same login for the highlighted file and its current context |
 | `ctrl+p` | `keys.profile` | save the open panes as a profile (`:profile save name`). `k2 --profile name` or `:profile name` restores them. Files live in `~/.k2/profiles/` |
 | — | — | update k2 from the shell: `k2 --update` (or `k2 -U`) runs the repo's install.sh (`.deb` or `.rpm`, needs bash and curl or wget; `K2_VERSION=<tag>` picks a release); it never starts the UI |

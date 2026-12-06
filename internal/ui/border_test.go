@@ -57,7 +57,7 @@ func TestActiveBorderKeepsLayout(t *testing.T) {
 	}
 }
 
-func TestActiveBorderProdStaysRed(t *testing.T) {
+func TestActiveBorderProdUsesThemeAccent(t *testing.T) {
 	trueColor(t)
 	cfg := testEnv(t)
 	cfg.UI.ActiveBorder = "thick"
@@ -66,8 +66,8 @@ func TestActiveBorderProdStaysRed(t *testing.T) {
 	m.kubeconfig, m.context = "/kc", "prod-eu"
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	view := next.(model).View()
-	if colorBefore(view, "┃") != sgr(th.Danger) || !strings.Contains(ansi.Strip(view), skull) {
-		t.Fatalf("prod border not red: %q", colorBefore(view, "┃"))
+	if colorBefore(view, "┃") != stylePrefix(paneBorderStyle(true, true)) || !strings.Contains(ansi.Strip(view), skull) {
+		t.Fatalf("prod border not in the theme accent: %q", colorBefore(view, "┃"))
 	}
 }
 
@@ -129,8 +129,8 @@ func TestDimInactive(t *testing.T) {
 		top = ansi.Cut(top, ox, ansi.StringWidth(top))
 	}
 	unfocused := top[:strings.LastIndex(top, "2 ")]
-	if !sameColor(colorBefore(unfocused, "prod-eu"), sgr(th.Danger)) || colorBefore(unfocused, "╭") != sgr(th.Danger) {
-		t.Fatal("prod pane must stay red")
+	if !sameColor(colorBefore(unfocused, "prod-eu"), sgr(th.Accent)) || colorBefore(unfocused, "╭") != stylePrefix(paneBorderStyle(false, true)) {
+		t.Fatal("prod pane must keep its theme accent")
 	}
 }
 

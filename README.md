@@ -251,7 +251,7 @@ address pool from the kind Docker network.
 
 **Safe on production.** List production contexts under `prod:`:
 
-- those panes get a red border and ☠
+- those panes get a bold, brighter frame in their own theme's accent and ☠ in the title, so prod panes of different themes stay apart
 - every destructive action asks in a red, borderless card that names the
   target and context
 - `enter` never confirms; only `y` does
@@ -262,8 +262,10 @@ character; `*` also matches `/` and `:` in names like
 globs; YAML reads a bare `*` as an alias. A broken regex is reported and
 skipped.
 
-Separately, `ui.context_themes` gives a context its own theme. The UI
-re-colors live as you move between panes.
+Separately, `ui.context_themes` gives a context its own theme. Each pane
+keeps drawing its content and border in its own theme; the sidebar, tab
+bar, key hints, popups and logo follow the focused pane and re-color live
+as you move between panes.
 
 ![context themes and the production confirmation](docs/demo/prod-safety.gif)
 
@@ -898,7 +900,7 @@ Hints in k2 always name the keys you configured. What each key does is in
 | | `prod:` | `ui.context_themes` |
 |---|---|---|
 | matches | context names, globs (`*` also matches `/`) or `re:<regex>`, any entry may match | globs on the context name and/or kubeconfig path, first match wins |
-| effect | red border, red context and ☠ in the pane title, red ☠ confirmations (also for scale, label, annotate), in every theme | the whole UI uses another theme while the focused pane is on that context |
+| effect | bold accent frame in the pane's own theme, ☠ in the pane title, red ☠ confirmations (also for scale, label, annotate), in every theme | each pane is drawn in its theme; the sidebar and other chrome use the focused pane's theme |
 | default | empty | empty (`theme:` everywhere) |
 
 ```yaml
@@ -910,13 +912,19 @@ ui:
     - {kubeconfig: ~/.kube/lab.yaml, theme: nord}
 ```
 
-The theme follows the focused pane and switches without a restart.
+Each pane keeps its own theme, border included, whether or not it has
+focus, so with `matrix`, `hacker` and `matrix-reloaded` on three panes,
+moving between them leaves every pane as it was. The shared chrome (the
+sidebar or bar, tab bar, key hints, popups, command line and logo) takes
+the focused pane's theme and switches without a restart. The focused pane
+is still marked by its brighter border, in its own theme. A production
+pane keeps its theme colors too: its frame turns bold and brighter and its
+title gets ☠, so several prod panes side by side stay distinguishable.
 `ctrl+t` (`keys.theme`, also `:theme`) opens the list of themes, previews
 each one as you move, and writes the choice into `ui.context_themes` for
 the focused pane's context, so it sticks. A specific context is placed
 ahead of globs. `ctrl+shift+t` is not the binding: terminals use it for a
-new tab, and k2 does not see ctrl+shift+letter. One window has one
-palette, so all panes show the focused pane's theme. An unknown theme
+new tab, and k2 does not see ctrl+shift+letter. An unknown theme
 name or an entry without a context or kubeconfig is ignored with a
 warning.
 
@@ -971,14 +979,14 @@ ui:
 
 - Colors are the themes' official ones, with a few tweaks for contrast
   (the selected row stays at least 4.5:1, dimmed text and the accent at
-  least 3:1, production is always a red).
+  least 3:1, production confirmations are always a red).
 - `background: transparent` keeps the terminal background; `theme` paints
   the whole screen. Light themes paint by default; forcing `transparent`
   on them shows a one-time hint. In the `ctrl+t` popup, `b` switches the
   background live; `enter` saves it to `ui.background` with the theme,
   `esc` restores both.
 - `active_border: thick` with `dim_inactive: true` makes the focused pane
-  stand out best. A production pane stays red with ☠ either way.
+  stand out best. A production pane keeps its theme accent with ☠ either way.
 - The sidebar leads with the logo and `kubectl, elevated`, then the
   focused context with a health hexagon, the kubeconfig path and the
   namespace, then the actions as accent key chips with dim labels, one
