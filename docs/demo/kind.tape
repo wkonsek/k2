@@ -22,19 +22,27 @@ Type "k"
 Sleep 800ms
 Type "A"
 Sleep 2s
+Enter
+Sleep 300ms
 Backspace 2
 Sleep 200ms
 Type "play"
 Sleep 600ms
+Enter
+Sleep 300ms
 Down
 Sleep 200ms
 Down
 Sleep 200ms
+Enter
+Sleep 300ms
 Backspace
 Type "1"
-Sleep 1s
+Sleep 600ms
 Enter
-Sleep 2.2s
+Sleep 400ms
+Ctrl+S
+Sleep 2s
 Type "y"
 Sleep 1.2s
 Enter

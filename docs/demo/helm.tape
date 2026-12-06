@@ -20,7 +20,7 @@ Type "0"
 Sleep 1.5s
 Type "jjj"
 Sleep 600ms
-Type "v"
+Type "V"
 Sleep 2s
 Type "q"
 Sleep 600ms

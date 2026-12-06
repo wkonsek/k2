@@ -45,10 +45,8 @@ Sleep 1.5s
 Ctrl+A
 Type "z"
 Sleep 600ms
-Type ":q"
-Sleep 300ms
-Enter
-Sleep 1.2s
+Escape
+Sleep 400ms
 
 Ctrl+A
 Type "c"
