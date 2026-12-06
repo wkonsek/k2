@@ -15,6 +15,7 @@ type Versions struct {
 	Server    string
 	OpenShift string
 	Reachable bool
+	Reason    string
 }
 
 func (c Client) ClusterVersions(kubeconfig, context string) Versions {
@@ -36,6 +37,7 @@ func (c Client) ClusterVersions(kubeconfig, context string) Versions {
 		}
 	}
 	v.Reachable = versionReachable(res, v)
+	v.Reason = versionReason(res, v)
 	if v.Server == "" || kubeconfig == "" || context == "" {
 		return v
 	}
@@ -98,6 +100,33 @@ func httpAnswered(res shell.Result) bool {
 		}
 	}
 	return false
+}
+
+func versionReason(res shell.Result, v Versions) string {
+	if v.Server != "" && v.Reachable {
+		return ""
+	}
+	var b strings.Builder
+	b.Write(res.Stdout)
+	b.WriteByte('\n')
+	b.Write(res.Stderr)
+	if res.Err != nil {
+		b.WriteByte('\n')
+		b.WriteString(res.Err.Error())
+	}
+	text := b.String()
+	low := strings.ToLower(text)
+	if strings.Contains(low, "you must be logged in") {
+		return "must be logged in"
+	}
+	f := ClassifyFailure(text)
+	if f == FailConn || f == FailAuth {
+		return FailureReason(f, text)
+	}
+	if v.Reachable {
+		return ""
+	}
+	return "api unreachable"
 }
 
 func targetArgs(kubeconfig, context string) []string {

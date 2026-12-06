@@ -274,7 +274,7 @@ func (m model) logsBody(innerW int) string {
 	wrapNote := m.wrapNote()
 	var b strings.Builder
 	if m.stage == "mlogs" {
-		b.WriteString(dimStyle.Render(m.mlogHeader(lineSpan(shown, logical))) + "\n")
+		b.WriteString(padPlain(dimStyle.Render(m.mlogHeader(lineSpan(shown, logical))), innerW) + "\n")
 		gutter := logGutter(logical)
 		room := logRoom(innerW, logical)
 		for _, l := range shown {
@@ -286,7 +286,7 @@ func (m model) logsBody(innerW int) string {
 			if l.num >= 0 {
 				num = fmt.Sprintf("%*d", gutter, l.num+1)
 			}
-			b.WriteString(dimStyle.Render(num) + " " + clipLine(l.text, room) + "\n")
+			b.WriteString(padPlain(dimStyle.Render(num)+" "+clipLine(l.text, room), innerW) + "\n")
 		}
 		return b.String()
 	}
@@ -304,12 +304,12 @@ func (m model) logsBody(innerW int) string {
 			mark += "    " + m.cfg.Keys.Select.Label() + " confirm    " + back + " back"
 		}
 		if m.stage == "kout" && m.ran.set {
-			b.WriteString(m.ran.header() + dimStyle.Render("    "+mark) + "\n")
+			b.WriteString(padPlain(m.ran.header()+dimStyle.Render("    "+mark), innerW) + "\n")
 		} else {
-			b.WriteString(dimStyle.Render(mark) + "\n")
+			b.WriteString(padPlain(dimStyle.Render(mark), innerW) + "\n")
 		}
 		for _, l := range shown {
-			b.WriteString(clipLine(l.text, innerW) + "\n")
+			b.WriteString(padPlain(clipLine(l.text, innerW), innerW) + "\n")
 		}
 		return b.String()
 	}
@@ -323,7 +323,7 @@ func (m model) logsBody(innerW int) string {
 	if m.vs.logPrev {
 		mode = "previous"
 	}
-	b.WriteString(dimStyle.Render(fmt.Sprintf("%s  %s    %s    %s    %s copy mode    %s mark    %s vim    %s previous    %s 30m    %s 60m", mode, lineSpan(shown, logical), m.scrollKeys(), wrapNote, m.cfg.Keys.CopyMode.Short(), m.cfg.Keys.LogMark.Short(), m.cfg.Keys.Vim.Short(), m.cfg.Keys.Previous.Short(), m.cfg.Keys.Log30.Short(), m.cfg.Keys.Log60.Short())) + "\n")
+	b.WriteString(padPlain(dimStyle.Render(fmt.Sprintf("%s  %s    %s    %s    %s copy mode    %s mark    %s vim    %s previous    %s 30m    %s 60m", mode, lineSpan(shown, logical), m.scrollKeys(), wrapNote, m.cfg.Keys.CopyMode.Short(), m.cfg.Keys.LogMark.Short(), m.cfg.Keys.Vim.Short(), m.cfg.Keys.Previous.Short(), m.cfg.Keys.Log30.Short(), m.cfg.Keys.Log60.Short())), innerW) + "\n")
 	gutter := logGutter(logical)
 	room := logRoom(innerW, logical)
 	for _, l := range shown {
@@ -335,7 +335,7 @@ func (m model) logsBody(innerW int) string {
 		if l.num >= 0 {
 			num = fmt.Sprintf("%*d", gutter, l.num+1)
 		}
-		b.WriteString(dimStyle.Render(num) + " " + clipLine(l.text, room) + "\n")
+		b.WriteString(padPlain(dimStyle.Render(num)+" "+clipLine(l.text, room), innerW) + "\n")
 	}
 	return b.String()
 }

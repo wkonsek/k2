@@ -50,7 +50,7 @@ func TestClusterVersionsDegrade(t *testing.T) {
 		res.Stderr = []byte("The connection to the server localhost:8080 was refused")
 		return res
 	}}
-	if v := New(f).ClusterVersions("/kc", "dev"); v != (Versions{Client: "v1.31.2"}) || calls != 2 {
+	if v := New(f).ClusterVersions("/kc", "dev"); v.Client != "v1.31.2" || v.Server != "" || v.Reachable || v.Reason != "connection refused" || calls != 2 {
 		t.Fatalf("unreachable: %+v calls %d", v, calls)
 	}
 	if v := ParseVersion([]byte("garbage")); v != (Versions{}) {
@@ -88,7 +88,7 @@ func TestClusterVersionsUnauthorized(t *testing.T) {
 		return shell.Fail(1, "unexpected "+strings.Join(r.Args, " "))
 	}}
 	v := New(f).ClusterVersions("/kc", "dev")
-	if v.Client != "v1.31.2" || v.Server != "" || !v.Reachable || v.OpenShift != "" {
+	if v.Client != "v1.31.2" || v.Server != "" || !v.Reachable || v.OpenShift != "" || v.Reason != "must be logged in" {
 		t.Fatalf("unauthorized: %+v", v)
 	}
 	if len(got) != 2 {

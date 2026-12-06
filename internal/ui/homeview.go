@@ -222,10 +222,28 @@ func homeLabelRow(tiles []kube.PulseTile, inner int, ws []int, gap, pad int) str
 }
 
 func (m model) homeErrorsHint() string {
-	if len(m.visibleErrs()) == 0 {
+	vis := m.visibleErrs()
+	if len(vis) == 0 {
 		return ""
 	}
 	k := m.cfg.Keys.LastError.Short()
+	reason := strings.TrimSpace(vis[len(vis)-1].text)
+	if strings.Contains(reason, "\n") {
+		reason = strings.TrimSpace(reason[:strings.Index(reason, "\n")])
+	}
+	if kind := reachErrKind(reason); kind == kube.FailConn || kind == kube.FailAuth || reason == "api unreachable" || reason == "must be logged in" {
+		if reason != "api unreachable" && reason != "must be logged in" && reason != kube.FailureReason(kind, reason) {
+			if kind == kube.FailAuth && strings.Contains(strings.ToLower(reason), "you must be logged in") {
+				reason = "must be logged in"
+			} else {
+				reason = kube.FailureReason(kind, reason)
+			}
+		}
+		if k != "" {
+			return k + "  " + reason
+		}
+		return reason
+	}
 	if k == "" {
 		return ""
 	}

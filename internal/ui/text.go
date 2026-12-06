@@ -84,12 +84,12 @@ func padPlain(s string, width int) string {
 const markSquare = "■"
 
 func clampWidth(s string, width int) string {
+	if width < 1 {
+		width = 1
+	}
 	lines := strings.Split(s, "\n")
 	for i, line := range lines {
-		w := ansi.StringWidth(line)
-		if w > width {
-			lines[i] = ansi.Truncate(line, width, "")
-		}
+		lines[i] = padPlain(line, width)
 	}
 	return strings.Join(lines, "\n")
 }

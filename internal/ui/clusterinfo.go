@@ -71,6 +71,30 @@ func (m *model) applyClusterInfo(msg clusterInfoMsg) {
 		v.Reachable = true
 	}
 	m.setInfo(msg.key, clusterInfo{v: v, done: true, listed: prev.listed, at: time.Now(), tries: prev.tries + 1})
+	m.noteClusterInfoErr(msg.key, v)
+}
+
+func splitInfoKey(key string) (kc, ctx string) {
+	i := strings.Index(key, "\x00")
+	if i < 0 {
+		return key, ""
+	}
+	return key[:i], key[i+1:]
+}
+
+func (m *model) noteClusterInfoErr(key string, v kube.Versions) {
+	if v.Reachable && v.Server != "" {
+		return
+	}
+	reason := strings.TrimSpace(v.Reason)
+	if reason == "" {
+		if v.Reachable {
+			return
+		}
+		reason = "api unreachable"
+	}
+	_, ctx := splitInfoKey(key)
+	m.noteErrAt(ctx, reason)
 }
 
 func (m *model) noteClusterListed(kubeconfig, context string) {

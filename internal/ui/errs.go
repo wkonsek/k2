@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"k2/internal/forward"
+	"k2/internal/kube"
 	"k2/internal/shell"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -55,6 +56,9 @@ func (m *model) noteErrAt(ctx, full string) {
 	if full == "" {
 		return
 	}
+	if m.dupReachErr(ctx, full) {
+		return
+	}
 	const max = 256 * 1024
 	if len(full) > max {
 		full = full[:max] + "\n… truncated"
@@ -78,9 +82,72 @@ func (m model) liveErr(e lastErr) bool {
 	}
 	born := m.clusterBirth(e.ctx)
 	if !born.IsZero() && e.at.Before(born) {
+		if m.ctxUnreachable(e.ctx) && reachErrKind(e.text) != kube.FailNone && reachErrKind(e.text) != kube.FailOther {
+			return true
+		}
 		return false
 	}
 	return true
+}
+
+func reachErrKind(text string) kube.Failure {
+	if strings.Contains(strings.ToLower(text), "you must be logged in") || text == "must be logged in" || text == "api unreachable" {
+		if text == "api unreachable" {
+			return kube.FailConn
+		}
+		return kube.FailAuth
+	}
+	return kube.ClassifyFailure(text)
+}
+
+func (m model) dupReachErr(ctx, full string) bool {
+	kind := reachErrKind(full)
+	if kind != kube.FailConn && kind != kube.FailAuth {
+		return false
+	}
+	want := kube.FailureReason(kind, full)
+	if full == "api unreachable" || full == "must be logged in" {
+		want = full
+	} else if strings.Contains(strings.ToLower(full), "you must be logged in") {
+		want = "must be logged in"
+	}
+	for _, e := range m.errLog {
+		if e.ctx != ctx || !m.liveErr(e) {
+			continue
+		}
+		got := reachErrKind(e.text)
+		if got != kind {
+			continue
+		}
+		reason := kube.FailureReason(got, e.text)
+		if e.text == "api unreachable" || e.text == "must be logged in" {
+			reason = e.text
+		} else if strings.Contains(strings.ToLower(e.text), "you must be logged in") {
+			reason = "must be logged in"
+		}
+		if reason == want || e.text == full || (kind == kube.FailConn && (e.text == "api unreachable" || want == "api unreachable")) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m model) ctxUnreachable(ctx string) bool {
+	if ctx == "" || m.cinfo == nil {
+		return false
+	}
+	if ci, ok := m.cinfo[infoKey(m.kubeconfig, ctx)]; ok && ci.done && ci.v.Server == "" && !ci.v.Reachable {
+		return true
+	}
+	for k, ci := range m.cinfo {
+		if !ci.done || ci.v.Reachable || ci.v.Server != "" {
+			continue
+		}
+		if strings.HasSuffix(k, "\x00"+ctx) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m model) clusterBirth(ctx string) time.Time {
@@ -296,7 +363,26 @@ func (m model) currentErr() lastErr {
 
 func (m model) errBody(all bool) string {
 	if !all {
-		return m.currentErr().text
+		e := m.currentErr()
+		if e.text == "" {
+			return ""
+		}
+		vis := m.visibleErrs()
+		at, total := 1, len(vis)
+		if total == 0 {
+			total = 1
+		}
+		if m.dlg != nil && m.dlg.act == "error" && m.dlg.errAt >= 0 && m.dlg.errAt < len(vis) {
+			at = m.dlg.errAt + 1
+		} else {
+			for i, x := range vis {
+				if x.ctx == e.ctx && x.text == e.text && x.at.Equal(e.at) {
+					at = i + 1
+					break
+				}
+			}
+		}
+		return fmt.Sprintf("── %d/%d · %s · %s ago ──\n%s", at, total, errLabel(e.ctx), elapsed(now().Sub(e.at)), e.text)
 	}
 	errs := m.liveErrLog()
 	var b strings.Builder

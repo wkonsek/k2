@@ -34,8 +34,8 @@ func TestErrorTileIgnoresOtherContext(t *testing.T) {
 
 	m.context = "kind-ec2"
 	m.syncLastErr()
-	if n := errorTileMain(m); n != 2 {
-		t.Fatalf("kind-ec2 tile %d, want 2", n)
+	if n := errorTileMain(m); n != 1 {
+		t.Fatalf("kind-ec2 tile %d, want 1", n)
 	}
 	if !strings.Contains(m.lastErr.text, "You must be logged in") {
 		t.Fatalf("lastErr %q", m.lastErr.text)
@@ -49,7 +49,7 @@ func TestErrorTileIgnoresOtherContext(t *testing.T) {
 	if !strings.Contains(view, "kind-ec2") || strings.Contains(view, "kind-k2") {
 		t.Fatalf("popup:\n%s", view)
 	}
-	if !strings.Contains(view, "2/2") {
+	if !strings.Contains(view, "1/1") {
 		t.Fatalf("count:\n%s", view)
 	}
 }

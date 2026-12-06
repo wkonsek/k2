@@ -667,7 +667,12 @@ func (m model) rightBody(innerW int) string {
 	case "pulse":
 		return m.pulseBody(innerW)
 	case "logs", "yaml", "view", "kout", "describe", "mlogs", "hdiff", "htpl", "kindlog":
-		return m.logsBody(innerW)
+		body := m.logsBody(innerW)
+		h := m.boxH
+		if h < 1 {
+			h = max(strings.Count(body, "\n")+1, 1)
+		}
+		return padBlock(body, innerW, h)
 	case "kind":
 		return m.kindBody(innerW)
 	case "files":
