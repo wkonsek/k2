@@ -19,18 +19,8 @@ func sidebarPlain(m model, w, h int) []string {
 func TestSidebarDefaultLogoAndTagline(t *testing.T) {
 	m := newTestModel(t, testEnv(t), nil)
 	lines := sidebarPlain(m, 26, 60)
-	base := len(mountain)
-	got := make([]string, base+2)
-	for i := range got {
-		got[i] = strings.TrimRight(lines[i], " ")
-	}
-	want := append([]string{}, mountain...)
-	for i := range want {
-		want[i] = strings.TrimRight(want[i], " ")
-	}
-	want = append(want, "k2", "kubectl, elevated")
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("head:\n%s", strings.Join(lines[:base+3], "\n"))
+	if lines[0] != wordmark[0] || lines[1] != wordmark[1] || lines[2] != "kubectl, elevated" || lines[3] != "" || strings.HasPrefix(lines[0], " ") {
+		t.Fatalf("head:\n%s", strings.Join(lines[:4], "\n"))
 	}
 }
 
@@ -285,12 +275,12 @@ func TestMountainStrip(t *testing.T) {
 	}
 }
 
-func TestDefaultIsMountain(t *testing.T) {
-	if config.Default().UI.Logo != "mountain" {
+func TestDefaultIsWordmark(t *testing.T) {
+	if config.Default().UI.Logo != "wordmark" {
 		t.Fatalf("default %q", config.Default().UI.Logo)
 	}
-	if out := ansi.Strip(newTestModel(t, testEnv(t), nil).sidebarBody(26, 60)); !strings.Contains(out, "▟") {
-		t.Fatalf("default should draw the mountain:\n%s", out)
+	if out := ansi.Strip(newTestModel(t, testEnv(t), nil).sidebarBody(26, 60)); strings.Contains(out, "▟") {
+		t.Fatalf("default should draw the wordmark:\n%s", out)
 	}
 }
 

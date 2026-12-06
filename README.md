@@ -961,7 +961,7 @@ ui:
   background: transparent   # transparent (default) | theme
   active_border: thick      # focused pane: thick (default) | normal | double
   dim_inactive: true        # mute the other panes' borders and titles (default false)
-  logo: mountain            # mountain (default) | wordmark
+  logo: wordmark             # wordmark (default) | mountain
   logo_title_color: green   # logo color: green | accent
   logo_twinkle: true        # mountain: a highlight sweeps from the base up to the peak; false keeps it still
   error_ttl: 24h            # drop session errors this old (0 or off disables)
@@ -981,8 +981,8 @@ ui:
   stand out best. A production pane stays red with ☠ either way.
 - The sidebar leads with the logo and `kubectl, elevated`, then the
   focused context, the kubeconfig path and the namespace, then the
-  actions. `ui.logo: mountain` (default) is a tall pixel mountain with
-  `k2` and the tagline under it; `wordmark` is the pixel `k2`.
+  actions. `ui.logo: wordmark` (default) is the pixel `k2`; `mountain` is a
+  tall pixel mountain with `k2` and the tagline under it.
   Where the mountain does not fit, the wordmark is shown. With
   `ui.logo_twinkle` (on by default), a highlight sweeps left to right
   from the base up to the peak, then pauses and repeats
