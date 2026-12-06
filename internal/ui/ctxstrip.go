@@ -12,7 +12,7 @@ import (
 	"github.com/muesli/termenv"
 )
 
-const streakW = 9
+const streakW = 10
 
 const (
 	streakCells = 7
@@ -221,7 +221,11 @@ func (m model) streakHighlightAt() int {
 	return pos
 }
 
-func contextStreak(base lipgloss.Color, gap string, st lipgloss.Style, hi int) string {
+func contextStreak(base lipgloss.Color, hi int) string {
+	return formatStreak(base, hi, true)
+}
+
+func formatStreak(base lipgloss.Color, hi int, gaps bool) string {
 	if base == "" {
 		return ""
 	}
@@ -230,7 +234,11 @@ func contextStreak(base lipgloss.Color, gap string, st lipgloss.Style, hi int) s
 	if hi >= 0 && hi < len(cells) {
 		cells[hi] = streakHighlight(cells[hi])
 	}
-	return streakCellsPaint(cells[:4]) + st.Render(gap) + streakCellsPaint(cells[4:6]) + st.Render(gap) + streakCellsPaint(cells[6:])
+	head, midg, tail := streakCellsPaint(cells[:4]), streakCellsPaint(cells[4:6]), streakCellsPaint(cells[6:])
+	if gaps {
+		return head + " " + midg + " " + tail + " "
+	}
+	return head + midg + tail + " "
 }
 
 func streakCellsPaint(cs []lipgloss.Color) string {
@@ -258,7 +266,7 @@ func streakHighlight(c lipgloss.Color) lipgloss.Color {
 }
 
 func streakCell(c lipgloss.Color, n int) string {
-	return lipgloss.NewStyle().Foreground(c).Background(c).Render(strings.Repeat("█", n))
+	return lipgloss.NewStyle().Foreground(c).Render(strings.Repeat(markSquare, n))
 }
 
 func streakShades(base lipgloss.Color) (bright, mid, dark lipgloss.Color) {

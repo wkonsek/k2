@@ -110,7 +110,7 @@ func TestContextStripsSingleContextNone(t *testing.T) {
 	if m.contextStrips() != nil {
 		t.Fatalf("strips on a single context: %v", m.contextStrips())
 	}
-	if strings.Contains(ansi.Strip(m.View()), "████─██─█") {
+	if strings.Contains(ansi.Strip(m.View()), "■■■■ ■■ ■") {
 		t.Fatal("single-context view painted a strip")
 	}
 }
@@ -178,7 +178,7 @@ func TestContextStripsDimInactive(t *testing.T) {
 	m.syncTheme()
 	c := m.contextStrips()["staging-eu-1"]
 	top := topOf(m.View(), "staging-eu-1")
-	if !strings.Contains(top, contextStreak(c, "─", dimStyle, -1)) {
+	if !strings.Contains(top, contextStreak(c, -1)) {
 		t.Fatal("dimmed pane lost its strip color")
 	}
 }
@@ -212,7 +212,7 @@ func TestBoxTopStripWidth(t *testing.T) {
 		t.Fatalf("width %d for %q", ansi.StringWidth(got), ansi.Strip(got))
 	}
 	plain := ansi.Strip(got)
-	if !strings.Contains(plain, "1 kind-dev · shop ████─██─█") || !strings.HasPrefix(plain, "╭ ") || !strings.HasSuffix(plain, "╮") {
+	if !strings.Contains(plain, "1 kind-dev · shop · ■■■■ ■■ ■ ─") || !strings.HasPrefix(plain, "╭ ") || !strings.HasSuffix(plain, "╮") {
 		t.Fatalf("layout: %q", plain)
 	}
 	bright, mid, dark := streakShades(c)
@@ -225,8 +225,7 @@ func TestBoxTopStripWidth(t *testing.T) {
 }
 
 func hasStreak(s string) bool {
-	plain := ansi.Strip(s)
-	return strings.Contains(plain, "████─██─█") || strings.Contains(plain, "████━██━█")
+	return strings.Contains(ansi.Strip(s), "■■■■ ■■ ■")
 }
 
 func TestContextStripShimmerSweeps(t *testing.T) {

@@ -77,7 +77,7 @@
 #     - {context: kind-kindest, theme: matrix}
 #     - {context: "*-prod*", theme: dracula}
 #     - {kubeconfig: ~/.kube/lab.yaml, theme: nord}
-#   context_strips: true      # a fading color streak after the pane title when the tab shows 2+ contexts
+#   context_strips: true      # a fading ■ streak after the pane title when the tab shows 2+ contexts
 #   context_strip_shimmer: true  # a highlight sweeps across those streaks (uses the logo animation tick)
 #   tabbar: auto              # auto | always | never
 #   sidebar_width: 28         # 1..200

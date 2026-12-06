@@ -941,7 +941,7 @@ func boxTopStrip(g boxGlyphs, st lipgloss.Style, innerW int, label, right string
 	streak := ""
 	sw := 0
 	if strip != "" {
-		streak = contextStreak(strip, g.h, st, hi)
+		streak = contextStreak(strip, hi)
 		sw = streakW
 	}
 	room := innerW - rightW
@@ -955,7 +955,11 @@ func boxTopStrip(g boxGlyphs, st lipgloss.Style, innerW int, label, right string
 	if room < 0 {
 		room = 0
 	}
-	mark := " " + label + " "
+	sep := " "
+	if streak != "" {
+		sep = " · "
+	}
+	mark := " " + label + sep
 	if ansi.StringWidth(mark) > room {
 		mark = clipLine(mark, room)
 	}
@@ -966,7 +970,7 @@ func boxTopStrip(g boxGlyphs, st lipgloss.Style, innerW int, label, right string
 	fill := strings.Repeat(g.h, rest)
 	var left string
 	if strings.Contains(label, "\x1b[") {
-		left = st.Render(g.tl+" ") + clipLine(label, max(0, room-2)) + st.Render(" ") + streak + st.Render(fill)
+		left = st.Render(g.tl+" ") + clipLine(label, max(0, room-2-ansi.StringWidth(sep)+1)) + st.Render(sep) + streak + st.Render(fill)
 	} else {
 		left = st.Render(g.tl+mark) + streak + st.Render(fill)
 	}
