@@ -521,6 +521,7 @@ func (m model) dialogBox(width int) string {
 			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" log  ")+
 			keyStyle.Render("a")+dimStyle.Render(" all  ")+
 			keyStyle.Render("[ ]")+dimStyle.Render(" older  ")+
+			keyStyle.Render("c")+dimStyle.Render(" clear  ")+
 			keyStyle.Render(k.CopyYank.Short())+dimStyle.Render(" copy  ")+
 			keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" close"))
 	case d.act == "helmresult":

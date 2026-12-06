@@ -258,6 +258,9 @@ func TestErrorsScopeShot(t *testing.T) {
 	if !strings.Contains(plain, "copy failed") {
 		t.Fatalf("missing global text:\n%s", plain)
 	}
+	if !strings.Contains(plain, "c clear") {
+		t.Fatalf("hint missing c clear:\n%s", plain)
+	}
 	writeKindShot(t, "k2-errors-popup.ansi", m)
 }
 
