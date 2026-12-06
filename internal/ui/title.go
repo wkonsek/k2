@@ -65,7 +65,7 @@ func (t paneTitle) render(width int, frame lipgloss.Style) string {
 		ctxStyle = dimStyle
 	}
 	if t.hot {
-		ctxStyle = lipgloss.NewStyle().Foreground(th.Accent).Bold(true)
+		ctxStyle = lipgloss.NewStyle().Foreground(th.Danger).Bold(true)
 	}
 	sep := " · "
 	w := func(s string) int { return ansi.StringWidth(s) }

@@ -747,7 +747,7 @@ func (m model) renderNode(n *layout.Node, w, h int) string {
 		if i < 0 {
 			return padLines("", h)
 		}
-		return m.themedPane(i, w, max(h, 2))
+		return m.paneBlock(i, w, max(h, 2))
 	}
 	var parts []string
 	if n.Dir == layout.Col {
@@ -807,10 +807,9 @@ func (m model) paneBlock(i, width, h int) string {
 	if i == m.focus {
 		foot = m.toastLabel(width - 2)
 	}
-	active := i == m.focus
-	frame := paneBorderStyle(active, m.paneHot(i))
-	label, badge := m.paneWatchTitle(i, width, frame)
-	return drawBoxWith(m.frameGlyphs(active), body, width, h, frame, label, foot, badge)
+	hot, active := m.paneHot(i), i == m.focus
+	label, badge := m.paneWatchTitle(i, width, borderStyle(active, hot))
+	return drawBoxWith(m.frameGlyphs(active), body, width, h, active, label, foot, hot, badge)
 }
 
 type boxGlyphs struct{ tl, tr, bl, br, h, v string }
@@ -869,17 +868,6 @@ func borderStyle(active, hot bool) lipgloss.Style {
 	return dimStyle
 }
 
-func paneBorderStyle(active, hot bool) lipgloss.Style {
-	if !hot {
-		return borderStyle(active, false)
-	}
-	c := th.Accent
-	if active {
-		c = glow(c)
-	}
-	return lipgloss.NewStyle().Foreground(c).Bold(true)
-}
-
 func glow(c lipgloss.Color) lipgloss.Color {
 	s := string(c)
 	if len(s) != 7 || s[0] != '#' {
@@ -899,10 +887,10 @@ func glow(c lipgloss.Color) lipgloss.Color {
 }
 
 func drawBox(content string, width, height int, active bool, label, foot string, hot bool) string {
-	return drawBoxWith(roundGlyphs, content, width, height, borderStyle(active, hot), label, foot, "")
+	return drawBoxWith(roundGlyphs, content, width, height, active, label, foot, hot, "")
 }
 
-func drawBoxWith(g boxGlyphs, content string, width, height int, st lipgloss.Style, label, foot string, right string) string {
+func drawBoxWith(g boxGlyphs, content string, width, height int, active bool, label, foot string, hot bool, right string) string {
 	if width < 4 {
 		width = 4
 	}
@@ -922,6 +910,7 @@ func drawBoxWith(g boxGlyphs, content string, width, height int, st lipgloss.Sty
 	if innerH > 0 {
 		lines = strings.Split(padBlock(content, textW, innerH), "\n")
 	}
+	st := borderStyle(active, hot)
 	top := boxTop(g, st, innerW, label, right)
 	bot := st.Render(g.bl + strings.Repeat(g.h, innerW) + g.br)
 	if fw := ansi.StringWidth(foot); foot != "" && fw+3 <= innerW {

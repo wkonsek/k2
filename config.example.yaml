@@ -13,7 +13,7 @@
 #   hacker, custom
 #   custom needs colors, each #rrggbb. required bg, muted, text, accent,
 #   accent2, accent3, danger, ok, warn, bright. optional sel_bg, sel_fg, light
-# prod: [prod-eu-1, "*prod*"]   # names, globs (* matches / too) or "re:<regex>", ☠ and a bold accent frame in the pane's theme
+# prod: [prod-eu-1, "*prod*"]   # names, globs (* matches / too) or "re:<regex>", red border
 # max_panes: 4            # 1..8
 # state_dir: ~/.k2
 # kubectl_output: default # default | wide | yaml | json | name
@@ -73,7 +73,7 @@
 #   focus_on_click: true   # click a pane to focus it; that click does not also run a row action
 # ui:
 #   background: transparent   # transparent | theme
-#   context_themes:           # each pane keeps its own theme; the chrome follows the focused pane. first match wins. context and kubeconfig are globs, * matches /
+#   context_themes:           # first match wins. context and kubeconfig are globs, * matches /
 #     - {context: kind-kindest, theme: matrix}
 #     - {context: "*-prod*", theme: dracula}
 #     - {kubeconfig: ~/.kube/lab.yaml, theme: nord}

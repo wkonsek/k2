@@ -20,7 +20,7 @@ func TestProdPatternGetsSafety(t *testing.T) {
 		next, _ := m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
 		m = next.(model)
 		view := m.View()
-		if m.dangerous() != hot || (colorBefore(view, "┃") == stylePrefix(paneBorderStyle(true, true))) != hot || strings.Contains(ansi.Strip(view), skull) != hot {
+		if m.dangerous() != hot || (colorBefore(view, "┃") == sgr(th.Danger)) != hot || strings.Contains(ansi.Strip(view), skull) != hot {
 			t.Fatalf("%s: prod safety should be %v", ctx, hot)
 		}
 	}
