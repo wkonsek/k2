@@ -104,6 +104,7 @@
 #   kubeconfig_pane: true     # kubeconfig picker: details card for the highlighted file
 #   kubeconfig_live: true     # ...with live api / access checks (runs exec plugins, 3 s timeout)
 #   kubeconfig_ttl: 60        # seconds a live check is reused, 5..3600
+#   error_ttl: 24h            # drop session errors this old (0 or off disables); cluster errors older than the cluster itself are always dropped
 #   wrap: false
 #   copy_mode_hint: true      # hint line at the bottom of copy mode
 #   logo: mountain            # mountain (default) | wordmark

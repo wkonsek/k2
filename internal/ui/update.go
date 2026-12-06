@@ -273,7 +273,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return next, cmd
 	case vimReadyMsg:
 		if msg.err != nil {
-			m.status = m.errLine(msg.err)
+			m.status = m.errLineGlobal(msg.err)
 			return m, nil
 		}
 		path := msg.path

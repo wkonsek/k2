@@ -138,6 +138,7 @@ func (m *model) withPane(id string, fn func()) bool {
 			m.focusPane(i)
 			fn()
 			m.focusPane(back)
+			m.syncLastErr()
 			return true
 		}
 	}

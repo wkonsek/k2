@@ -120,7 +120,7 @@ func (m *model) markDead(f *forward.Forward, reason, line string) tea.Cmd {
 	} else {
 		full += "\n\n" + m.cfg.Keys.PfRestart.Label() + " in the forwards list restarts it" + ownerHint(*f) + "."
 	}
-	m.noteErr(full)
+	m.noteErrAt(or(f.Context, m.context), full)
 	m.status = "pf " + f.Local + " dead · " + reason
 	return m.notify(toneErr, m.status)
 }

@@ -774,7 +774,8 @@ mouse selection copies cleanly (k2 never captures the mouse). There `v`
 selects lines, `y` copies them, `Y` copies everything (`ui.clipboard`).
 The legend still shows `y` copy mode when the pane is zoomed. Error and warning
 lines in command output always wrap in full, and `!` opens the last error
-in full from anywhere.
+for this context in full (plus global errors). In that popup, `c` clears this
+context's errors and the global ones; `a` lists every error this session.
 
 **Confirmations.** One centered popup with the full target: deletes and
 stopping forwards; Kustomize apply / delete; closing panes and tabs with
@@ -962,6 +963,7 @@ ui:
   logo: mountain            # mountain (default) | wordmark
   logo_title_color: green   # logo color: green | accent
   logo_twinkle: true        # mountain: a highlight sweeps from the base up to the peak; false keeps it still
+  error_ttl: 24h            # drop session errors this old (0 or off disables)
   sidebar_position: left    # left (default) | right | top | bottom
   forward_scroll: true      # scroll long forwards instead of cutting them
 ```
@@ -983,7 +985,12 @@ ui:
   Where the mountain does not fit, the wordmark is shown. With
   `ui.logo_twinkle` (on by default), a highlight sweeps left to right
   from the base up to the peak, then pauses and repeats
-  (`ui.logo_twinkle: false` or `ui.animations: false` keeps it still). Under that,
+  (`ui.logo_twinkle: false` or `ui.animations: false` keeps it still).
+  `ui.error_ttl` (default `24h`) drops session errors that old (`0` or `off`
+  turns this off). The home errors tile, `!` hint and last-error popup are
+  scoped to the current context, plus context-less `global` errors; `a` in the
+  popup lists every context. Cluster errors older than the cluster itself are
+  dropped so a recreated cluster starts clean. Under that,
   when it fits, are `k2`, `kubectl`, `k8s server` and (when readable)
   `ocp` versions of the focused context, fetched in the background
   (`ui.cluster_info: false` hides them). If the API answers but the

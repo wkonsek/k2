@@ -322,7 +322,7 @@ func (m model) confirmDeleteKubeconfig(path string) (tea.Model, tea.Cmd) {
 		return m, m.notify(toneWarn, msg)
 	}
 	if err := os.Remove(path); err != nil {
-		m.status = m.errLine(err)
+		m.status = m.errLineGlobal(err)
 		return m, m.notify(toneErr, "delete failed")
 	}
 	if m.kcp != nil {

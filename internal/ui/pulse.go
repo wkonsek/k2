@@ -89,6 +89,7 @@ func (m *model) applyPulse(msg pulseMsg) tea.Cmd {
 			return
 		}
 		m.pulse = msg.pulse
+		m.noteClusterSince(m.kubeconfig, m.context, msg.pulse.Cluster.Since)
 		m.notePulseSample(msg.at, msg.pulse)
 		tiles := append(msg.pulse.Cluster.Tiles(), msg.pulse.Tiles(msg.ns == "")...)
 		if m.vs.pulseSel >= len(tiles) {

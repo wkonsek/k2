@@ -177,7 +177,7 @@ func (m model) copyCmdAs(text, label string) tea.Cmd {
 func (m model) applyClip(msg clipDoneMsg) (model, tea.Cmd) {
 	switch {
 	case msg.err != nil:
-		m.status = "copy failed: " + m.errLine(msg.err)
+		m.status = "copy failed: " + m.errLineGlobal(msg.err)
 		return m, m.notify(toneErr, m.status)
 	case msg.method == methodOSC52:
 		m.status = "copied " + msg.text + " via OSC 52 (terminal must support it; set ui.clipboard or install wl-clipboard / xclip)"

@@ -306,7 +306,7 @@ func (m *model) applyKindProxyDone(msg kindProxyDoneMsg) tea.Cmd {
 	m.kindProxyOp = ""
 	p := m.registryProxy()
 	if msg.err != nil {
-		m.status = m.errLine(msg.err)
+		m.status = m.errLineGlobal(msg.err)
 		return tea.Batch(m.notify(toneErr, "registry proxy "+msg.op+" failed"), m.kindProxyCmd())
 	}
 	if msg.op == "stop" {

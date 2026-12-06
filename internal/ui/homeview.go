@@ -115,7 +115,7 @@ func (m model) homeCountTiles() []kube.PulseTile {
 	} else {
 		fw.Label = homeRatioLabel("forwards", alive, total, true)
 	}
-	errs := len(m.errLog)
+	errs := len(m.visibleErrs())
 	et := kube.PulseTile{ID: "errors", Label: "errors", Main: errs}
 	switch {
 	case errs == 0:
@@ -162,7 +162,7 @@ func (m model) homeCardTone() tone {
 		}
 		return toneWarn
 	}
-	if len(m.errLog) > 0 {
+	if len(m.visibleErrs()) > 0 {
 		return toneWarn
 	}
 	return toneOK
@@ -222,7 +222,7 @@ func homeLabelRow(tiles []kube.PulseTile, inner int, ws []int, gap, pad int) str
 }
 
 func (m model) homeErrorsHint() string {
-	if len(m.errLog) == 0 {
+	if len(m.visibleErrs()) == 0 {
 		return ""
 	}
 	k := m.cfg.Keys.LastError.Short()

@@ -87,6 +87,7 @@ func pfModel(t *testing.T, c *pfCluster, auto bool, fs ...forward.Forward) model
 	cfg := testEnv(t)
 	cfg.PortForward.AutoRestart = auto
 	m := newTestModel(t, cfg, c.fake())
+	m.kubeconfig, m.context, m.namespace = "/kc", "dev", "shop"
 	m.forwards = fs
 	m = press(t, m, "f")
 	if m.stage != "fwds" {

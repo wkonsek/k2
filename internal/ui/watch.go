@@ -114,13 +114,13 @@ func watchCmd(k kube.Client, pane, stage, kind, ns, name, kc, ctx string) tea.Cm
 }
 
 func (m *model) applyWatch(msg watchMsg) {
-	set := func(stage, text, status *string, vs *viewState) {
+	set := func(stage, text, status *string, vs *viewState, ctx string) {
 		vs.watchBusy = false
 		if !vs.watchOn || *stage != msg.stage || !watchable(*stage, *vs) || helmOwnedYAML(*vs) {
 			return
 		}
 		if msg.err != nil {
-			*status = m.errLine(msg.err)
+			*status = m.errLineAt(ctx, msg.err)
 			return
 		}
 		*text = msg.text
@@ -132,7 +132,7 @@ func (m *model) applyWatch(msg watchMsg) {
 		}
 	}
 	if m.logID == msg.id {
-		set(&m.stage, &m.logText, &m.status, &m.vs)
+		set(&m.stage, &m.logText, &m.status, &m.vs, m.context)
 		if msg.err == nil && m.vs.watchOn && watchable(m.stage, m.vs) {
 			m.status = m.watchStatus()
 		}
@@ -143,10 +143,11 @@ func (m *model) applyWatch(msg watchMsg) {
 		if p.logID != msg.id {
 			continue
 		}
-		set(&p.stage, &p.logText, &p.status, &p.vs)
+		set(&p.stage, &p.logText, &p.status, &p.vs, p.context)
 		if msg.err == nil && p.vs.watchOn && watchable(p.stage, p.vs) {
 			p.status = m.watchStatusFor(p.stage, p.subject)
 		}
+		m.syncLastErr()
 		return
 	}
 }

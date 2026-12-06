@@ -106,7 +106,7 @@ func (m *model) applyKindToggle(msg kindToggleMsg) tea.Cmd {
 	var cmd tea.Cmd
 	apply := func() {
 		if msg.err != nil {
-			m.status = m.errLine(msg.err)
+			m.status = m.errLineGlobal(msg.err)
 			cmd = m.notify(toneErr, "could not "+kindToggleVerb(msg.op)+" "+msg.name)
 		} else {
 			if msg.op == "stopping" {

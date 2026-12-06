@@ -1347,7 +1347,7 @@ func (m model) openKindLogs(name string) (tea.Model, tea.Cmd) {
 	case "deleting":
 		m.status = "deleting " + name
 	case "failed":
-		m.status = m.errLine(j.err)
+		m.status = m.errLineGlobal(j.err)
 		if m.status == "" {
 			m.status = name + " failed"
 		}
@@ -1402,7 +1402,7 @@ func (m *model) applyKindLiveLog(msg kindLiveLogDoneMsg) {
 		j.last = lastNonEmpty(msg.text)
 	}
 	if m.stage == "kindlog" && m.vs.kindLog == msg.name {
-		m.status = m.errLine(msg.err)
+		m.status = m.errLineGlobal(msg.err)
 		m.syncKindLog(msg.name)
 	}
 }

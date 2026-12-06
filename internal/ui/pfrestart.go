@@ -227,7 +227,7 @@ func (m model) applyRestart(msg pfRestartMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 
 		m.forwards[idx].Reason = "restart failed: " + shortErr(msg.err)
-		m.noteErr("restart of port-forward " + local + " → " + forward.Display(m.forwards[idx]) + " failed:\n\n" + msg.err.Error())
+		m.noteErrAt(or(m.forwards[idx].Context, m.context), "restart of port-forward "+local+" → "+forward.Display(m.forwards[idx])+" failed:\n\n"+msg.err.Error())
 		m.save()
 		if !msg.auto {
 			m.status = "restart of " + local + " failed: " + shell.OneLine(msg.err.Error())

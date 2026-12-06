@@ -19,7 +19,7 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 |---|---|---|
 | `ctrl+a` | `keys.prefix` | prefix for the pane and tab keys (also in vim / shell); twice = literal (formerly `keys.editor_prefix`) |
 | `Z`, `ctrl+a z` | `keys.fullscreen`, `keys.zoom` | zoom the focused pane / back to the split |
-| `!` | `keys.last_error` | the last error in full, in a popup: `j/k` scroll, `enter` opens it as a log, `a` opens every error this session, `[` `]` step through them, `y` copies, `esc` closes (also `ctrl+a !`) |
+| `!` | `keys.last_error` | the last error in full, in a popup scoped to this context (plus global errors): `j/k` scroll, `enter` opens it as a log, `a` opens every error this session (all contexts), `[` `]` step through them, `c` clears this context and global errors, `y` copies, `esc` closes (also `ctrl+a !`) |
 | `?` | `keys.help` | help popup for the current view: navigation first, then the keys of this screen (Kustomize, forwards, logs …); `j/k` `pgup/pgdown` scroll, `?`, `esc` or `q` close. In text inputs `?` is typed as usual; in vim / shell `ctrl+a ?` |
 | `R` | `keys.readonly` | toggle read-only for this session: browse, filter, describe, YAML, logs and context/namespace still work; apply, delete, edit (cluster and local Kustomize / folder open), shell, scale, restart, kubectl submit and other changes are blocked. Lock icon + READ-ONLY beside the logo. Running editors, shells and port-forwards are not killed |
 | `Q`, `ctrl+c` | `keys.quit` | quit k2 (exports the focused pane's kubeconfig). `:q` or `:quit` does the same |
@@ -587,8 +587,13 @@ cluster-wide. Enter still opens the matching list across all namespaces.
 
 In output views (kustomize and kubectl results, viewer errors) error and
 warning lines always wrap in full, whatever `w` says; `!`
-(`keys.last_error`) shows the last error from anywhere in full. `enter` in that
-popup opens the response as a log; `a` opens every error from this session.
+(`keys.last_error`) shows the last error for this context in full (and global
+errors, labelled `global`). `enter` in that popup opens the response as a log;
+`a` opens every error from this session, with the context name on each entry;
+`c` clears this context's errors and the global ones.
+`ui.error_ttl` (default `24h`) drops errors that old (`0` or `off` disables it).
+Cluster errors older than the cluster itself (kube-system creation) are dropped
+so a recreated cluster starts clean; global errors are not dropped that way.
 
 ## Copy mode (`y` in a text viewer)
 

@@ -18,8 +18,9 @@ type homeStat struct {
 }
 
 type homeStatsMsg struct {
-	key  string
-	stat homeStat
+	key, kc, ctx string
+	stat         homeStat
+	since        time.Time
 }
 
 func homeStatKey(kc, ctx, ns string) string { return metricsKey(kc, ctx, ns) }
@@ -66,13 +67,14 @@ func (m *model) homeStatsCmds() []tea.Cmd {
 		cmds = append(cmds, func() tea.Msg {
 			ch := make(chan homeStatsMsg, 1)
 			go func() {
-				ch <- homeStatsMsg{key: key, stat: fetchHomeStat(k, kc, ctx, ns)}
+				st, since := fetchHomeStat(k, kc, ctx, ns)
+				ch <- homeStatsMsg{key: key, kc: kc, ctx: ctx, stat: st, since: since}
 			}()
 			select {
 			case msg := <-ch:
 				return msg
 			case <-time.After(kube.InfoTimeout + infoGrace):
-				return homeStatsMsg{key: key, stat: homeStat{at: now()}}
+				return homeStatsMsg{key: key, kc: kc, ctx: ctx, stat: homeStat{at: now()}}
 			}
 		})
 	}
@@ -82,8 +84,12 @@ func (m *model) homeStatsCmds() []tea.Cmd {
 	return cmds
 }
 
-func fetchHomeStat(k kube.Client, kc, ctx, ns string) homeStat {
+func fetchHomeStat(k kube.Client, kc, ctx, ns string) (homeStat, time.Time) {
 	st := homeStat{at: now()}
+	var since time.Time
+	if o, err := k.Object(kc, ctx, "namespace", "", "kube-system"); err == nil && !o.Metadata.CreationTimestamp.IsZero() {
+		since = o.Metadata.CreationTimestamp
+	}
 	var objs []kube.Object
 	if pods, err := k.Objects(kc, ctx, "pods", ns); err == nil {
 		st.havePods = true
@@ -128,7 +134,7 @@ func fetchHomeStat(k kube.Client, kc, ctx, ns string) homeStat {
 			st.cpuUsed, st.memUsed = cpu, mem
 		}
 	}
-	return st
+	return st, since
 }
 
 func (m *model) applyHomeStats(msg homeStatsMsg) {
@@ -138,6 +144,7 @@ func (m *model) applyHomeStats(msg homeStatsMsg) {
 		st.at = now()
 	}
 	m.setHomeStat(msg.key, st)
+	m.noteClusterSince(msg.kc, msg.ctx, msg.since)
 	if st.haveMetrics {
 		m.noteHomeSample(msg.key, st, st.at)
 	}

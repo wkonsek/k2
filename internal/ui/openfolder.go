@@ -65,7 +65,7 @@ func (m model) openFolder() (tea.Model, tea.Cmd) {
 			m.status = app + " not found in PATH"
 			return m, m.notify(toneErr, app+" not found in PATH")
 		}
-		m.status = m.errLine(err)
+		m.status = m.errLineGlobal(err)
 		return m, m.notify(toneErr, app+": "+err.Error())
 	}
 	m.status = app + " " + config.HomePath(dir)

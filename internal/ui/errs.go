@@ -11,21 +11,46 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+const errCap = 40
+
 type lastErr struct {
 	text string
 	ctx  string
 	at   time.Time
 }
 
+func errLabel(ctx string) string {
+	if ctx == "" {
+		return "global"
+	}
+	return ctx
+}
+
 func (m *model) errLine(err error) string {
+	return m.errLineAt(m.context, err)
+}
+
+func (m *model) errLineGlobal(err error) string {
+	return m.errLineAt("", err)
+}
+
+func (m *model) errLineAt(ctx string, err error) string {
 	if err == nil {
 		return ""
 	}
-	m.noteErr(err.Error())
+	m.noteErrAt(ctx, err.Error())
 	return shell.OneLine(err.Error())
 }
 
 func (m *model) noteErr(full string) {
+	m.noteErrAt(m.context, full)
+}
+
+func (m *model) noteGlobalErr(full string) {
+	m.noteErrAt("", full)
+}
+
+func (m *model) noteErrAt(ctx, full string) {
 	full = strings.TrimSpace(sanitizeText(full))
 	if full == "" {
 		return
@@ -34,12 +59,142 @@ func (m *model) noteErr(full string) {
 	if len(full) > max {
 		full = full[:max] + "\n… truncated"
 	}
-	e := lastErr{text: full, ctx: m.context, at: now()}
-	m.lastErr = e
+	e := lastErr{text: full, ctx: ctx, at: now()}
 	m.errLog = append(m.errLog, e)
-	if len(m.errLog) > 40 {
-		m.errLog = append([]lastErr(nil), m.errLog[len(m.errLog)-40:]...)
+	m.pruneErrs()
+	if ctx == "" || ctx == m.context {
+		m.lastErr = e
+	} else {
+		m.syncLastErr()
 	}
+}
+
+func (m model) liveErr(e lastErr) bool {
+	if m.cfg.UI.ErrorTTL > 0 && !e.at.IsZero() && now().Sub(e.at) >= m.cfg.UI.ErrorTTL {
+		return false
+	}
+	if e.ctx == "" {
+		return true
+	}
+	born := m.clusterBirth(e.ctx)
+	if !born.IsZero() && e.at.Before(born) {
+		return false
+	}
+	return true
+}
+
+func (m model) clusterBirth(ctx string) time.Time {
+	if ctx == "" || m.clusterSince == nil {
+		return time.Time{}
+	}
+	if t := m.clusterSince[infoKey(m.kubeconfig, ctx)]; !t.IsZero() {
+		return t
+	}
+	for k, t := range m.clusterSince {
+		if strings.HasSuffix(k, "\x00"+ctx) && !t.IsZero() {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+func (m *model) noteClusterSince(kc, ctx string, since time.Time) {
+	if since.IsZero() || ctx == "" {
+		return
+	}
+	if m.clusterSince == nil {
+		m.clusterSince = map[string]time.Time{}
+	}
+	key := infoKey(kc, ctx)
+	if t := m.clusterSince[key]; t.Equal(since) {
+		return
+	}
+	m.clusterSince[key] = since
+	m.pruneErrs()
+}
+
+func (m model) visibleErrs() []lastErr {
+	var out []lastErr
+	for _, e := range m.errLog {
+		if !m.liveErr(e) {
+			continue
+		}
+		if e.ctx == "" || e.ctx == m.context {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (m model) liveErrLog() []lastErr {
+	var out []lastErr
+	for _, e := range m.errLog {
+		if m.liveErr(e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (m *model) syncLastErr() {
+	vis := m.visibleErrs()
+	if len(vis) == 0 {
+		m.lastErr = lastErr{}
+		return
+	}
+	m.lastErr = vis[len(vis)-1]
+}
+
+func (m *model) pruneErrs() {
+	if len(m.errLog) == 0 {
+		m.syncLastErr()
+		return
+	}
+	keepRev := make([]lastErr, 0, len(m.errLog))
+	nctx := map[string]int{}
+	for i := len(m.errLog) - 1; i >= 0; i-- {
+		e := m.errLog[i]
+		if !m.liveErr(e) {
+			continue
+		}
+		if nctx[e.ctx] >= errCap {
+			continue
+		}
+		nctx[e.ctx]++
+		keepRev = append(keepRev, e)
+	}
+	keep := make([]lastErr, len(keepRev))
+	for i, e := range keepRev {
+		keep[len(keep)-1-i] = e
+	}
+	m.errLog = keep
+	m.syncLastErr()
+	if m.dlg != nil && m.dlg.act == "error" {
+		if len(m.visibleErrs()) == 0 {
+			m.dlg = nil
+		} else {
+			*m = m.fillErr()
+		}
+	}
+}
+
+func (m model) clearVisibleErrs() (tea.Model, tea.Cmd) {
+	ctx := m.context
+	keep := make([]lastErr, 0, len(m.errLog))
+	for _, e := range m.errLog {
+		if e.ctx != "" && e.ctx != ctx {
+			keep = append(keep, e)
+		}
+	}
+	m.errLog = keep
+	m.syncLastErr()
+	m.dlg = nil
+	if len(m.visibleErrs()) == 0 {
+		m.status = "errors cleared"
+		return m, m.notify(toneOK, "errors cleared")
+	}
+	m.status = "errors cleared"
+	return m, m.notify(toneOK, "errors cleared")
 }
 
 func errTiedToForward(text string, f forward.Forward) bool {
@@ -80,24 +235,9 @@ func (m *model) forgetFwdErrs(fs ...forward.Forward) {
 		return
 	}
 	m.errLog = keep
-	if m.lastErr.text != "" {
-		found := false
-		for _, e := range keep {
-			if e.text == m.lastErr.text && e.at.Equal(m.lastErr.at) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			if len(keep) > 0 {
-				m.lastErr = keep[len(keep)-1]
-			} else {
-				m.lastErr = lastErr{}
-			}
-		}
-	}
+	m.pruneErrs()
 	if m.dlg != nil && m.dlg.act == "error" {
-		if len(keep) == 0 {
+		if len(m.visibleErrs()) == 0 {
 			m.dlg = nil
 		} else {
 			*m = m.fillErr()
@@ -110,12 +250,14 @@ func (m model) freshErr() bool {
 }
 
 func (m model) openLastErr() (tea.Model, tea.Cmd) {
-	if m.lastErr.text == "" {
+	m.pruneErrs()
+	vis := m.visibleErrs()
+	if len(vis) == 0 {
 		m.status = "no error so far"
 		return m, m.notify(toneOK, "no error so far")
 	}
 	d := m.newDialog("error", "✗ last error", "", "", "")
-	d.errAt = len(m.errLog) - 1
+	d.errAt = len(vis) - 1
 	m.dlg = d
 	m = m.fillErr()
 	return m, nil
@@ -123,17 +265,18 @@ func (m model) openLastErr() (tea.Model, tea.Cmd) {
 
 func (m model) fillErr() model {
 	d := m.dlg
-	if d == nil || len(m.errLog) == 0 {
+	vis := m.visibleErrs()
+	if d == nil || len(vis) == 0 {
 		return m
 	}
 	if d.errAt < 0 {
 		d.errAt = 0
 	}
-	if d.errAt >= len(m.errLog) {
-		d.errAt = len(m.errLog) - 1
+	if d.errAt >= len(vis) {
+		d.errAt = len(vis) - 1
 	}
-	e := m.errLog[d.errAt]
-	d.where = or(e.ctx, "no context") + " · " + elapsed(now().Sub(e.at)) + " ago · " + fmt.Sprintf("%d/%d", d.errAt+1, len(m.errLog))
+	e := vis[d.errAt]
+	d.where = errLabel(e.ctx) + " · " + elapsed(now().Sub(e.at)) + " ago · " + fmt.Sprintf("%d/%d", d.errAt+1, len(vis))
 	d.details = strings.Split(e.text, "\n")
 	d.idx = 0
 	d.danger = true
@@ -141,19 +284,24 @@ func (m model) fillErr() model {
 }
 
 func (m model) currentErr() lastErr {
-	if m.dlg != nil && m.dlg.errAt >= 0 && m.dlg.errAt < len(m.errLog) {
-		return m.errLog[m.dlg.errAt]
+	vis := m.visibleErrs()
+	if m.dlg != nil && m.dlg.errAt >= 0 && m.dlg.errAt < len(vis) {
+		return vis[m.dlg.errAt]
 	}
-	return m.lastErr
+	if len(vis) > 0 {
+		return vis[len(vis)-1]
+	}
+	return lastErr{}
 }
 
 func (m model) errBody(all bool) string {
 	if !all {
 		return m.currentErr().text
 	}
+	errs := m.liveErrLog()
 	var b strings.Builder
-	for i, e := range m.errLog {
-		fmt.Fprintf(&b, "── %d/%d · %s · %s ago ──\n%s\n\n", i+1, len(m.errLog), or(e.ctx, "no context"), elapsed(now().Sub(e.at)), e.text)
+	for i, e := range errs {
+		fmt.Fprintf(&b, "── %d/%d · %s · %s ago ──\n%s\n\n", i+1, len(errs), errLabel(e.ctx), elapsed(now().Sub(e.at)), e.text)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -196,6 +344,8 @@ func (m model) errorKey(key string) (tea.Model, tea.Cmd) {
 		return m.openErrLog(false)
 	case key == "a":
 		return m.openErrLog(true)
+	case key == "c":
+		return m.clearVisibleErrs()
 	case key == "[":
 		d.errAt--
 		return m.fillErr(), nil

@@ -27,7 +27,7 @@ func (m *model) showKDir(dir string) tea.Cmd {
 	dir = filepath.Clean(dir)
 	entries, err := kustomize.List(dir)
 	if err != nil {
-		m.status = m.errLine(err)
+		m.status = m.errLineGlobal(err)
 		return nil
 	}
 

@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -82,5 +83,27 @@ func TestLogoTwinkleSetting(t *testing.T) {
 	c, w = Parse([]byte("ui:\n  logo_twinkle: maybe\n"))
 	if !c.UI.LogoTwinkle || len(w) != 1 || !strings.Contains(w[0], "ui.logo_twinkle") {
 		t.Fatalf("maybe: %v %v", c.UI.LogoTwinkle, w)
+	}
+}
+
+func TestErrorTTLSetting(t *testing.T) {
+	if Default().UI.ErrorTTL != 24*time.Hour {
+		t.Fatalf("default %s", Default().UI.ErrorTTL)
+	}
+	c, w := Parse([]byte("ui:\n  error_ttl: 1h\n"))
+	if len(w) != 0 || c.UI.ErrorTTL != time.Hour {
+		t.Fatalf("1h: %s %v", c.UI.ErrorTTL, w)
+	}
+	c, w = Parse([]byte("ui:\n  error_ttl: off\n"))
+	if len(w) != 0 || c.UI.ErrorTTL != 0 {
+		t.Fatalf("off: %s %v", c.UI.ErrorTTL, w)
+	}
+	c, w = Parse([]byte("ui:\n  error_ttl: 0\n"))
+	if len(w) != 0 || c.UI.ErrorTTL != 0 {
+		t.Fatalf("0: %s %v", c.UI.ErrorTTL, w)
+	}
+	c, w = Parse([]byte("ui:\n  error_ttl: forever\n"))
+	if c.UI.ErrorTTL != 24*time.Hour || len(w) != 1 || !strings.Contains(w[0], "ui.error_ttl") {
+		t.Fatalf("bad: %s %v", c.UI.ErrorTTL, w)
 	}
 }

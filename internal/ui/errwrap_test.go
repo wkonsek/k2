@@ -284,24 +284,28 @@ func TestErrorLogOpensFullResponses(t *testing.T) {
 	second := "SECOND " + strings.Repeat("beta ", 30) + "END-B"
 	m.noteErr(first)
 	m.context = "other"
+	m.syncLastErr()
 	m.noteErr(second)
 	m = press(t, m, "!")
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "END-B") || !strings.Contains(view, "2/2") {
-		t.Fatalf("popup cut the error:\n%s", view)
+	if !strings.Contains(view, "END-B") || !strings.Contains(view, "1/1") || strings.Contains(view, "END-A") {
+		t.Fatalf("popup should stay on this context:\n%s", view)
 	}
 	m = press(t, m, "[")
-	if !strings.Contains(ansi.Strip(m.View()), "END-A") || !strings.Contains(ansi.Strip(m.View()), "1/2") {
-		t.Fatal("older error missing")
+	if !strings.Contains(ansi.Strip(m.View()), "END-B") || strings.Contains(ansi.Strip(m.View()), "END-A") {
+		t.Fatal("older error from another context leaked")
 	}
 	m = press(t, m, "enter")
-	if m.stage != "view" || !strings.Contains(m.logText, "END-A") || strings.Contains(m.logText, "END-B") {
+	if m.stage != "view" || !strings.Contains(m.logText, "END-B") || strings.Contains(m.logText, "END-A") {
 		t.Fatalf("one log stage %s text %q", m.stage, m.logText)
 	}
 	m.noteErr(first)
 	m.noteErr(second)
 	m = press(t, m, "!", "a")
 	if m.stage != "view" || !strings.Contains(m.logText, "END-A") || !strings.Contains(m.logText, "END-B") {
-		t.Fatalf("all log stage %s", m.stage)
+		t.Fatalf("all log stage %s text %q", m.stage, m.logText)
+	}
+	if !strings.Contains(m.logText, "kind-dev") || !strings.Contains(m.logText, "other") {
+		t.Fatalf("all log missing context names:\n%s", m.logText)
 	}
 }

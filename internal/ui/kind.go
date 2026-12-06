@@ -186,7 +186,7 @@ func (m *model) applyKindList(msg kindListMsg) tea.Cmd {
 			m.stage = "kind"
 		}
 		if msg.err != nil {
-			m.status = m.errLine(msg.err)
+			m.status = m.errLineGlobal(msg.err)
 			m.restoreKindSnap()
 			m.showKind("")
 			cmd = m.notify(toneErr, "could not list kind clusters")
@@ -1209,7 +1209,7 @@ func (m *model) applyKindCreated(msg kindRunMsg) tea.Cmd {
 				m.stage = "kind"
 				m.selectKind(msg.op.name)
 			}
-			m.status = m.errLine(msg.err)
+			m.status = m.errLineGlobal(msg.err)
 			cmd = m.notify(toneErr, "kind create failed")
 			return
 		}
@@ -1567,7 +1567,7 @@ func (m *model) applyKindCharts(msg kindChartsMsg) tea.Cmd {
 				m.stage = "kind"
 				m.selectKind(name)
 			}
-			m.status = m.errLine(msg.err)
+			m.status = m.errLineGlobal(msg.err)
 			cmd = m.notify(toneErr, "chart install failed")
 			return
 		}
@@ -1647,7 +1647,7 @@ func (m *model) applyKindDeleted(msg kindDeleteMsg) tea.Cmd {
 				m.stage = "kind"
 				m.selectKind(msg.name)
 			}
-			m.status = m.errLine(msg.err)
+			m.status = m.errLineGlobal(msg.err)
 			cmd = m.notify(toneErr, "kind delete failed")
 			return
 		}

@@ -275,7 +275,7 @@ func (m *model) hydrate(sp state.Pane) paneSnap {
 	fail := func(err error) {
 		alt.stage = "nav"
 		if err != nil {
-			alt.status = m.errLine(err)
+			alt.status = m.errLineAt(ctx, err)
 		}
 	}
 	switch sp.Stage {

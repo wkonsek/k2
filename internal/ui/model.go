@@ -301,6 +301,7 @@ type model struct {
 	dlgSeq             int
 	lastErr            lastErr
 	errLog             []lastErr
+	clusterSince       map[string]time.Time
 	dlg                *dialog
 	pfOn               bool
 	pfKind             string

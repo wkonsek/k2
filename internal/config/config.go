@@ -136,6 +136,8 @@ type UI struct {
 
 	ForwardScroll bool
 
+	ErrorTTL time.Duration
+
 	Background string
 
 	BackgroundSet bool
@@ -204,7 +206,7 @@ func Default() Config {
 		Pulse:         Pulse{History: 2 * time.Hour},
 		Editor:        Editor{OpenFolder: "code"},
 		PortForward:   PortForward{AutoRestart: false, RestartBackoff: 1, MaxRestarts: 10, HealthEvery: 5},
-		UI:            UI{Logo: "mountain", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "left", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true},
+		UI:            UI{Logo: "mountain", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "left", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true, ErrorTTL: 24 * time.Hour},
 		Mouse:         Mouse{FocusOnClick: true},
 		Keys:          DefaultKeys(),
 	}
@@ -687,6 +689,28 @@ func (p *parser) duration(key string, n *yaml.Node, dst *time.Duration) {
 	*dst = d
 }
 
+func (p *parser) errorTTL(n *yaml.Node, dst *time.Duration) {
+	s, ok := p.str("ui.error_ttl", n)
+	if !ok {
+		return
+	}
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "0" || s == "off" || s == "false" || s == "no" {
+		*dst = 0
+		return
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		p.warn("ui.error_ttl: %q is not a duration such as 24h or 0 (using %s)", n.Value, *dst)
+		return
+	}
+	if d < 0 || d > 168*time.Hour {
+		p.warn("ui.error_ttl: %s is out of range 0..168h (using %s)", d, *dst)
+		return
+	}
+	*dst = d
+}
+
 func (p *parser) editor(n *yaml.Node, e *Editor) {
 	if n.Kind != yaml.MappingNode {
 		p.warn("editor: expected a mapping (line %d, using defaults)", n.Line)
@@ -939,6 +963,8 @@ func (p *parser) uiSection(n *yaml.Node, ui *UI, themes *[]ContextTheme) {
 			p.contextThemes(v, themes)
 		case k == "kubeconfig_ttl":
 			p.intIn("ui."+k, v, 5, 3600, &ui.KubeconfigTTL)
+		case k == "error_ttl":
+			p.errorTTL(v, &ui.ErrorTTL)
 		case k == "token_warn":
 			p.intIn("ui."+k, v, 1, 99, &ui.TokenWarn)
 		case k == "token_crit":
@@ -948,7 +974,7 @@ func (p *parser) uiSection(n *yaml.Node, ui *UI, themes *[]ContextTheme) {
 		case bools[k] != nil:
 			p.boolean("ui."+k, v, bools[k])
 		default:
-			names := append(sortedKeys(ints), "active_border", "animations", "background", "borders", "clipboard", "cluster_info", "context_themes", "copy_mode_hint", "dim_inactive", "editor_inline", "kubeconfig_live", "kubeconfig_pane", "kubeconfig_ttl", "logo", "logo_title_color", "logo_twinkle", "metrics_bars", "metrics_crit", "metrics_every", "metrics_warn", "pod_metrics", "sidebar_position", "tabbar", "toast_seconds", "toasts", "token_bar", "token_crit", "token_warn", "wrap", "forward_scroll")
+			names := append(sortedKeys(ints), "active_border", "animations", "background", "borders", "clipboard", "cluster_info", "context_themes", "copy_mode_hint", "dim_inactive", "editor_inline", "error_ttl", "kubeconfig_live", "kubeconfig_pane", "kubeconfig_ttl", "logo", "logo_title_color", "logo_twinkle", "metrics_bars", "metrics_crit", "metrics_every", "metrics_warn", "pod_metrics", "sidebar_position", "tabbar", "toast_seconds", "toasts", "token_bar", "token_crit", "token_warn", "wrap", "forward_scroll")
 			sort.Strings(names)
 			p.warn("ui: unknown setting %q (have %s)", k, strings.Join(names, ", "))
 		}

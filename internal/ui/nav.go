@@ -24,7 +24,7 @@ func (m model) activateNav() (tea.Model, tea.Cmd) {
 	case "kube":
 		files, err := getKubeFiles()
 		if err != nil {
-			m.status = m.errLine(err)
+			m.status = m.errLineGlobal(err)
 			return m, nil
 		}
 		m.content.ResetFilter()
@@ -42,7 +42,7 @@ func (m model) activateNav() (tea.Model, tea.Cmd) {
 		}
 		contexts, err := m.k.Contexts(m.kubeconfig)
 		if err != nil {
-			m.status = m.errLine(err)
+			m.status = m.errLineGlobal(err)
 			return m, nil
 		}
 		items := make([]list.Item, len(contexts))
@@ -107,6 +107,7 @@ func (m model) handleContentEnter() (tea.Model, tea.Cmd) {
 		m.kubeconfig = it.title
 		m.context = m.k.CurrentContext(m.kubeconfig)
 		m.namespace = m.k.NamespaceOf(m.kubeconfig, m.context)
+		m.syncLastErr()
 		m.clearHist()
 		m.stage = "nav"
 		m.status = config.HomePath(m.kubeconfig)
@@ -126,6 +127,7 @@ func (m model) handleContentEnter() (tea.Model, tea.Cmd) {
 		}
 		m.context = it.title
 		m.namespace = m.k.NamespaceOf(m.kubeconfig, m.context)
+		m.syncLastErr()
 		m.save()
 		next, cmd := m.resumeNS()
 		nm := next.(model)
@@ -149,6 +151,7 @@ func (m model) handleContentEnter() (tea.Model, tea.Cmd) {
 		}
 		m.context = ctx
 		m.namespace = ns
+		m.syncLastErr()
 		m.save()
 		return m.resumeNS()
 	case "workpods":
