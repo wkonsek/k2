@@ -1,0 +1,299 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"k2/internal/config"
+	"k2/internal/theme"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func splitPanes(t *testing.T, m model, ctxs []string) model {
+	t.Helper()
+	m.context = ctxs[0]
+	m.commit()
+	root := m.tabs[0].root
+	prev := m.logID
+	for i, ctx := range ctxs[1:] {
+		p := m.snap()
+		p.context = ctx
+		p.logID = newPaneID()
+		m.panes = append(m.panes, p)
+		if i%2 == 0 {
+			root = root.SplitRight(prev, p.logID)
+		} else {
+			root = root.SplitDown(prev, p.logID)
+		}
+		prev = p.logID
+	}
+	m.tabs[0].root = root
+	m.width, m.height = 160, 40
+	next, _ := m.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+	return next.(model)
+}
+
+func topOf(view, ctx string) string {
+	for _, line := range strings.Split(view, "\n") {
+		if strings.Contains(ansi.Strip(line), ctx) && strings.Contains(line, "━") || strings.Contains(ansi.Strip(line), ctx) {
+			if strings.Contains(ansi.Strip(line), ctx) {
+				return line
+			}
+		}
+	}
+	return ""
+}
+
+func TestContextStripsThreePanes(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1", "rke2-lab"})
+	m.syncTheme()
+	colors := m.contextStrips()
+	if len(colors) != 3 {
+		t.Fatalf("want 3 strip colors, got %v", colors)
+	}
+	if colors["kind-dev"] == colors["staging-eu-1"] || colors["kind-dev"] == colors["rke2-lab"] || colors["staging-eu-1"] == colors["rke2-lab"] {
+		t.Fatalf("colors are not unique: %v", colors)
+	}
+	view := m.View()
+	for ctx, c := range colors {
+		if top := topOf(view, ctx); !strings.Contains(top, streakCell(c, 4)) || !hasStreak(top) {
+			t.Fatalf("pane %s missing its strip:\n%s", ctx, ansi.Strip(top))
+		}
+	}
+
+	first := colors
+	m.focusPane(2)
+	m.syncTheme()
+	again := m.contextStrips()
+	for ctx, c := range first {
+		if again[ctx] != c {
+			t.Fatalf("color for %s jumped from %s to %s", ctx, c, again[ctx])
+		}
+	}
+}
+
+func TestContextStripsSharedContext(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1", "kind-dev", "rke2-lab"})
+	m.syncTheme()
+	colors := m.contextStrips()
+	if len(colors) != 3 {
+		t.Fatalf("want 3 colors for 3 contexts, got %v", colors)
+	}
+	view := m.View()
+	n := strings.Count(view, streakCell(colors["kind-dev"], 4))
+	if n != 2 {
+		t.Fatalf("shared context should paint 2 strips, got %d", n)
+	}
+	if colors["kind-dev"] == colors["staging-eu-1"] || colors["kind-dev"] == colors["rke2-lab"] {
+		t.Fatal("shared color leaked to another context")
+	}
+}
+
+func TestContextStripsSingleContextNone(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "kind-dev"})
+	m.syncTheme()
+	if m.contextStrips() != nil {
+		t.Fatalf("strips on a single context: %v", m.contextStrips())
+	}
+	if strings.Contains(ansi.Strip(m.View()), "████─██─█") {
+		t.Fatal("single-context view painted a strip")
+	}
+}
+
+func TestContextStripsProdKeepsSkull(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	cfg.Prod = []string{"prod-eu-1"}
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "prod-eu-1"})
+	m.focusPane(1)
+	m.syncTheme()
+	view := m.View()
+	if !strings.Contains(ansi.Strip(view), skull) {
+		t.Fatal("prod pane lost its skull")
+	}
+	if colorBefore(view, "┃") != sgr(th.Danger) {
+		t.Fatalf("prod frame is not red: %q", colorBefore(view, "┃"))
+	}
+	c := m.contextStrips()["prod-eu-1"]
+	if c == "" || c == th.Danger || c == th.Accent {
+		t.Fatalf("prod strip color %q clashes or is missing", c)
+	}
+	if !strings.Contains(view, streakCell(c, 4)) || !hasStreak(view) {
+		t.Fatal("prod pane has no context strip")
+	}
+}
+
+func TestContextStripsUseActiveTheme(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	cfg.Theme = "nord"
+	cfg.ContextThemes = []config.ContextTheme{
+		{Context: "kind-dev", Theme: "nord"},
+		{Context: "staging-eu-1", Theme: "hacker"},
+	}
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.focusPane(1)
+	m.syncTheme()
+	if th.Name != "hacker" {
+		t.Fatalf("active theme %s", th.Name)
+	}
+	colors := m.contextStrips()
+	hacker, _ := theme.Lookup("hacker")
+	useTheme(hacker)
+	want := stripColors(2)
+	useTheme(hacker)
+	m.syncTheme()
+	if colors["kind-dev"] != want[0] || colors["staging-eu-1"] != want[1] {
+		t.Fatalf("strips not from the active theme: got %v want %v", colors, want)
+	}
+}
+
+func TestContextStripsDimInactive(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	cfg.UI.DimInactive = true
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.focusPane(0)
+	m.syncTheme()
+	c := m.contextStrips()["staging-eu-1"]
+	top := topOf(m.View(), "staging-eu-1")
+	if !strings.Contains(top, contextStreak(c, "─", dimStyle, -1)) {
+		t.Fatal("dimmed pane lost its strip color")
+	}
+}
+
+func TestContextStripsCanBeDisabled(t *testing.T) {
+	cfg := testEnv(t)
+	cfg.UI.ContextStrips = false
+	m := newTestModel(t, cfg, nil)
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	if m.contextStrips() != nil {
+		t.Fatal("strips still on when disabled")
+	}
+}
+
+func TestContextStripsDefaultOn(t *testing.T) {
+	c, w := config.Parse(nil)
+	if len(w) != 0 || !c.UI.ContextStrips || !c.UI.ContextStripShimmer {
+		t.Fatalf("default strips %v shimmer %v warnings %v", c.UI.ContextStrips, c.UI.ContextStripShimmer, w)
+	}
+	c, w = config.Parse([]byte("ui:\n  context_strips: false\n  context_strip_shimmer: false\n"))
+	if len(w) != 0 || c.UI.ContextStrips || c.UI.ContextStripShimmer {
+		t.Fatalf("explicit off: %v %v %v", c.UI.ContextStrips, c.UI.ContextStripShimmer, w)
+	}
+}
+
+func TestBoxTopStripWidth(t *testing.T) {
+	trueColor(t)
+	c := lipgloss.Color("#39ff14")
+	got := boxTopStrip(roundGlyphs, dimStyle, 40, "1 kind-dev · shop", "", c, -1)
+	if ansi.StringWidth(got) != 42 {
+		t.Fatalf("width %d for %q", ansi.StringWidth(got), ansi.Strip(got))
+	}
+	plain := ansi.Strip(got)
+	if !strings.Contains(plain, "1 kind-dev · shop ████─██─█") || !strings.HasPrefix(plain, "╭ ") || !strings.HasSuffix(plain, "╮") {
+		t.Fatalf("layout: %q", plain)
+	}
+	bright, mid, dark := streakShades(c)
+	if !strings.Contains(got, streakCell(bright, 4)) || !strings.Contains(got, streakCell(mid, 2)) || !strings.Contains(got, streakCell(dark, 1)) {
+		t.Fatal("streak shades missing")
+	}
+	if colorDist(mid, th.Bg) >= colorDist(bright, th.Bg) || colorDist(dark, th.Bg) >= colorDist(mid, th.Bg) {
+		t.Fatalf("fade is not bright to dark: %s %s %s", bright, mid, dark)
+	}
+}
+
+func hasStreak(s string) bool {
+	plain := ansi.Strip(s)
+	return strings.Contains(plain, "████─██─█") || strings.Contains(plain, "████━██━█")
+}
+
+func TestContextStripShimmerSweeps(t *testing.T) {
+	trueColor(t)
+	c := lipgloss.Color("#39ff14")
+	rest := streakPalette(c, -1)
+	for i := 0; i < streakCells; i++ {
+		got := streakPalette(c, i)
+		if got[i] == rest[i] {
+			t.Fatalf("highlight %d did not brighten the cell", i)
+		}
+		if got[i] != streakHighlight(rest[i]) {
+			t.Fatalf("highlight %d is not the brighter shade", i)
+		}
+		for j, col := range got {
+			if j == i {
+				continue
+			}
+			if col != rest[j] {
+				t.Fatalf("cell %d changed while highlight was on %d", j, i)
+			}
+		}
+	}
+}
+
+func streakPalette(base lipgloss.Color, hi int) []lipgloss.Color {
+	bright, mid, dark := streakShades(base)
+	cells := []lipgloss.Color{bright, bright, bright, bright, mid, mid, dark}
+	if hi >= 0 && hi < len(cells) {
+		cells[hi] = streakHighlight(cells[hi])
+	}
+	return cells
+}
+
+func TestContextStripShimmerUsesAnimTick(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.syncTheme()
+	if m.streakHighlightAt() != -1 {
+		t.Fatal("no highlight before the first tick")
+	}
+	for i := 1; i <= streakCells; i++ {
+		m.twinkle = i
+		if got := m.streakHighlightAt(); got != i-1 {
+			t.Fatalf("tick %d: highlight at %d, want %d", i, got, i-1)
+		}
+	}
+	for i := streakCells + 1; i <= streakCells+streakPause; i++ {
+		m.twinkle = i
+		if got := m.streakHighlightAt(); got != -1 {
+			t.Fatalf("pause tick %d: highlight at %d", i, got)
+		}
+	}
+	m.twinkle = streakCells + streakPause + 1
+	if m.streakHighlightAt() != 0 {
+		t.Fatal("did not restart after the pause")
+	}
+	m.cfg.UI.ContextStripShimmer = false
+	if m.streakHighlightAt() != -1 {
+		t.Fatal("shimmer off still highlights")
+	}
+	m.cfg.UI.ContextStripShimmer = true
+	m.cfg.UI.Animations = false
+	if m.streakHighlightAt() != -1 || m.animTickOn() {
+		t.Fatal("animations off should stop the tick and the shimmer")
+	}
+}

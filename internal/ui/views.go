@@ -809,7 +809,7 @@ func (m model) paneBlock(i, width, h int) string {
 	}
 	hot, active := m.paneHot(i), i == m.focus
 	label, badge := m.paneWatchTitle(i, width, borderStyle(active, hot))
-	return drawBoxWith(m.frameGlyphs(active), body, width, h, active, label, foot, hot, badge)
+	return drawBoxWith(m.frameGlyphs(active), body, width, h, active, label, foot, hot, badge, m.paneStrip(i), m.streakHighlightAt())
 }
 
 type boxGlyphs struct{ tl, tr, bl, br, h, v string }
@@ -887,10 +887,10 @@ func glow(c lipgloss.Color) lipgloss.Color {
 }
 
 func drawBox(content string, width, height int, active bool, label, foot string, hot bool) string {
-	return drawBoxWith(roundGlyphs, content, width, height, active, label, foot, hot, "")
+	return drawBoxWith(roundGlyphs, content, width, height, active, label, foot, hot, "", "", -1)
 }
 
-func drawBoxWith(g boxGlyphs, content string, width, height int, active bool, label, foot string, hot bool, right string) string {
+func drawBoxWith(g boxGlyphs, content string, width, height int, active bool, label, foot string, hot bool, right string, strip lipgloss.Color, hi int) string {
 	if width < 4 {
 		width = 4
 	}
@@ -911,7 +911,7 @@ func drawBoxWith(g boxGlyphs, content string, width, height int, active bool, la
 		lines = strings.Split(padBlock(content, textW, innerH), "\n")
 	}
 	st := borderStyle(active, hot)
-	top := boxTop(g, st, innerW, label, right)
+	top := boxTopStrip(g, st, innerW, label, right, strip, hi)
 	bot := st.Render(g.bl + strings.Repeat(g.h, innerW) + g.br)
 	if fw := ansi.StringWidth(foot); foot != "" && fw+3 <= innerW {
 		bot = st.Render(g.bl+strings.Repeat(g.h, innerW-fw-2)) + foot + st.Render(g.h+g.h+g.br)
@@ -930,11 +930,28 @@ func drawBoxWith(g boxGlyphs, content string, width, height int, active bool, la
 }
 
 func boxTop(g boxGlyphs, st lipgloss.Style, innerW int, label, right string) string {
+	return boxTopStrip(g, st, innerW, label, right, "", -1)
+}
+
+func boxTopStrip(g boxGlyphs, st lipgloss.Style, innerW int, label, right string, strip lipgloss.Color, hi int) string {
 	rightW := 0
 	if right != "" {
 		rightW = ansi.StringWidth(right) + 2
 	}
+	streak := ""
+	sw := 0
+	if strip != "" {
+		streak = contextStreak(strip, g.h, st, hi)
+		sw = streakW
+	}
 	room := innerW - rightW
+	if room < 0 {
+		room = 0
+	}
+	if sw > 0 && room-sw < 8 {
+		streak, sw = "", 0
+	}
+	room -= sw
 	if room < 0 {
 		room = 0
 	}
@@ -947,9 +964,11 @@ func boxTop(g boxGlyphs, st lipgloss.Style, innerW int, label, right string) str
 		rest = 0
 	}
 	fill := strings.Repeat(g.h, rest)
-	left := st.Render(g.tl + mark + fill)
+	var left string
 	if strings.Contains(label, "\x1b[") {
-		left = st.Render(g.tl+" ") + clipLine(label, max(0, room-2)) + st.Render(" "+fill)
+		left = st.Render(g.tl+" ") + clipLine(label, max(0, room-2)) + st.Render(" ") + streak + st.Render(fill)
+	} else {
+		left = st.Render(g.tl+mark) + streak + st.Render(fill)
 	}
 	if right == "" {
 		return left + st.Render(g.tr)

@@ -263,7 +263,11 @@ globs; YAML reads a bare `*` as an alias. A broken regex is reported and
 skipped.
 
 Separately, `ui.context_themes` gives a context its own theme. The UI
-re-colors live as you move between panes.
+re-colors live as you move between panes. When a tab shows two or more
+contexts, each pane also gets a short fading color streak on the top border, just after the title.
+Panes on the same context share a color; the colors come from the active
+theme's palette (not from each context's own theme) and stay put as you
+move focus. `ui.context_strips` turns this off (`true` by default). A brighter cell sweeps along the streak and leaves each cell as it was, then pauses and repeats (`ui.context_strip_shimmer`, on by default; it uses the same animation tick as the logo).
 
 ![context themes and the production confirmation](docs/demo/prod-safety.gif)
 
@@ -908,6 +912,8 @@ ui:
     - {context: kind-kindest, theme: matrix}
     - {context: "*-prod*", theme: dracula}       # * also matches "/"
     - {kubeconfig: ~/.kube/lab.yaml, theme: nord}
+  context_strips: true
+  context_strip_shimmer: true
 ```
 
 The theme follows the focused pane and switches without a restart.
@@ -961,6 +967,8 @@ ui:
   background: transparent   # transparent (default) | theme
   active_border: thick      # focused pane: thick (default) | normal | double
   dim_inactive: true        # mute the other panes' borders and titles (default false)
+  context_strips: true      # a fading color streak after the pane title when the tab shows 2+ contexts
+  context_strip_shimmer: true  # a highlight sweeps across those streaks
   logo: wordmark             # wordmark (default) | mountain
   logo_title_color: green   # logo color: green | accent
   logo_twinkle: true        # wordmark twinkles, mountain sweeps from the base up to the peak; false keeps it still
@@ -979,6 +987,13 @@ ui:
   `esc` restores both.
 - `active_border: thick` with `dim_inactive: true` makes the focused pane
   stand out best. A production pane stays red with ☠ either way.
+- When a tab has two or more contexts, each pane gets a short fading color streak
+  after the title on the top of its frame (`ui.context_strips`, on by default). Panes on
+  the same context share a color. The colors come from the active theme,
+  so they stay consistent as you move, and they are not the colors of
+  each context's own theme. `ui.context_strip_shimmer` (on by default)
+  sends a brighter cell along the streak, then pauses and repeats, on
+  the same tick as the logo twinkle.
 - The sidebar leads with the logo and `kubectl, elevated`, then the
   focused context with a health hexagon, the kubeconfig path and the
   namespace, then the actions as accent key chips with dim labels, one

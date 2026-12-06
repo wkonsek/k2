@@ -40,6 +40,10 @@ func (m model) twinkleOn() bool {
 	return m.cfg.UI.Animations && m.cfg.UI.LogoTwinkle && !m.zoom
 }
 
+func (m model) animTickOn() bool {
+	return m.cfg.UI.Animations && !m.zoom && (m.cfg.UI.LogoTwinkle || m.streakShimmerOn())
+}
+
 func (m model) logoFrame() int {
 	if !m.twinkleOn() {
 		return 0
@@ -51,7 +55,7 @@ func (m *model) twinkleStep(msg twinkleMsg) tea.Cmd {
 	if msg.seq != m.twinkleSeq {
 		return nil
 	}
-	if !m.twinkleOn() {
+	if !m.animTickOn() {
 		m.twinkleAt = time.Time{}
 		return nil
 	}
@@ -61,7 +65,7 @@ func (m *model) twinkleStep(msg twinkleMsg) tea.Cmd {
 }
 
 func (m *model) twinkleStart() tea.Cmd {
-	if now().Sub(m.twinkleAt) < time.Second || !m.twinkleOn() {
+	if now().Sub(m.twinkleAt) < time.Second || !m.animTickOn() {
 		return nil
 	}
 	m.twinkleSeq++

@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -500,8 +501,16 @@ func TestTwinkleTickAdvances(t *testing.T) {
 	}
 	m.zoom = false
 	m.cfg.UI.LogoTwinkle = false
-	if m.twinkleStart() != nil || m.logoFrame() != 0 {
-		t.Fatal("logo_twinkle false should not start")
+	if m.logoFrame() != 0 {
+		t.Fatal("logo_twinkle false should not twinkle the logo")
+	}
+	if m.twinkleStart() == nil {
+		t.Fatal("strip shimmer should still run the animation tick")
+	}
+	m.cfg.UI.ContextStripShimmer = false
+	m.twinkleAt = time.Time{}
+	if m.twinkleStart() != nil {
+		t.Fatal("no tick when logo twinkle and strip shimmer are off")
 	}
 }
 
