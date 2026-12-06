@@ -305,17 +305,105 @@ func TestSweepLightsInOrder(t *testing.T) {
 	}
 }
 
+func TestTwinkleLevelIsDeterministic(t *testing.T) {
+	if twinkleLevel(0, 0) != 0 || twinkleLevel(-3, 4) != 0 {
+		t.Fatal("frame 0 should be still")
+	}
+	var seen [3]int
+	maxOn := 0
+	for frame := 1; frame <= twinklePeriod*2; frame++ {
+		on := 0
+		for i := 0; i < wordmarkPixels(); i++ {
+			lv := twinkleLevel(frame, i)
+			if lv != twinkleLevel(frame, i) || lv < 0 || lv > 2 {
+				t.Fatalf("frame %d idx %d: %d", frame, i, lv)
+			}
+			seen[lv]++
+			if lv > 0 {
+				on++
+			}
+		}
+		if on < 2 || on > 4 {
+			t.Fatalf("frame %d lights %d pixels", frame, on)
+		}
+		if on > maxOn {
+			maxOn = on
+		}
+	}
+	if seen[0] == 0 || seen[1] == 0 || seen[2] == 0 {
+		t.Fatalf("levels %v", seen)
+	}
+	if maxOn < 2 {
+		t.Fatalf("never more than one pixel at a time")
+	}
+}
+
 func TestTwinkleFrameZeroMatchesStatic(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer lipgloss.SetColorProfile(termenv.Ascii)
 	style := logoTitle("green")
-	still := paintWordmark(style)
+	base, bright := logoBase("green"), th.Bright
+	still := paintWordmark(style, base, bright, 0)
 	want := []string{style.Render(wordmark[0]), style.Render(wordmark[1])}
 	if still[0] != want[0] || still[1] != want[1] {
 		t.Fatalf("frame 0:\n%q\n%q", still, want)
 	}
 }
 
+func TestTwinkleUsesBright(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(termenv.Ascii)
+	defer useTheme(theme.MatrixReloaded())
+	useTheme(theme.MatrixReloaded())
+	style := logoTitle("green")
+	base, bright := logoBase("green"), th.Bright
+	open := func(c lipgloss.Color) string {
+		s := lipgloss.NewStyle().Foreground(c).Bold(true).Render("x")
+		return s[:strings.Index(s, "x")]
+	}
+	baseOpen, brightOpen := open(base), open(bright)
+	midOpen := open(mixHex(base, bright, 1, 2))
+	if baseOpen == brightOpen {
+		t.Fatal("base and bright are the same")
+	}
+	foundBright, foundMid := false, false
+	for frame := 1; frame <= twinklePeriod; frame++ {
+		rows := paintWordmark(style, base, bright, frame)
+		joined := strings.Join(rows, "\n")
+		plain := []string{ansi.Strip(rows[0]), ansi.Strip(rows[1])}
+		if ansi.StringWidth(plain[0]) != ansi.StringWidth(wordmark[0]) || ansi.StringWidth(plain[1]) != ansi.StringWidth(wordmark[1]) {
+			t.Fatalf("frame %d width:\n%q", frame, plain)
+		}
+		if strings.Contains(joined, brightOpen) {
+			foundBright = true
+		}
+		if strings.Contains(joined, midOpen) {
+			foundMid = true
+		}
+	}
+	if !foundBright || !foundMid {
+		t.Fatalf("bright %v mid %v", foundBright, foundMid)
+	}
+}
+
+func TestDefaultWordmarkTwinkles(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(termenv.Ascii)
+	m := newTestModel(t, testEnv(t), nil)
+	if m.cfg.UI.Logo != "wordmark" || !m.twinkleOn() {
+		t.Fatalf("defaults logo %q twinkle %v", m.cfg.UI.Logo, m.twinkleOn())
+	}
+	still := m.sidebarBody(26, 60)
+	m.twinkle = 7
+	lit := m.sidebarBody(26, 60)
+	if still == lit {
+		t.Fatal("default wordmark stayed static")
+	}
+	s0, l0 := strings.Split(ansi.Strip(still), "\n")[0], strings.Split(ansi.Strip(lit), "\n")[0]
+	if ansi.StringWidth(s0) != ansi.StringWidth(l0) {
+		t.Fatalf("width %q vs %q", s0, l0)
+	}
+}
 func TestTwinkleOffKeepsWordmark(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer lipgloss.SetColorProfile(termenv.Ascii)
@@ -414,5 +502,34 @@ func TestTwinkleTickAdvances(t *testing.T) {
 	m.cfg.UI.LogoTwinkle = false
 	if m.twinkleStart() != nil || m.logoFrame() != 0 {
 		t.Fatal("logo_twinkle false should not start")
+	}
+}
+
+func TestDefaultLogoShot(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	m := homeShotModel(t, 140, 52)
+	if m.cfg.UI.Logo != "wordmark" || !m.twinkleOn() {
+		t.Fatalf("defaults logo %q twinkle %v", m.cfg.UI.Logo, m.twinkleOn())
+	}
+	plain := ansi.Strip(m.View())
+	if !strings.Contains(plain, wordmark[0]) || !strings.Contains(plain, wordmark[1]) {
+		t.Fatalf("default logo missing:\n%s", plain)
+	}
+	m.twinkle = 7
+	writeKindShot(t, "k2-logo-default.ansi", m)
+	for _, step := range []struct {
+		frame int
+		name  string
+	}{
+		{0, "k2-logo-twinkle-0.ansi"},
+		{1, "k2-logo-twinkle-1.ansi"},
+		{4, "k2-logo-twinkle-4.ansi"},
+		{7, "k2-logo-twinkle-7.ansi"},
+		{10, "k2-logo-twinkle-10.ansi"},
+		{13, "k2-logo-twinkle-13.ansi"},
+	} {
+		m.twinkle = step.frame
+		writeKindShot(t, step.name, m)
 	}
 }

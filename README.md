@@ -963,7 +963,7 @@ ui:
   dim_inactive: true        # mute the other panes' borders and titles (default false)
   logo: wordmark             # wordmark (default) | mountain
   logo_title_color: green   # logo color: green | accent
-  logo_twinkle: true        # mountain: a highlight sweeps from the base up to the peak; false keeps it still
+  logo_twinkle: true        # wordmark twinkles, mountain sweeps from the base up to the peak; false keeps it still
   error_ttl: 24h            # drop session errors this old (0 or off disables)
   sidebar_position: left    # left (default) | right | top | bottom
   forward_scroll: true      # scroll long forwards instead of cutting them
@@ -984,8 +984,8 @@ ui:
   actions. `ui.logo: wordmark` (default) is the pixel `k2`; `mountain` is a
   tall pixel mountain with `k2` and the tagline under it.
   Where the mountain does not fit, the wordmark is shown. With
-  `ui.logo_twinkle` (on by default), a highlight sweeps left to right
-  from the base up to the peak, then pauses and repeats
+  `ui.logo_twinkle` (on by default), the wordmark twinkles and the mountain
+  sweeps a highlight from the base up to the peak, then pauses and repeats
   (`ui.logo_twinkle: false` or `ui.animations: false` keeps it still).
   `ui.error_ttl` (default `24h`) drops session errors that old (`0` or `off`
   turns this off). The home errors tile, `!` hint and last-error popup are

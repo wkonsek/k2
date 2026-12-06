@@ -111,7 +111,7 @@ chips, dim labels and a health hexagon on the context, with a short margin
 on both sides and no rule against the panes, on the right it lines up with the right edge.
 `ui.logo` picks the logo at the top: `wordmark` (default, the pixel `k2`)
 or `mountain` (a tall pixel mountain over `k2`).
-`ui.logo_twinkle` (on by default) sweeps a highlight up the mountain from the base to the peak; `false` keeps it still.
+`ui.logo_twinkle` (on by default) twinkles the wordmark and sweeps a highlight up the mountain from the base to the peak; `false` keeps it still.
 Forwards too long for it scroll sideways (`ui.forward_scroll: false`
 cuts them with `…`).
 

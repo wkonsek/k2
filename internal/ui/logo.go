@@ -16,14 +16,24 @@ import (
 const tagline = "kubectl, elevated"
 
 const (
-	sweepHold = 10
-	sweepTick = 100 * time.Millisecond
+	sweepHold     = 10
+	sweepTick     = 100 * time.Millisecond
+	twinklePeriod = 13
+	twinkleStride = 5
+	twinkleStep   = time.Second
 )
 
 type twinkleMsg struct{ seq int }
 
-func twinkleTick(seq int) tea.Cmd {
-	return tea.Tick(sweepTick, func(time.Time) tea.Msg { return twinkleMsg{seq} })
+func (m model) twinkleEvery() time.Duration {
+	if m.cfg.UI.Logo == "mountain" {
+		return sweepTick
+	}
+	return twinkleStep
+}
+
+func twinkleTick(seq int, d time.Duration) tea.Cmd {
+	return tea.Tick(d, func(time.Time) tea.Msg { return twinkleMsg{seq} })
 }
 
 func (m model) twinkleOn() bool {
@@ -47,7 +57,7 @@ func (m *model) twinkleStep(msg twinkleMsg) tea.Cmd {
 	}
 	m.twinkle++
 	m.twinkleAt = now()
-	return twinkleTick(m.twinkleSeq)
+	return twinkleTick(m.twinkleSeq, m.twinkleEvery())
 }
 
 func (m *model) twinkleStart() tea.Cmd {
@@ -56,7 +66,7 @@ func (m *model) twinkleStart() tea.Cmd {
 	}
 	m.twinkleSeq++
 	m.twinkleAt = now()
-	return twinkleTick(m.twinkleSeq)
+	return twinkleTick(m.twinkleSeq, m.twinkleEvery())
 }
 
 func parseHex(s string) (r, g, b int, ok bool) {
@@ -81,6 +91,66 @@ func mixHex(a, b lipgloss.Color, num, den int) lipgloss.Color {
 		return a
 	}
 	return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", ar+(br-ar)*num/den, ag+(bg-ag)*num/den, ab+(bb-ab)*num/den))
+}
+
+func twinkleLevel(frame, idx int) int {
+	if frame <= 0 {
+		return 0
+	}
+	phase := (frame + idx*twinkleStride) % twinklePeriod
+	switch phase {
+	case 0, 2:
+		return 1
+	case 1:
+		return 2
+	default:
+		return 0
+	}
+}
+
+func twinkleAny(frame, n int) bool {
+	if frame <= 0 || n < 1 {
+		return false
+	}
+	for i := 0; i < n; i++ {
+		if twinkleLevel(frame, i) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func twinkleColor(base, bright lipgloss.Color, level int) lipgloss.Color {
+	switch level {
+	case 1:
+		return mixHex(base, bright, 1, 2)
+	case 2:
+		return bright
+	default:
+		return base
+	}
+}
+
+func glyphHalves(ch rune) (top, bot bool) {
+	return ch == '█' || ch == '▀', ch == '█' || ch == '▄'
+}
+
+func paintCell(ch rune, topLv, botLv int, base, bright lipgloss.Color, style lipgloss.Style) string {
+	topOn, botOn := glyphHalves(ch)
+	if !topOn && !botOn {
+		return " "
+	}
+	topC, botC := twinkleColor(base, bright, topLv), twinkleColor(base, bright, botLv)
+	switch {
+	case topOn && botOn && topC == botC:
+		return style.Foreground(topC).Render("█")
+	case topOn && botOn:
+		return style.Foreground(topC).Background(botC).Render("▀")
+	case topOn:
+		return style.Foreground(topC).Render("▀")
+	default:
+		return style.Foreground(botC).Render("▄")
+	}
 }
 
 func sweepLit(frame, idx, n int) bool {
@@ -275,10 +345,48 @@ func logoTitle(color string) lipgloss.Style {
 
 var wordmark = []string{"█ ▄ ▀█", "█▀▄ █▄"}
 
-func paintWordmark(style lipgloss.Style) []string {
+func wordmarkPixels() int {
+	n := 0
+	for _, row := range wordmark {
+		for _, ch := range row {
+			top, bot := glyphHalves(ch)
+			if top {
+				n++
+			}
+			if bot {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func paintWordmark(style lipgloss.Style, base, bright lipgloss.Color, frame int) []string {
+	if !twinkleAny(frame, wordmarkPixels()) {
+		out := make([]string, len(wordmark))
+		for i, row := range wordmark {
+			out[i] = style.Render(row)
+		}
+		return out
+	}
 	out := make([]string, len(wordmark))
+	idx := 0
 	for i, row := range wordmark {
-		out[i] = style.Render(row)
+		var b strings.Builder
+		for _, ch := range row {
+			top, bot := glyphHalves(ch)
+			topLv, botLv := 0, 0
+			if top {
+				topLv = twinkleLevel(frame, idx)
+				idx++
+			}
+			if bot {
+				botLv = twinkleLevel(frame, idx)
+				idx++
+			}
+			b.WriteString(paintCell(ch, topLv, botLv, base, bright, style))
+		}
+		out[i] = b.String()
 	}
 	return out
 }
@@ -291,7 +399,7 @@ func brandRowsLocked(cfg config.UI, inner int, big, lock bool, frame int) []stri
 	style := logoTitle(cfg.LogoTitleColor)
 	var rows []string
 	if big && ansi.StringWidth(wordmark[0]) <= inner {
-		rows = append(rows, paintWordmark(style)...)
+		rows = append(rows, paintWordmark(style, logoBase(cfg.LogoTitleColor), th.Bright, frame)...)
 	} else {
 		rows = append(rows, style.Render("k2"))
 	}
