@@ -38,15 +38,13 @@ func (m model) sidebarBody(boxW, height int) string {
 	if m.sideRight() {
 		info = rightBlock(info, inner)
 	}
-	rule := m.sideRule(inner)
 	body := func(level int, withInfo bool) string {
 		var b strings.Builder
 		b.WriteString(m.mark(inner, level))
 		b.WriteString(m.identityBlock(inner))
-		b.WriteString(rule)
 		b.WriteString(m.menuBlock(inner))
 		if withInfo && info != "" {
-			b.WriteString(rule)
+			b.WriteString("\n")
 			b.WriteString(info)
 		}
 		return b.String()
@@ -120,22 +118,19 @@ func lineCount(s string) int {
 	return strings.Count(s, "\n") + 1
 }
 
-func (m model) sideRule(inner int) string {
-	return dimStyle.Render(strings.Repeat("─", inner)) + "\n"
-}
-
 func (m model) menuBlock(inner int) string {
 	var b strings.Builder
+	chip := headerKeyChip()
 	for _, raw := range m.nav.Items() {
 		n := raw.(navItem)
-		key := strings.TrimSpace(n.key)
-		if key == "" {
-			key = "·"
-		}
-		line := keyStyle.Render(key) + itemStyle.Render("  "+n.title)
+		key := navKey(n)
+		keyW := ansi.StringWidth(key)
+		var line string
 		if m.sideRight() {
-			room := inner - ansi.StringWidth(key) - 2
-			line = clipLine(itemStyle.Render(n.title), room) + itemStyle.Render("  ") + keyStyle.Render(key)
+			room := max(1, inner-keyW-1)
+			line = clipLine(dimStyle.Render(n.title), room) + " " + chip.Render(key)
+		} else {
+			line = chip.Render(key) + dimStyle.Render(" "+n.title)
 		}
 		b.WriteString(clipLine(line, inner) + "\n")
 	}
@@ -209,8 +204,13 @@ func (m model) identityBlock(inner int) string {
 	ctx, ctxStyle := m.ctxLabel()
 	var b strings.Builder
 	line := func(s string) { b.WriteString(clipLine(s, inner) + "\n") }
-	for _, part := range wrapText(ctx, inner) {
-		line(ctxStyle.Render(part))
+	dot, pad := m.contextHealthDot(), ansi.StringWidth(healthMark)+1
+	for i, part := range wrapText(ctx, max(1, inner-pad)) {
+		if i == 0 {
+			line(dot + " " + ctxStyle.Render(part))
+			continue
+		}
+		line(strings.Repeat(" ", pad) + ctxStyle.Render(part))
 	}
 	if m.kubeconfig != "" {
 		for _, part := range wrapText(config.HomePath(m.kubeconfig), inner) {

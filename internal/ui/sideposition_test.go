@@ -143,7 +143,7 @@ func TestRightSidebarHugsTheEdge(t *testing.T) {
 		}
 		return false
 	}
-	for _, want := range []string{wordmark[0], tagline, "kind-dev", "shop", "Kubeconfig  C", "Forwards  f", "forwards", "8080 → 80 ■", "shop/web-0  "} {
+	for _, want := range []string{wordmark[0], tagline, "kind-dev", "shop", "Kubeconfig  C ", "Forwards  f ", "forwards", "8080 → 80 ■", "shop/web-0  "} {
 		if !ends(want) {
 			t.Errorf("%q is not flush right:\n%s", want, strings.Join(lines, "\n"))
 		}
@@ -156,15 +156,73 @@ func TestRightSidebarHugsTheEdge(t *testing.T) {
 	left := placedModel(t, "left", 120, 35)
 	left.cfg.UI.Logo = "wordmark"
 	left.refit()
-	if plain := ansi.Strip(left.sidebarBody(w, panelH-4)); !strings.Contains(plain, "\nC  Kubeconfig\n") || !strings.Contains(plain, "\n■ 8080 → 80\n") {
+	if plain := ansi.Strip(left.sidebarBody(w, panelH-4)); !strings.Contains(plain, "\n C  Kubeconfig\n") || !strings.Contains(plain, "\n■ 8080 → 80\n") || !strings.Contains(plain, healthMark+" kind-dev") {
 		t.Fatalf("left sidebar changed:\n%s", plain)
 	}
 	for _, l := range strings.Split(ansi.Strip(m.sidebarBody(12, 40)), "\n") {
 		if ansi.StringWidth(l) > 12 {
 			t.Fatalf("narrow line %q", l)
 		}
-		if strings.Contains(l, "Kubeconf") && !strings.HasSuffix(l, " C") {
+		if strings.Contains(l, "Kubeconf") && !strings.HasSuffix(l, " C ") {
 			t.Fatalf("narrow menu row lost its key: %q", l)
 		}
+	}
+}
+
+func TestDefaultSidebarIsBottom(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	m.width, m.height = 140, 40
+	m.refit()
+	if m.cfg.UI.SidebarPosition != "bottom" || !m.stripped() {
+		t.Fatalf("default position %q stripped %v", m.cfg.UI.SidebarPosition, m.stripped())
+	}
+	sideW, mainW, _ := m.layout()
+	if sideW != 0 || mainW != 140 || m.stripH() < 3 {
+		t.Fatalf("layout side %d main %d strip %d", sideW, mainW, m.stripH())
+	}
+	plain := ansi.Strip(m.View())
+	if !strings.Contains(plain, "kind-dev") || !strings.Contains(plain, " C ") || !strings.Contains(plain, "Kubeconfig") || !strings.Contains(plain, healthMark) {
+		t.Fatalf("bottom bar missing chrome:\n%s", plain)
+	}
+	lines := strings.Split(strings.TrimRight(plain, "\n"), "\n")
+	if len(lines) != 40 {
+		t.Fatalf("%d lines", len(lines))
+	}
+	if !strings.Contains(lines[len(lines)-1], "cmd") || !strings.Contains(lines[len(lines)-1], "quit") {
+		t.Fatalf("legend is not the last line: %q", lines[len(lines)-1])
+	}
+	strip := ansi.Strip(m.sideStrip(m.width, m.stripH()))
+	if !strings.Contains(strip, "kind-dev") || strings.Contains(strip, strings.Repeat("─", 20)) {
+		t.Fatalf("strip:\n%s", strip)
+	}
+	start := len(lines) - 1 - m.stripH()
+	if start < 0 || !strings.Contains(strings.Join(lines[start:len(lines)-1], "\n"), "kind-dev") {
+		t.Fatalf("strip is not above the legend:\n%s", strings.Join(lines[start:], "\n"))
+	}
+}
+
+func TestBottomStripStaysBelowTabs(t *testing.T) {
+	m := placedModel(t, "bottom", 140, 40)
+	m.cfg.UI.Tabbar = "always"
+	m.refit()
+	plain := ansi.Strip(m.View())
+	lines := strings.Split(strings.TrimRight(plain, "\n"), "\n")
+	if !strings.Contains(lines[0], "1 ") {
+		t.Fatalf("tab bar is not on top: %q", lines[0])
+	}
+	if !strings.Contains(lines[len(lines)-1], "cmd") || !strings.Contains(lines[len(lines)-1], "quit") {
+		t.Fatalf("legend is not last: %q", lines[len(lines)-1])
+	}
+	body := strings.Join(lines[1:len(lines)-1], "\n")
+	ctxAt := strings.Index(body, "kind-dev")
+	paneAt := -1
+	for _, g := range []string{"┏", "┌", "╭"} {
+		if i := strings.Index(body, g); i >= 0 && (paneAt < 0 || i < paneAt) {
+			paneAt = i
+		}
+	}
+	if ctxAt < 0 || paneAt < 0 || ctxAt < paneAt {
+		t.Fatalf("expected panes above the bottom strip\n%s", body)
 	}
 }

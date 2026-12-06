@@ -313,3 +313,22 @@ func TestClickFocusesSplitWithTopHeader(t *testing.T) {
 		t.Fatalf("SGR click with top header missed bottom pane, got %s strip=%d rects=%+v", got.logID, got.stripH(), got.paneHitRects())
 	}
 }
+
+func TestClickFocusesSplitWithBottomHeader(t *testing.T) {
+	m, top, bot := splitModel(t, false)
+	m.cfg.UI.SidebarPosition = "bottom"
+	m = resize(t, m, m.width, m.height)
+	if m.stripH() < 2 {
+		t.Fatalf("header strip too small: %d", m.stripH())
+	}
+	m.focusID(top)
+	got := clickSplitBottom(t, m, top, bot, true)
+	if got.logID != bot {
+		t.Fatalf("SGR click with bottom header missed bottom pane, got %s strip=%d rects=%+v", got.logID, got.stripH(), got.paneHitRects())
+	}
+	for _, r := range got.paneHitRects() {
+		if r.Y+r.H > m.height-1-m.stripH() {
+			t.Fatalf("pane rect overlaps the bottom strip: %+v height=%d strip=%d", r, m.height, m.stripH())
+		}
+	}
+}

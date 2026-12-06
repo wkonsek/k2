@@ -152,6 +152,8 @@ func TestKubeconfigPaneShowsContextsAndSeparateSignals(t *testing.T) {
 func TestKubeconfigPaneWidths(t *testing.T) {
 	for _, w := range []int{90, 120, 160, 220} {
 		f := newKCFixture(t, w)
+		f.m.cfg.UI.SidebarPosition = "left"
+		f.m.refit()
 		f.open(t)
 		view := f.screen()
 		for i, line := range strings.Split(view, "\n") {

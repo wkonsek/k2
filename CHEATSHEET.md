@@ -105,10 +105,14 @@ without the prefix, as a global key: `keys.next_pane: [o, "direct O"]`
 
 The sidebar never takes focus: its targets open in the focused
 pane with these keys or `:` commands.
-It sits on the left unless `ui.sidebar_position` says `right`, `top` or
-`bottom`; at the top or bottom it is a borderless strip with accent key
-chips, dim labels and a health hexagon on the context, with a short margin
-on both sides and no rule against the panes, on the right it lines up with the right edge.
+It sits as a bottom strip unless `ui.sidebar_position` says `top`, `left`
+or `right`. Keys are accent chips with dim labels, and the context has a
+health hexagon; the left and right columns show one chip and label per
+line, with spacing between sections and no divider lines. At the top or
+bottom it is a borderless strip with a short margin on both sides and no
+rule against the panes; the key-hint footer stays under the bottom strip
+and the tab bar stays above the panes. On the right it lines up with the
+right edge and the keys come after the names.
 `ui.logo` picks the logo at the top: `wordmark` (default, the pixel `k2`)
 or `mountain` (a tall pixel mountain over `k2`).
 `ui.logo_twinkle` (on by default) twinkles the wordmark and sweeps a highlight up the mountain from the base to the peak; `false` keeps it still.

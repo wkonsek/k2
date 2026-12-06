@@ -71,7 +71,9 @@ func TestSplitLimits(t *testing.T) {
 		t.Fatalf("panes %d status %q toast %q", len(m.panes), m.status, m.toast.text)
 	}
 	small := newTestModel(t, testEnv(t), nil)
+	small.cfg.UI.SidebarPosition = "left"
 	small.width, small.height = 80, 24
+	small.refit()
 	small = press(t, small, "ctrl+a", "v", "ctrl+a", "v")
 	if len(small.panes) != 2 || small.status != "no room for another pane here" {
 		t.Fatalf("panes %d status %q", len(small.panes), small.status)
@@ -150,6 +152,8 @@ func windowSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w,
 func TestSplitReloadsTables(t *testing.T) {
 	f := podCluster()
 	m := newTestModel(t, testEnv(t), f)
+	m.cfg.UI.SidebarPosition = "left"
+	m.refit()
 	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
 	n, c := m.openPods()
 	m = settle(t, n.(model), c)

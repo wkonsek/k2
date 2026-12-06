@@ -18,7 +18,7 @@ func TestDefaultsMatchOriginal(t *testing.T) {
 	if c.Logs.Tail != 80 || c.Logs.MaxLines != 400 {
 		t.Fatalf("log defaults: %+v", c.Logs)
 	}
-	if c.UI != (UI{Logo: "wordmark", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "left", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true, ErrorTTL: 24 * time.Hour}) {
+	if c.UI != (UI{Logo: "wordmark", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "bottom", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true, ErrorTTL: 24 * time.Hour}) {
 		t.Fatalf("ui defaults: %+v", c.UI)
 	}
 	if c.StateDir != DefaultDir() || len(c.Prod) != 0 || len(c.Aliases) != 0 {
@@ -378,7 +378,7 @@ func TestTabbarSetting(t *testing.T) {
 }
 
 func TestSidebarPositionSetting(t *testing.T) {
-	if c, w := Parse(nil); c.UI.SidebarPosition != "left" || len(w) != 0 {
+	if c, w := Parse(nil); c.UI.SidebarPosition != "bottom" || len(w) != 0 {
 		t.Fatalf("default %q %v", c.UI.SidebarPosition, w)
 	}
 	for in, want := range map[string]string{"left": "left", "Right": "right", "top": "top", "BOTTOM": "bottom"} {
@@ -388,7 +388,7 @@ func TestSidebarPositionSetting(t *testing.T) {
 		}
 	}
 	c, w := Parse([]byte("ui: {sidebar_position: middle}"))
-	if c.UI.SidebarPosition != "left" || len(w) != 1 || !strings.Contains(w[0], `ui.sidebar_position: "middle" is not one of left, right, top, bottom (using left)`) {
+	if c.UI.SidebarPosition != "bottom" || len(w) != 1 || !strings.Contains(w[0], `ui.sidebar_position: "middle" is not one of left, right, top, bottom (using bottom)`) {
 		t.Fatalf("%q %v", c.UI.SidebarPosition, w)
 	}
 }

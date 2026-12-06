@@ -29,7 +29,17 @@ Sleep 3s
 Hide
 Type "Q"
 Sleep 1s
-Type "sed -i 's/^ui:$/ui:\n  sidebar_position: right/' .k2/config.yaml && clear && k2"
+Type "sed -i 's/^ui:$/ui:\n  sidebar_position: left/' .k2/config.yaml && clear && k2"
+Enter
+Sleep 2.5s
+Show
+
+Sleep 3s
+
+Hide
+Type "Q"
+Sleep 1s
+Type "sed -i 's/sidebar_position: left/sidebar_position: right/' .k2/config.yaml && clear && k2"
 Enter
 Sleep 2.5s
 Show
@@ -40,16 +50,6 @@ Hide
 Type "Q"
 Sleep 1s
 Type "sed -i 's/sidebar_position: right/sidebar_position: top/' .k2/config.yaml && clear && k2"
-Enter
-Sleep 2.5s
-Show
-
-Sleep 3s
-
-Hide
-Type "Q"
-Sleep 1s
-Type "sed -i 's/sidebar_position: top/sidebar_position: bottom/' .k2/config.yaml && clear && k2"
 Enter
 Sleep 2.5s
 Show

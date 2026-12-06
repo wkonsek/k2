@@ -7,8 +7,11 @@ import (
 	"testing"
 
 	"k2/internal/forward"
+	"k2/internal/theme"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 func TestSidebarNeverFocused(t *testing.T) {
@@ -81,7 +84,7 @@ func TestSidebarIdentity(t *testing.T) {
 		{Namespace: "shop", Pod: "db", Local: "9090", Remote: "90", PID: -1, Reason: "pod gone"},
 	}
 	plain := ansi.Strip(m.sidebarBody(26, 40))
-	if strings.Contains(plain, "active ·") || strings.Contains(plain, "⇄") || strings.Contains(plain, "▟") || strings.HasPrefix(plain, " ") {
+	if strings.Contains(plain, "active ·") || strings.Contains(plain, "⇄") || strings.Contains(plain, "▟") || strings.Contains(plain, "────") || strings.HasPrefix(plain, " ") {
 		t.Fatalf("old chrome:\n%s", plain)
 	}
 	if !strings.HasPrefix(plain, wordmark[0]+"\n"+wordmark[1]+"\nkubectl, elevated\n") {
@@ -98,11 +101,15 @@ func TestSidebarIdentity(t *testing.T) {
 		t.Fatalf("order ctx %d path %d ns %d menu %d ver %d head %d fwd %d\n%s", ctx, path, ns, menu, ver, head, fwd, plain)
 	}
 	styled := m.sidebarBody(26, 40)
+	if !strings.Contains(styled, m.contextHealthDot()) || !strings.Contains(plain, healthMark+" kind-preprod") {
+		t.Fatal("context is missing the health hexagon")
+	}
 	if !strings.Contains(styled, okStyle.Render(markSquare)) || !strings.Contains(styled, errStyle.Render(markSquare)) {
 		t.Fatal("alive dot or dead dot missing")
 	}
-	if !strings.Contains(styled, keyStyle.Render("C")+itemStyle.Render("  Kubeconfig")) {
-		t.Fatal("shortcut has a background or the wrong gap")
+	chip := headerKeyChip().Render(" C ") + dimStyle.Render(" Kubeconfig")
+	if !strings.Contains(styled, chip) {
+		t.Fatal("shortcut is not an accent chip")
 	}
 	if !strings.Contains(plain, "shop/web") || strings.Contains(plain, "\ncontext\n") || strings.Contains(plain, "\nnamespace\n") {
 		t.Fatalf("labels:\n%s", plain)
@@ -110,5 +117,40 @@ func TestSidebarIdentity(t *testing.T) {
 	empty := newTestModel(t, testEnv(t), nil)
 	if strings.Contains(ansi.Strip(empty.sidebarBody(26, 40)), "\nforwards\n") {
 		t.Fatal("empty dock still has a heading")
+	}
+}
+
+func TestSidebarMenuChips(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(termenv.Ascii)
+	defer useTheme(theme.Nord())
+	for _, name := range []string{"matrix-reloaded", "nord", "solarized-light"} {
+		pal, ok := theme.Lookup(name)
+		if !ok {
+			t.Fatalf("theme %s", name)
+		}
+		useTheme(pal)
+		for _, pos := range []string{"left", "right"} {
+			m := placedModel(t, pos, 120, 35)
+			body := m.sidebarBody(26, 40)
+			if !strings.Contains(body, headerKeyChip().Render(" C ")) {
+				t.Errorf("%s %s: missing accent chip", name, pos)
+			}
+			plain := ansi.Strip(body)
+			if pos == "left" && !strings.Contains(plain, " C  Kubeconfig") {
+				t.Errorf("%s left:\n%s", name, plain)
+			}
+			if pos == "right" && !strings.Contains(plain, "Kubeconfig  C ") {
+				t.Errorf("%s right:\n%s", name, plain)
+			}
+			if !strings.Contains(plain, healthMark+" kind-dev") {
+				t.Errorf("%s %s: no health hexagon\n%s", name, pos, plain)
+			}
+			for _, l := range strings.Split(body, "\n") {
+				if ansi.StringWidth(l) > 26 {
+					t.Errorf("%s %s line is %d wide: %q", name, pos, ansi.StringWidth(l), ansi.Strip(l))
+				}
+			}
+		}
 	}
 }

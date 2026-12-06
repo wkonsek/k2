@@ -196,17 +196,21 @@ func headerKeyChip() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(th.Bg).Background(th.Accent).Bold(true)
 }
 
+func navKey(n navItem) string {
+	k := strings.TrimSpace(n.key)
+	if k == "" {
+		k = "·"
+	}
+	return " " + k + " "
+}
+
 func (m model) stripMenu(w int) []string {
 	var lines []string
 	cur, curW := "", 0
 	chip := headerKeyChip()
 	for _, raw := range m.nav.Items() {
 		n := raw.(navItem)
-		k := strings.TrimSpace(n.key)
-		if k == "" {
-			k = "·"
-		}
-		key := " " + k + " "
+		key := navKey(n)
 		item := chip.Render(key) + dimStyle.Render(" "+n.title)
 		iw := ansi.StringWidth(key) + 1 + ansi.StringWidth(n.title)
 		if cur != "" && curW+1+iw > w {

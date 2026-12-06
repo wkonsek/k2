@@ -1635,6 +1635,8 @@ func TestKindCreateConfirmWrapsCharts(t *testing.T) {
 	withKindCLIs(t)
 	f := kindFake(t, nil)
 	m := appModel(t, f)
+	m.cfg.UI.SidebarPosition = "left"
+	m.refit()
 	m = open(t, m, "kind")
 	m = pressSettle(t, m, "A")
 	setHelmField(m.dlg, "name", "k2")

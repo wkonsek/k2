@@ -303,7 +303,9 @@ func TestPodMetricsBars(t *testing.T) {
 		bar, value bool
 		cols       bool
 	}{{200, true, true, true}, {117, true, false, true}, {112, false, true, true}, {80, false, false, false}} {
-		m := resize(t, actionModel(t, f), size.w, 30)
+		m := actionModel(t, f)
+		m.cfg.UI.SidebarPosition = "left"
+		m = resize(t, m, size.w, 30)
 		m = tickOnce(t, m)
 		view := ansi.Strip(m.View())
 		pane := rightOfSidebar(m, view)
@@ -313,13 +315,17 @@ func TestPodMetricsBars(t *testing.T) {
 		}
 	}
 
-	m := resize(t, actionModel(t, f), 200, 30)
+	m := actionModel(t, f)
+	m.cfg.UI.SidebarPosition = "left"
+	m = resize(t, m, 200, 30)
 	m = tickOnce(t, m)
 	if _, it := cellOf(t, m, "db-0", "CPU"); it.meters[4].ok || !it.meters[5].ok {
 		t.Fatalf("db-0 meters %+v", it.meters)
 	}
 
-	m = resize(t, actionModel(t, f), 200, 30)
+	m = actionModel(t, f)
+	m.cfg.UI.SidebarPosition = "left"
+	m = resize(t, m, 200, 30)
 	m.cfg.UI.MetricsBars = false
 	m = tickOnce(t, m)
 	if strings.Contains(rightOfSidebar(m, ansi.Strip(m.View())), "█") {

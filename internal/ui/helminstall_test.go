@@ -460,6 +460,8 @@ func TestHelmUpgradeValuesPathEllipsis(t *testing.T) {
 	withHelmCLI(t)
 	f := helmInstallFake(t, "")
 	m := appModel(t, f)
+	m.cfg.UI.SidebarPosition = "left"
+	m.refit()
 	m = selectRow(t, open(t, m, "helm"), "web")
 	m = pressSettle(t, m, "u")
 	if m.dlg == nil {

@@ -22,6 +22,7 @@ func TestSquareActivePaneUsesActiveBorder(t *testing.T) {
 		m := newTestModel(t, testEnv(t), nil)
 		m.cfg.UI.Borders = "square"
 		m.cfg.UI.ActiveBorder = style
+		m.cfg.UI.SidebarPosition = "left"
 		m.kubeconfig, m.context = "/kc", "kind-dev"
 		m = resize(t, m, 120, 30)
 		m = press(t, m, "ctrl+a", "v")

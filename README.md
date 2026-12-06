@@ -937,10 +937,10 @@ Light: `solarized-light`, `catppuccin-latte`, `rose-pine-dawn`,
 
 ![every theme in the theme popup](docs/demo/themes.gif)
 
-The sidebar sits on the left by default; `ui.sidebar_position` moves it
-to the right, or turns it into a strip across the top or the bottom.
+The sidebar sits as a strip across the bottom by default; `ui.sidebar_position`
+moves it to the `top`, or to a column on the `left` or `right`.
 
-![the sidebar on the left, right, top and bottom](docs/demo/sidebar.gif)
+![the sidebar at the bottom, left, right and top](docs/demo/sidebar.gif)
 
 ```yaml
 # ~/.k2/config.yaml (restart k2 to apply; ui.context_themes switch live)
@@ -965,7 +965,7 @@ ui:
   logo_title_color: green   # logo color: green | accent
   logo_twinkle: true        # wordmark twinkles, mountain sweeps from the base up to the peak; false keeps it still
   error_ttl: 24h            # drop session errors this old (0 or off disables)
-  sidebar_position: left    # left (default) | right | top | bottom
+  sidebar_position: bottom  # bottom (default) | top | left | right
   forward_scroll: true      # scroll long forwards instead of cutting them
 ```
 
@@ -980,8 +980,9 @@ ui:
 - `active_border: thick` with `dim_inactive: true` makes the focused pane
   stand out best. A production pane stays red with ☠ either way.
 - The sidebar leads with the logo and `kubectl, elevated`, then the
-  focused context, the kubeconfig path and the namespace, then the
-  actions. `ui.logo: wordmark` (default) is the pixel `k2`; `mountain` is a
+  focused context with a health hexagon, the kubeconfig path and the
+  namespace, then the actions as accent key chips with dim labels, one
+  per line. `ui.logo: wordmark` (default) is the pixel `k2`; `mountain` is a
   tall pixel mountain with `k2` and the tagline under it.
   Where the mountain does not fit, the wordmark is shown. With
   `ui.logo_twinkle` (on by default), the wordmark twinkles and the mountain
@@ -1004,14 +1005,18 @@ ui:
   loop). Names that fit stay put. `ui.forward_scroll: false` or
   `ui.animations: false` cuts them with `…`. The top and bottom strip
   scroll the pod name the same way.
-- `ui.sidebar_position` puts the sidebar on the `left` (default), the
-  `right`, or as a strip across the `top` or `bottom`. The strip is
-  borderless, five rows high (less on short terminals), with a short margin
-  on both sides and no rule against the panes. Keys are accent chips, labels are dim,
-  and the context has a health hexagon (green when the API is reachable).
-  Forwards use at most `ui.forward_dock_rows`, the rest as `+N`.
-  Fullscreen (`Z`) hides it. On the right everything lines up with the
-  right edge and the keys come after the names (`Kubeconfig  C`).
+- `ui.sidebar_position` puts the sidebar as a strip across the `bottom`
+  (the default) or `top`, or as a column on the `left` or `right`. The
+  strip is borderless, five rows high (less on short terminals), with a
+  short margin on both sides and no rule against the panes. The key-hint
+  footer stays under the bottom strip; the tab bar stays above the panes.
+  Left, right, top and bottom all use accent key chips, dim labels, and a
+  health hexagon on the context (green when the API is reachable). The
+  left and right columns show one chip and label per line, with spacing
+  between sections and no divider lines. Forwards use at most
+  `ui.forward_dock_rows`, the rest as `+N`. Fullscreen (`Z`) hides it. On
+  the right everything lines up with the right edge and the keys come
+  after the names.
 - Pane titles show the context next to the view (`1 kind-kindest ·
   all/pods`), plus the kubeconfig's short name when it is not
   `~/.kube/config`. The line under `k2` is always `kubectl, elevated`.
