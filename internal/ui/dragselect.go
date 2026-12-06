@@ -135,7 +135,8 @@ func (m model) textDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 		return m, nil
 	case m.sel.drag && msg.Action == tea.MouseActionMotion:
 		m.sel.mx, m.sel.my = msg.X, msg.Y
-		return m, m.textDragPoint(msg.X, msg.Y)
+		cmd := m.textDragPoint(msg.X, msg.Y)
+		return m, cmd
 	case m.sel.drag && msg.Action == tea.MouseActionRelease:
 		x, y, _, _ := m.contentClamp(m.sel.pane, msg.X, msg.Y)
 		m.sel.bx, m.sel.by = x, y
@@ -161,7 +162,7 @@ func (m model) contentCell(id string, px, py int) (x, y int, ok bool) {
 	return x, y, edge == 0 && m.contentInside(id, px, py)
 }
 
-func (m model) textDragPoint(px, py int) tea.Cmd {
+func (m *model) textDragPoint(px, py int) tea.Cmd {
 	if !m.sel.drag {
 		return nil
 	}
@@ -188,7 +189,8 @@ func (m model) textDragTick(msg textDragTickMsg) (model, tea.Cmd) {
 	if !m.sel.drag || msg.n != m.sel.n {
 		return m, nil
 	}
-	return m, m.textDragPoint(m.sel.mx, m.sel.my)
+	cmd := m.textDragPoint(m.sel.mx, m.sel.my)
+	return m, cmd
 }
 
 func (m *model) shiftSel(delta int) {

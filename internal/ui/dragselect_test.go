@@ -6,8 +6,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func sendMouse(t *testing.T, m model, x, y int, btn tea.MouseButton, act tea.MouseAction) model {
@@ -36,6 +34,41 @@ func hasFrameGlyph(s string) bool {
 	return strings.ContainsAny(s, "┌┐└┘│╭╮╰╯┏┓┗┛━┃╔╗╚╝═║")
 }
 
+func sgrBg(c lipgloss.Color) string {
+	out := lipgloss.NewStyle().Background(c).Render("x")
+	return out[:strings.Index(out, "x")]
+}
+
+func armDrag(t *testing.T, m model, x0, y0, x1, y1 int) model {
+	t.Helper()
+	m = sendMouse(t, m, x0, y0, tea.MouseButtonLeft, tea.MouseActionPress)
+	m = sendMouse(t, m, x1, y1, tea.MouseButtonLeft, tea.MouseActionMotion)
+	if !m.sel.drag || m.sel.empty() {
+		t.Fatalf("mid-drag not armed: %+v", m.sel)
+	}
+	return m
+}
+
+func assertSelHighlight(t *testing.T, m model, snippet string) string {
+	t.Helper()
+	view := m.View()
+	bg := strings.TrimSuffix(strings.TrimPrefix(sgrBg(th.SelBg), "\x1b["), "m")
+	if !strings.Contains(view, bg) {
+		t.Fatalf("no selection background %q in view", bg)
+	}
+	if !strings.Contains(colorBefore(view, snippet), bg) {
+		t.Fatalf("snippet %q not highlighted: color %q, want %q", snippet, colorBefore(view, snippet), bg)
+	}
+	text := strings.TrimSpace(m.selText())
+	if text == "" || !strings.Contains(text, snippet) {
+		t.Fatalf("selText %q missing %q", text, snippet)
+	}
+	if hasFrameGlyph(text) {
+		t.Fatalf("frames in mid-drag selection: %q", text)
+	}
+	return text
+}
+
 func describeDragModel(t *testing.T) model {
 	t.Helper()
 	f := describeCluster()
@@ -52,6 +85,7 @@ func describeDragModel(t *testing.T) model {
 }
 
 func TestDescribeDragCopiesInterior(t *testing.T) {
+	trueColor(t)
 	m := describeDragModel(t)
 	view := m.View()
 	x, y := findViewCell(t, view, "FailedMount")
@@ -59,9 +93,17 @@ func TestDescribeDragCopiesInterior(t *testing.T) {
 	if x < ox || y < oy {
 		t.Fatalf("FailedMount at %d,%d origin %d,%d", x, y, ox, oy)
 	}
-	_, got := dragCopyAt(t, m, x, y, x+len("FailedMount")-1, y)
-	if got != "FailedMount" {
-		t.Fatalf("copied %q", got)
+	x1 := x + len("FailedMount") - 1
+	m = armDrag(t, m, x, y, x1, y)
+	want := assertSelHighlight(t, m, "FailedMount")
+	var got string
+	old := clipboardRun
+	t.Cleanup(func() { clipboardRun = old })
+	clipboardRun = func(mode, text string) (string, error) { got = text; return "test", nil }
+	m.status = ""
+	m = sendMouse(t, m, x1, y, tea.MouseButtonLeft, tea.MouseActionRelease)
+	if got != want || got != "FailedMount" {
+		t.Fatalf("copied %q, mid-drag %q", got, want)
 	}
 	if hasFrameGlyph(got) {
 		t.Fatalf("frames in selection: %q", got)
@@ -69,6 +111,7 @@ func TestDescribeDragCopiesInterior(t *testing.T) {
 }
 
 func TestTableDragCopiesInterior(t *testing.T) {
+	trueColor(t)
 	f := describeCluster()
 	m := newTestModel(t, testEnv(t), f)
 	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
@@ -77,9 +120,17 @@ func TestTableDragCopiesInterior(t *testing.T) {
 	m = resize(t, m, 140, 40)
 	view := m.View()
 	x, y := findViewCell(t, view, "web-1")
-	_, got := dragCopyAt(t, m, x, y, x+len("web-1")-1, y)
-	if !strings.Contains(got, "web-1") {
-		t.Fatalf("copied %q", got)
+	x1 := x + 24
+	m = armDrag(t, m, x, y, x1, y)
+	want := assertSelHighlight(t, m, "web-1")
+	var got string
+	old := clipboardRun
+	t.Cleanup(func() { clipboardRun = old })
+	clipboardRun = func(mode, text string) (string, error) { got = text; return "test", nil }
+	m.status = ""
+	m = sendMouse(t, m, x1, y, tea.MouseButtonLeft, tea.MouseActionRelease)
+	if got != want || !strings.Contains(got, "web-1") {
+		t.Fatalf("copied %q, mid-drag %q", got, want)
 	}
 	if hasFrameGlyph(got) {
 		t.Fatalf("frames in selection: %q", got)
@@ -158,20 +209,12 @@ func TestClickOtherPaneDoesNotSelect(t *testing.T) {
 }
 
 func TestDragSelectShots(t *testing.T) {
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	trueColor(t)
 
 	m := describeDragModel(t)
 	x, y := findViewCell(t, m.View(), "FailedMount")
-	m = sendMouse(t, m, x, y, tea.MouseButtonLeft, tea.MouseActionPress)
-	m = sendMouse(t, m, x+20, y+3, tea.MouseButtonLeft, tea.MouseActionMotion)
-	if !m.sel.drag {
-		t.Fatal("describe drag not armed")
-	}
-	plain := ansi.Strip(m.View())
-	if !strings.Contains(plain, "FailedMount") {
-		t.Fatalf("describe shot:\n%s", plain)
-	}
+	m = armDrag(t, m, x, y, x+20, y+3)
+	assertSelHighlight(t, m, "FailedMount")
 	writeKindShot(t, "k2-drag-describe.ansi", m)
 
 	f := describeCluster()
@@ -180,11 +223,11 @@ func TestDragSelectShots(t *testing.T) {
 	n, c := tab.openPods()
 	tab = settle(t, n.(model), c)
 	tab = resize(t, tab, 140, 40)
-	x, y = findViewCell(t, tab.View(), "web-1")
-	tab = sendMouse(t, tab, x, y, tea.MouseButtonLeft, tea.MouseActionPress)
-	tab = sendMouse(t, tab, x+24, y, tea.MouseButtonLeft, tea.MouseActionMotion)
-	if !tab.sel.drag {
-		t.Fatal("table drag not armed")
+	x, y = findViewCell(t, tab.View(), "api-0")
+	tab = armDrag(t, tab, x, y, x+70, y+1)
+	assertSelHighlight(t, tab, "api-0")
+	if text := strings.TrimSpace(tab.selText()); !strings.Contains(text, "web-1") {
+		t.Fatalf("table mid-drag should span both rows: %q", text)
 	}
 	writeKindShot(t, "k2-drag-table.ansi", tab)
 }
