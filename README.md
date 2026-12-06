@@ -943,7 +943,7 @@ Light: `solarized-light`, `catppuccin-latte`, `rose-pine-dawn`,
 
 `custom` uses your own `colors:` block.
 
-![per-pane themes, and every theme in the theme popup](docs/demo/themes.gif)
+![every theme in the theme popup](docs/demo/themes.gif)
 
 The sidebar sits as a strip across the bottom by default; `ui.sidebar_position`
 moves it to the `top`, or to a column on the `left` or `right`.
