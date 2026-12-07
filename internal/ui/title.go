@@ -17,6 +17,7 @@ type paneTitle struct {
 	ctx    string
 	view   string
 	muted  bool
+	strip  lipgloss.Color
 }
 
 func (m model) title(i int) paneTitle {
@@ -32,6 +33,7 @@ func (m model) title(i int) paneTitle {
 		ctx:    ctx,
 		view:   m.paneLabel(i),
 		muted:  m.cfg.UI.DimInactive && i != m.focus,
+		strip:  m.paneStrip(i),
 	}
 }
 
@@ -66,6 +68,9 @@ func (t paneTitle) render(width int, frame lipgloss.Style) string {
 	}
 	if t.hot {
 		ctxStyle = lipgloss.NewStyle().Foreground(th.Danger).Bold(true)
+	}
+	if t.strip != "" {
+		ctxStyle = lipgloss.NewStyle().Foreground(t.strip).Bold(true)
 	}
 	sep := " · "
 	w := func(s string) int { return ansi.StringWidth(s) }

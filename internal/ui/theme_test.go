@@ -37,8 +37,12 @@ func TestProdPaneIsRedWithSkullOnEveryTheme(t *testing.T) {
 				t.Fatalf("prod pane border color %q, want %q", got, danger)
 			}
 
-			if got := colorBefore(out[strings.Index(out, "1 "+skull):], "kind-prod"); !strings.Contains(got, danger[2:]) {
-				t.Fatalf("prod context color %q, want %q", got, danger)
+			c := m.contextStrips()["kind-prod"]
+			if c == "" {
+				t.Fatal("prod pane has no strip color")
+			}
+			if got := colorBefore(out[strings.Index(out, "1 "+skull):], "kind-prod"); !sameColor(got, sgr(c)) {
+				t.Fatalf("prod context color %q, want streak %q", got, sgr(c))
 			}
 			if got := colorBefore(out, "2 \x1b[0m"); got != sgr(th.Muted) {
 				t.Fatalf("dev pane border color %q, want muted %q", got, sgr(th.Muted))

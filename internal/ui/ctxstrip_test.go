@@ -296,3 +296,115 @@ func TestContextStripShimmerUsesAnimTick(t *testing.T) {
 		t.Fatal("animations off should stop the tick and the shimmer")
 	}
 }
+
+func TestContextNameUsesStripColor(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.syncTheme()
+	view := m.View()
+	for ctx, c := range m.contextStrips() {
+		top := topOf(view, ctx)
+		if !sameColor(colorBefore(top, ctx), sgr(c)) {
+			t.Fatalf("context %s is not the streak color: got %q want %q\n%s", ctx, colorBefore(top, ctx), sgr(c), ansi.Strip(top))
+		}
+		if sameColor(colorBefore(top, " · "), sgr(c)) {
+			t.Fatalf("separator on %s picked up the streak color\n%s", ctx, ansi.Strip(top))
+		}
+	}
+}
+
+func TestContextNameUnchangedWithoutStrips(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "kind-dev"})
+	m.syncTheme()
+	top := topOf(m.View(), "kind-dev")
+	if m.contextStrips() != nil {
+		t.Fatal("strips on a single context")
+	}
+	if !sameColor(colorBefore(top, "kind-dev"), sgr(th.Accent)) {
+		t.Fatalf("single-context title color %q", colorBefore(top, "kind-dev"))
+	}
+
+	cfg = testEnv(t)
+	cfg.UI.ContextStrips = false
+	m = newTestModel(t, cfg, nil)
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.syncTheme()
+	for _, ctx := range []string{"kind-dev", "staging-eu-1"} {
+		top = topOf(m.View(), ctx)
+		if !sameColor(colorBefore(top, ctx), sgr(th.Accent)) && !sameColor(colorBefore(top, ctx), sgr(th.Muted)) {
+			t.Fatalf("%s color changed with strips off: %q", ctx, colorBefore(top, ctx))
+		}
+	}
+}
+
+func TestContextNameKeepsStripWhenDimmed(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	cfg.UI.DimInactive = true
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.focusPane(0)
+	m.syncTheme()
+	c := m.contextStrips()["staging-eu-1"]
+	top := topOf(m.View(), "staging-eu-1")
+	if !sameColor(colorBefore(top, "staging-eu-1"), sgr(c)) {
+		t.Fatalf("dimmed context name lost its streak color: %q want %q\n%s", colorBefore(top, "staging-eu-1"), sgr(c), ansi.Strip(top))
+	}
+}
+
+func TestContextNameProdKeepsSkullAndRedFrame(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	cfg.Prod = []string{"prod-eu-1"}
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "prod-eu-1"})
+	m.focusPane(1)
+	m.syncTheme()
+	view := m.View()
+	if !strings.Contains(ansi.Strip(view), skull) {
+		t.Fatal("prod pane lost its skull")
+	}
+	if colorBefore(view, "┃") != sgr(th.Danger) {
+		t.Fatalf("prod frame is not red: %q", colorBefore(view, "┃"))
+	}
+	c := m.contextStrips()["prod-eu-1"]
+	top := topOf(view, "prod-eu-1")
+	if c == "" || !sameColor(colorBefore(top, "prod-eu-1"), sgr(c)) {
+		t.Fatalf("prod context name is not the streak color: %q want %q\n%s", colorBefore(top, "prod-eu-1"), sgr(c), ansi.Strip(top))
+	}
+	if sameColor(colorBefore(top, "prod-eu-1"), sgr(th.Danger)) {
+		t.Fatal("prod context name stayed red instead of the streak")
+	}
+}
+
+func TestPaneTitleStripColorsOnlyContext(t *testing.T) {
+	trueColor(t)
+	c := lipgloss.Color("#39ff14")
+	frame := dimStyle
+	got := paneTitle{num: 3, config: "k2", ctx: "kind-k2", view: "all/pods", strip: c}.render(80, frame)
+	if ansi.Strip(got) != "3 k2:kind-k2 · all/pods" {
+		t.Fatalf("plain title: %q", ansi.Strip(got))
+	}
+	if !strings.Contains(got, lipgloss.NewStyle().Foreground(c).Bold(true).Render("kind-k2")) {
+		t.Fatalf("context not in streak color:\n%q", got)
+	}
+	if strings.Contains(got, lipgloss.NewStyle().Foreground(c).Bold(true).Render("k2:")) || strings.Contains(got, lipgloss.NewStyle().Foreground(c).Render("k2:")) {
+		t.Fatal("kubeconfig prefix used the streak color")
+	}
+	if strings.Contains(got, lipgloss.NewStyle().Foreground(c).Bold(true).Render("3 ")) || strings.Contains(got, lipgloss.NewStyle().Foreground(c).Bold(true).Render("all/pods")) {
+		t.Fatal("number or view used the streak color")
+	}
+	plain := paneTitle{num: 3, ctx: "kind-k2", view: "home", hot: true}.render(80, errStyle)
+	if !strings.Contains(plain, lipgloss.NewStyle().Foreground(th.Danger).Bold(true).Render("kind-k2")) {
+		t.Fatal("prod title without streaks should stay red")
+	}
+}
