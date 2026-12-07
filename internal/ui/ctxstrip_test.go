@@ -101,18 +101,43 @@ func TestContextStripsSharedContext(t *testing.T) {
 	}
 }
 
-func TestContextStripsSingleContextNone(t *testing.T) {
+func TestContextStripsSinglePaneNone(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m.context = "kind-dev"
+	m.syncTheme()
+	if len(m.tabIDs()) != 1 || m.contextStrips() != nil {
+		t.Fatalf("strips on a single pane: %v", m.contextStrips())
+	}
+	if strings.Contains(ansi.Strip(m.View()), "■■■■ ■■ ■") {
+		t.Fatal("single-pane view painted a strip")
+	}
+}
+
+func TestContextStripsSameContextTwoPanes(t *testing.T) {
 	trueColor(t)
 	cfg := testEnv(t)
 	m := newTestModel(t, cfg, nil)
 	t.Cleanup(func() { useTheme(theme.Nord()) })
 	m = splitPanes(t, m, []string{"kind-dev", "kind-dev"})
 	m.syncTheme()
-	if m.contextStrips() != nil {
-		t.Fatalf("strips on a single context: %v", m.contextStrips())
+	colors := m.contextStrips()
+	if len(colors) != 1 || colors["kind-dev"] == "" {
+		t.Fatalf("two panes of one context: %v", colors)
 	}
-	if strings.Contains(ansi.Strip(m.View()), "■■■■ ■■ ■") {
-		t.Fatal("single-context view painted a strip")
+	view := m.View()
+	if strings.Count(view, streakCell(colors["kind-dev"], 4)) != 2 {
+		t.Fatalf("both panes should show the same strip, got %d", strings.Count(view, streakCell(colors["kind-dev"], 4)))
+	}
+	if !sameColor(colorBefore(topOf(view, "kind-dev"), "kind-dev"), sgr(colors["kind-dev"])) {
+		t.Fatalf("context name should use the streak color\n%s", ansi.Strip(topOf(view, "kind-dev")))
+	}
+	m.shimmer = 1
+	view = m.View()
+	if !strings.Contains(topOf(view, m.paneCtx(m.focus)), formatStreak(colors["kind-dev"], 0, true)) {
+		t.Fatal("focused same-context pane should shimmer")
 	}
 }
 
@@ -345,14 +370,14 @@ func TestContextNameUnchangedWithoutStrips(t *testing.T) {
 	cfg := testEnv(t)
 	m := newTestModel(t, cfg, nil)
 	t.Cleanup(func() { useTheme(theme.Nord()) })
-	m = splitPanes(t, m, []string{"kind-dev", "kind-dev"})
+	m.context = "kind-dev"
 	m.syncTheme()
 	top := topOf(m.View(), "kind-dev")
 	if m.contextStrips() != nil {
-		t.Fatal("strips on a single context")
+		t.Fatal("strips on a single pane")
 	}
 	if !sameColor(colorBefore(top, "kind-dev"), sgr(th.Accent)) {
-		t.Fatalf("single-context title color %q", colorBefore(top, "kind-dev"))
+		t.Fatalf("single-pane title color %q", colorBefore(top, "kind-dev"))
 	}
 
 	cfg = testEnv(t)
@@ -430,5 +455,48 @@ func TestPaneTitleStripColorsOnlyContext(t *testing.T) {
 	plain := paneTitle{num: 3, ctx: "kind-k2", view: "home", hot: true}.render(80, errStyle)
 	if !strings.Contains(plain, lipgloss.NewStyle().Foreground(th.Danger).Bold(true).Render("kind-k2")) {
 		t.Fatal("prod title without streaks should stay red")
+	}
+}
+
+func TestStripPaletteOnEveryTheme(t *testing.T) {
+	trueColor(t)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	white, black := lipgloss.Color("#ffffff"), lipgloss.Color("#000000")
+	for _, name := range theme.Names() {
+		p, ok := theme.Lookup(name)
+		if !ok {
+			t.Fatalf("missing theme %s", name)
+		}
+		useTheme(p)
+		pal := stripColors(6)
+		if len(pal) != 6 {
+			t.Fatalf("%s: got %d colors", name, len(pal))
+		}
+		for i, c := range pal {
+			if colorDist(c, white) < 0.28 {
+				t.Errorf("%s[%d] %s is too close to white", name, i, c)
+			}
+			if colorDist(c, black) < 0.25 {
+				t.Errorf("%s[%d] %s is too close to black", name, i, c)
+			}
+			if colorDist(c, p.Text) < 0.20 {
+				t.Errorf("%s[%d] %s is too close to fg %s", name, i, c, p.Text)
+			}
+			if colorDist(c, p.Bg) < 0.25 {
+				t.Errorf("%s[%d] %s is too close to bg %s", name, i, c, p.Bg)
+			}
+			if !stripReadable(c, p.Bg) {
+				t.Errorf("%s[%d] %s has poor contrast on %s", name, i, c, p.Bg)
+			}
+			hi := streakHighlight(c)
+			if colorDist(c, hi) < 0.16 {
+				t.Errorf("%s[%d] %s shimmer %s is not distinct", name, i, c, hi)
+			}
+			for j := 0; j < i; j++ {
+				if pal[j] == c || colorDist(c, pal[j]) < 0.16 {
+					t.Errorf("%s[%d] %s collides with %s[%d] %s", name, i, c, name, j, pal[j])
+				}
+			}
+		}
 	}
 }

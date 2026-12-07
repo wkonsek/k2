@@ -29,7 +29,11 @@ func (m model) contextStrips() map[string]lipgloss.Color {
 	}
 	var order []string
 	seen := map[string]bool{}
-	for _, id := range m.tabIDs() {
+	ids := m.tabIDs()
+	if len(ids) < 2 {
+		return nil
+	}
+	for _, id := range ids {
 		ctx := m.paneCtx(m.paneIdx(id))
 		if ctx == "" || seen[ctx] {
 			continue
@@ -37,7 +41,7 @@ func (m model) contextStrips() map[string]lipgloss.Color {
 		seen[ctx] = true
 		order = append(order, ctx)
 	}
-	if len(order) < 2 {
+	if len(order) == 0 {
 		return nil
 	}
 	pal := stripColors(len(order))
@@ -56,25 +60,91 @@ func (m model) paneStrip(i int) lipgloss.Color {
 }
 
 func stripColors(n int) []lipgloss.Color {
-	avoid := []lipgloss.Color{th.Bg, th.Muted, th.Accent, glow(th.Accent), th.Danger}
-	cands := []lipgloss.Color{th.Accent2, th.Accent3, th.OK, th.Warn, th.Bright, th.Text}
-	for _, deg := range []int{40, 80, 130, 180, 220, 280} {
-		cands = append(cands, shiftHue(th.Accent2, deg), shiftHue(th.OK, deg))
+	if n <= 0 {
+		return nil
 	}
+	seeds := []lipgloss.Color{th.Accent2, th.Accent3, th.OK, th.Warn}
+	cands := append([]lipgloss.Color{}, seeds...)
+	for _, src := range seeds {
+		for _, deg := range []int{35, 70, 105, 140, 175, 210, 245, 280, 315} {
+			cands = append(cands, shiftHue(src, deg))
+		}
+	}
+	avoid := []lipgloss.Color{th.Bg, th.Text, th.Muted, th.Accent, glow(th.Accent), th.Danger, "#ffffff", "#000000"}
 	var out []lipgloss.Color
-	for _, c := range cands {
-		if !stripReadable(c, th.Bg) || closeColor(c, avoid) || closeColor(c, out) {
-			continue
+	add := func(c lipgloss.Color) bool {
+		c = tuneStreakBase(c)
+		if !streakBaseOK(c) || closeColor(c, avoid) || closeColor(c, out) {
+			return false
 		}
 		out = append(out, c)
-		if len(out) == n {
+		return len(out) == n
+	}
+	for _, c := range cands {
+		if add(c) {
+			return out
+		}
+	}
+	light := 0.52
+	if th.Light {
+		light = 0.42
+	}
+	for h := 0; h < 360 && len(out) < n; h += 24 {
+		if add(hslColor(float64(h), 0.58, light)) {
 			return out
 		}
 	}
 	for len(out) < n {
-		out = append(out, cands[len(out)%len(cands)])
+		out = append(out, hslColor(float64(len(out)*47%360), 0.58, light))
 	}
 	return out
+}
+
+func tuneStreakBase(c lipgloss.Color) lipgloss.Color {
+	h, s, l := rgbToHsl(rgb01(c))
+	lo, hi := 0.32, 0.70
+	if th.Light {
+		lo, hi = 0.28, 0.55
+	}
+	if s < 0.40 {
+		s = 0.55
+	}
+	if l >= lo && l <= hi {
+		return c
+	}
+	if l > hi {
+		l = hi
+	} else {
+		l = lo
+	}
+	return hslColor(h, s, l)
+}
+
+func streakBaseOK(c lipgloss.Color) bool {
+	if !stripReadable(c, th.Bg) {
+		return false
+	}
+	if colorDist(c, th.Bg) < 0.28 || colorDist(c, th.Text) < 0.22 {
+		return false
+	}
+	if colorDist(c, "#ffffff") < 0.30 || colorDist(c, "#000000") < 0.28 {
+		return false
+	}
+	return true
+}
+
+func hslColor(h, s, l float64) lipgloss.Color {
+	r, g, b := hslToRgb(h, s, l)
+	to := func(v float64) int {
+		if v < 0 {
+			v = 0
+		}
+		if v > 1 {
+			v = 1
+		}
+		return int(math.Round(v * 255))
+	}
+	return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", to(r), to(g), to(b)))
 }
 
 func stripReadable(c, bg lipgloss.Color) bool {
@@ -208,7 +278,7 @@ func (m model) streakShimmerOn() bool {
 }
 
 func (m model) shimmerOn() bool {
-	return m.streakShimmerOn() && !m.zoom && len(m.contextStrips()) >= 2
+	return m.streakShimmerOn() && !m.zoom && m.contextStrips() != nil
 }
 
 func (m model) streakHighlightAt() int {
@@ -252,14 +322,28 @@ func streakCellsPaint(cs []lipgloss.Color) string {
 }
 
 func streakHighlight(c lipgloss.Color) lipgloss.Color {
-	h := fadeToward(c, lipgloss.Color("#ffffff"), 0.58)
+	up := fadeToward(c, "#ffffff", 0.45)
+	down := fadeToward(c, "#000000", 0.40)
+	h := up
+	if !highlightDistinct(c, up) && colorDist(down, c) >= colorDist(up, c) {
+		h = down
+	}
 	if lipgloss.ColorProfile() != termenv.TrueColor {
 		h = to256(h)
-		if h == to256(c) {
-			h = stepToward256(h, lipgloss.Color("#ffffff"))
+		base := to256(c)
+		if h == base {
+			toward := lipgloss.Color("#ffffff")
+			if colorDist(c, "#ffffff") < colorDist(c, "#000000") {
+				toward = "#000000"
+			}
+			h = stepToward256(h, toward)
 		}
 	}
 	return h
+}
+
+func highlightDistinct(base, hi lipgloss.Color) bool {
+	return colorDist(base, hi) >= 0.18 && colorDist(hi, th.Bg) >= 0.20
 }
 
 func streakCell(c lipgloss.Color, n int) string {

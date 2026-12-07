@@ -100,16 +100,16 @@ func TestDimInactive(t *testing.T) {
 			top = ansi.Cut(top, ox, ansi.StringWidth(top))
 		}
 		unfocused := top[:strings.Index(top, "2 ")]
-		want := sgr(th.Accent)
-		if dim {
-			want = sgr(th.Muted)
+		c := m.contextStrips()["kind-dev"]
+		if c == "" {
+			t.Fatalf("dim=%v: missing streak color", dim)
 		}
-		if got := colorBefore(unfocused, "kind-dev"); !sameColor(got, want) {
-			t.Fatalf("dim=%v: unfocused context color %q want %q", dim, got, want)
+		if got := colorBefore(unfocused, "kind-dev"); !sameColor(got, sgr(c)) {
+			t.Fatalf("dim=%v: unfocused context color %q want streak %q", dim, got, sgr(c))
 		}
 		focused := top[strings.Index(top, "2 "):]
-		if !sameColor(colorBefore(focused, "kind-dev"), sgr(th.Accent)) {
-			t.Fatalf("dim=%v: focused context changed", dim)
+		if !sameColor(colorBefore(focused, "kind-dev"), sgr(c)) {
+			t.Fatalf("dim=%v: focused context %q want streak %q", dim, colorBefore(focused, "kind-dev"), sgr(c))
 		}
 		if colorBefore(unfocused, "╭") != sgr(th.Muted) {
 			t.Fatal("unfocused border should be muted")
@@ -129,8 +129,12 @@ func TestDimInactive(t *testing.T) {
 		top = ansi.Cut(top, ox, ansi.StringWidth(top))
 	}
 	unfocused := top[:strings.LastIndex(top, "2 ")]
-	if !sameColor(colorBefore(unfocused, "prod-eu"), sgr(th.Danger)) || colorBefore(unfocused, "╭") != sgr(th.Danger) {
+	c := m.contextStrips()["prod-eu"]
+	if colorBefore(unfocused, "╭") != sgr(th.Danger) {
 		t.Fatal("prod pane must stay red")
+	}
+	if c == "" || !sameColor(colorBefore(unfocused, "prod-eu"), sgr(c)) {
+		t.Fatalf("prod context name is not the streak color: %q want %q", colorBefore(unfocused, "prod-eu"), sgr(c))
 	}
 }
 

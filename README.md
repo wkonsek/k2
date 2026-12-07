@@ -263,11 +263,10 @@ globs; YAML reads a bare `*` as an alias. A broken regex is reported and
 skipped.
 
 Separately, `ui.context_themes` gives a context its own theme. The UI
-re-colors live as you move between panes. When a tab shows two or more
-contexts, each pane also gets a short fading streak of ■ (the same mark used in the forwards list) on the top border, just after the title.
+re-colors live as you move between panes. When a tab has two or more panes, each pane also gets a short fading streak of ■ (the same mark used in the forwards list) on the top border, just after the title, even if they share a context.
 Panes on the same context share a color; the colors come from the active
 theme's palette (not from each context's own theme) and stay put as you
-move focus. The context name in the title uses the same color. `ui.context_strips` turns this off (`true` by default). A brighter cell sweeps along the focused pane's streak and loops without a pause (`ui.context_strip_shimmer`, on by default).
+move focus. The context name in the title uses the same color. A single pane has no streak. `ui.context_strips` turns this off (`true` by default). A brighter cell sweeps along the focused pane's streak and loops without a pause (`ui.context_strip_shimmer`, on by default).
 
 ![context themes and the production confirmation](docs/demo/prod-safety.gif)
 
@@ -970,7 +969,7 @@ ui:
   background: transparent   # transparent (default) | theme
   active_border: thick      # focused pane: thick (default) | normal | double
   dim_inactive: true        # mute the other panes' borders and titles (default false)
-  context_strips: true      # a fading ■ streak after the pane title, and the context name in the same color, when the tab shows 2+ contexts
+  context_strips: true      # a fading ■ streak after the pane title, and the context name in the same color, when the tab has 2+ panes
   context_strip_shimmer: true  # a highlight sweeps the focused pane's streak in a loop
   logo: wordmark             # wordmark (default) | mountain
   logo_title_color: green   # logo color: green | accent
@@ -990,9 +989,10 @@ ui:
   `esc` restores both.
 - `active_border: thick` with `dim_inactive: true` makes the focused pane
   stand out best. A production pane stays red with ☠ either way.
-- When a tab has two or more contexts, each pane gets a short fading streak of ■
-  after the title on the top of its frame, and the context name in the title uses
-  the same color (`ui.context_strips`, on by default). Panes on
+- When a tab has two or more panes, each pane gets a short fading streak of ■
+  after the title on the top of its frame, even if they share a context, and the
+  context name in the title uses the same color (`ui.context_strips`, on by
+  default). A single pane has no streak. Panes on
   the same context share a color. The colors come from the active theme,
   so they stay consistent as you move, and they are not the colors of
   each context's own theme. `ui.context_strip_shimmer` (on by default)
