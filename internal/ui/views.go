@@ -190,12 +190,20 @@ func (m model) ctxLabel() (string, lipgloss.Style) {
 	if m.context == "" {
 		style = dimStyle
 	}
+	warn := false
 	if m.dangerous() && m.context != "" {
 		ctx = skull + " " + ctx
 		style = errStyle
+		warn = true
 	}
 	if m.goneReason() != "" {
 		style = errStyle
+		warn = true
+	}
+	if !warn && m.context != "" {
+		if c := m.paneStrip(m.focus); c != "" {
+			style = lipgloss.NewStyle().Foreground(c).Bold(true)
+		}
 	}
 	return ctx, style
 }

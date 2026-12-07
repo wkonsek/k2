@@ -500,3 +500,128 @@ func TestStripPaletteOnEveryTheme(t *testing.T) {
 		}
 	}
 }
+
+func headerContextLine(strip, ctx string) string {
+	for _, line := range strings.Split(strip, "\n") {
+		plain := ansi.Strip(line)
+		if strings.Contains(plain, healthMark) && strings.Contains(plain, ctx) {
+			return line
+		}
+	}
+	return ""
+}
+
+func TestHeaderContextUsesFocusedStreak(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1", "rke2-lab"})
+	m.syncTheme()
+	colors := m.contextStrips()
+	if len(colors) < 3 {
+		t.Fatalf("want streak colors, got %v", colors)
+	}
+	for _, i := range []int{0, 1, 2} {
+		m.focusPane(i)
+		m.syncTheme()
+		ctx := m.context
+		want := colors[ctx]
+		if want == "" {
+			t.Fatalf("no streak for %s", ctx)
+		}
+		strip := m.sideStrip(m.width, m.stripH())
+		line := headerContextLine(strip, ctx)
+		if line == "" {
+			t.Fatalf("bottom header missing %s:\n%s", ctx, ansi.Strip(strip))
+		}
+		if !sameColor(colorBefore(line, ctx), sgr(want)) {
+			t.Fatalf("header %s color %q want streak %q\n%s", ctx, colorBefore(line, ctx), sgr(want), line)
+		}
+		title := m.title(m.focus).render(80, lipgloss.NewStyle())
+		if !sameColor(colorBefore(title, ctx), sgr(want)) {
+			t.Fatalf("pane title %s color %q want streak %q", ctx, colorBefore(title, ctx), sgr(want))
+		}
+		dot := m.contextHealthDot()
+		if !strings.Contains(line, dot) {
+			t.Fatalf("health mark lost its own color:\n%s", line)
+		}
+	}
+}
+
+func TestHeaderContextUnchangedWithoutStrips(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m.context = "kind-dev"
+	m.syncTheme()
+	if m.contextStrips() != nil {
+		t.Fatal("single pane should not have strips")
+	}
+	_, style := m.ctxLabel()
+	if style.GetForeground() != titleStyle.GetForeground() {
+		t.Fatalf("single-pane header context %v want %v", style.GetForeground(), titleStyle.GetForeground())
+	}
+
+	cfg = testEnv(t)
+	cfg.UI.ContextStrips = false
+	m = newTestModel(t, cfg, nil)
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.syncTheme()
+	if m.contextStrips() != nil {
+		t.Fatal("strips still on when disabled")
+	}
+	_, style = m.ctxLabel()
+	if style.GetForeground() != titleStyle.GetForeground() {
+		t.Fatalf("disabled strips changed header context %v want %v", style.GetForeground(), titleStyle.GetForeground())
+	}
+}
+
+func TestHeaderContextProdKeepsWarning(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	cfg.Prod = []string{"prod-eu-1"}
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "prod-eu-1"})
+	m.focusPane(1)
+	m.syncTheme()
+	if m.contextStrips()["prod-eu-1"] == "" {
+		t.Fatal("expected a streak on the prod split")
+	}
+	ctx, style := m.ctxLabel()
+	if !strings.Contains(ctx, skull) || !strings.Contains(ctx, "prod-eu-1") {
+		t.Fatalf("prod header label %q", ctx)
+	}
+	if style.GetForeground() != errStyle.GetForeground() {
+		t.Fatalf("prod header context %v want warning %v", style.GetForeground(), errStyle.GetForeground())
+	}
+}
+
+func TestHeaderContextReadableOnLightThemes(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1", "kind-k2"})
+	for _, name := range theme.Names() {
+		pal, ok := theme.Lookup(name)
+		if !ok {
+			t.Fatalf("theme %s", name)
+		}
+		useTheme(pal)
+		m.syncTheme()
+		c := m.paneStrip(m.focus)
+		if c == "" {
+			t.Fatalf("%s: no streak for focused context", name)
+		}
+		_, style := m.ctxLabel()
+		if style.GetForeground() != c {
+			t.Fatalf("%s: header context %v want streak %v", name, style.GetForeground(), c)
+		}
+		if pal.Light && theme.Contrast(c, pal.Bg) < 2.2 {
+			t.Fatalf("%s: header streak %s contrast %.2f on %s", name, c, theme.Contrast(c, pal.Bg), pal.Bg)
+		}
+	}
+}
