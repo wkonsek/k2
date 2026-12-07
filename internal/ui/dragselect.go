@@ -272,18 +272,21 @@ func (m *model) scrollContent(delta int) int {
 		after := m.listPageStart() + m.content.Index()
 		return after - before
 	}
-	if m.stage == "logs" || m.stage == "yaml" || m.stage == "view" || m.stage == "kout" || m.stage == "describe" || m.stage == "mlogs" || m.stage == "hdiff" || m.stage == "htpl" || m.stage == "kindlog" {
-		before := m.logAt
-		m.logAt += delta
-		if m.logAt < 0 {
-			m.logAt = 0
-		}
-		if after := m.logAt; after != before {
-			return after - before
-		}
-		return 0
+	if m.viewing() {
+		before := m.viewportTop()
+		m.scroll(delta)
+		return m.viewportTop() - before
 	}
 	return 0
+}
+
+func (m model) viewportTop() int {
+	w := m.viewerWidth()
+	rows := m.textRows()
+	if m.paintsViewport() {
+		return m.viewTop(m.visualCount(w), rows)
+	}
+	return m.shownTop(m.visualLines(w), rows)
 }
 
 func absInt(n int) int {
