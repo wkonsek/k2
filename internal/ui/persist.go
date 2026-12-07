@@ -348,7 +348,7 @@ func (m *model) hydrate(sp state.Pane) paneSnap {
 		alt.stage = "fwds"
 		alt.status = "forwards"
 	case "projects":
-		header, items, err := getNamespaceItems(m.k, kc, ctx, ns, m.tableWidth())
+		header, items, err := getNamespaceItems(m.k, kc, ctx, m.tableWidth())
 		if err != nil {
 			fail(err)
 			break

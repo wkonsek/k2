@@ -224,7 +224,7 @@ func (m model) openListAs(stage, kind string, toggled bool) (tea.Model, tea.Cmd)
 				return getResourceItems(k, kc, ctx, ns, kind, width)
 			})
 		case "projects":
-			msg.header, msg.items, msg.err = getNamespaceItems(k, kc, ctx, ns, width)
+			msg.header, msg.items, msg.err = getNamespaceItems(k, kc, ctx, width)
 		}
 		return msg
 	}

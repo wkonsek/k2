@@ -130,14 +130,84 @@ func TestNamespacePickerMarksCurrent(t *testing.T) {
 	m := newTestModel(t, testEnv(t), nsCluster())
 	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
 	m = pressSettle(t, m, "n")
-	assertNamespaceTitles(t, m, "shop")
+	assertNamespaceTitles(t, m)
 
 	m.namespace = ""
 	m = settle(t, m, m.showProjects([]string{"shop", "pay"}, nil))
-	assertNamespaceTitles(t, m, "")
+	assertNamespaceTitles(t, m)
 }
 
-func assertNamespaceTitles(t *testing.T, m model, current string) {
+func TestNamespacePickerUsesRowMarkStyle(t *testing.T) {
+	trueColor(t)
+	m := newTestModel(t, testEnv(t), nsJSONCluster())
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	m = pressSettle(t, m, "n")
+	if m.canMarkRows() {
+		t.Fatal("namespace list should not enable row mark keybindings")
+	}
+	view := m.View()
+	plain := ansi.Strip(view)
+	if strings.Contains(plain, markSquare+" shop") || strings.Contains(plain, markSquare+" all namespaces") {
+		t.Fatalf("left marker in the name:\n%s", plain)
+	}
+	tint := kindBgSeq(rowMarkTint())
+	row := func(view, name string) string {
+		for _, line := range strings.Split(view, "\n") {
+			p := ansi.Strip(line)
+			if name == "all namespaces" && strings.Contains(p, "all namespaces") {
+				return line
+			}
+			if name != "all namespaces" && strings.Contains(p, name) && strings.Contains(p, "Active") {
+				return line
+			}
+		}
+		return ""
+	}
+	cursor, shop, pay := row(view, "all namespaces"), row(view, "shop"), row(view, "pay")
+	if shop == "" || pay == "" || cursor == "" {
+		t.Fatalf("missing rows:\n%s", plain)
+	}
+	if !strings.Contains(shop, tint) || !strings.Contains(ansi.Strip(shop), markSquare) {
+		t.Fatalf("active namespace is not the marked-row style:\n%s", shop)
+	}
+	if strings.Contains(pay, tint) || strings.Contains(ansi.Strip(pay), markSquare) {
+		t.Fatalf("other namespace was marked:\n%s", pay)
+	}
+	if strings.Contains(cursor, tint) {
+		t.Fatalf("cursor row used the mark tint:\n%s", cursor)
+	}
+
+	m = press(t, m, "down", "down")
+	it, ok := m.selectedItem()
+	if !ok || it.id != "shop" {
+		t.Fatalf("cursor %v %+v", ok, it)
+	}
+	view = m.View()
+	shop, pay = row(view, "shop"), row(view, "pay")
+	if strings.Contains(shop, tint) {
+		t.Fatalf("cursor on the active row should win:\n%s", shop)
+	}
+	if !strings.Contains(ansi.Strip(shop), markSquare) {
+		t.Fatal("cursor on the active row lost its mark")
+	}
+	if strings.Contains(pay, tint) {
+		t.Fatalf("unrelated row picked up the tint:\n%s", pay)
+	}
+
+	m.namespace = ""
+	m = settle(t, m, m.showProjects([]string{"shop", "pay"}, nil))
+	all := row(m.View(), "all namespaces")
+	if !strings.Contains(ansi.Strip(all), markSquare) {
+		t.Fatalf("all-namespaces row not marked:\n%s", ansi.Strip(m.View()))
+	}
+	m = press(t, m, "down")
+	all = row(m.View(), "all namespaces")
+	if !strings.Contains(all, tint) || !strings.Contains(ansi.Strip(all), markSquare) {
+		t.Fatalf("all-namespaces row lost the marked-row style:\n%s", all)
+	}
+}
+
+func assertNamespaceTitles(t *testing.T, m model) {
 	t.Helper()
 	if m.stage != "projects" {
 		t.Fatalf("stage %q", m.stage)
@@ -150,9 +220,6 @@ func assertNamespaceTitles(t *testing.T, m model, current string) {
 		want := it.id
 		if it.id == "*" {
 			want = "all namespaces"
-		}
-		if it.id == current || (it.id == "*" && current == "") {
-			want = markSquare + " " + want
 		}
 		got := it.title
 		if len(it.cells) > 0 {
@@ -171,7 +238,7 @@ func TestNamespacesCommandOpensPicker(t *testing.T) {
 	if m.stage != "projects" {
 		t.Fatalf("stage %q", m.stage)
 	}
-	assertNamespaceTitles(t, m, "shop")
+	assertNamespaceTitles(t, m)
 	ids := rowIDs(m)
 	if len(ids) < 3 || ids[0] != "*" {
 		t.Fatalf("all row should be first: %v", ids)

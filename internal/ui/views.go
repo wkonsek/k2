@@ -644,8 +644,12 @@ func (m model) rightBody(innerW int) string {
 	switch m.stage {
 	case "workpods", "res", "rbac", "xray", "helm", "helmhist", "projects":
 		m.content.SetShowTitle(false)
-		pick := m.canMarkRows()
-		m.content.SetDelegate(rowDelegate{width: innerW, marks: m.vs.marks, pick: pick})
+		marks := m.vs.marks
+		if m.stage == "projects" {
+			marks = activeNSMark(m.namespace)
+		}
+		pick := m.canMarkRows() || len(marks) > 0
+		m.content.SetDelegate(rowDelegate{width: innerW, marks: marks, pick: pick})
 		reflowList(&m.content, rowBodyWidth(pick, innerW))
 		head := dimStyle.Bold(true).Render(padVisual(clipLine(tableHeader(m.content, m.vs), rowBodyWidth(pick, innerW)), innerW))
 		if len(m.content.Items()) == 0 {

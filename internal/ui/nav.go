@@ -3,7 +3,6 @@ package ui
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"k2/internal/config"
@@ -138,7 +137,7 @@ func (m model) handleContentEnter() (tea.Model, tea.Cmd) {
 	case "projects":
 		name := it.id
 		if name == "" {
-			name = strings.TrimPrefix(it.title, markSquare+" ")
+			name = it.title
 		}
 		ctx, ns, err := m.k.UseProject(m.kubeconfig, m.context, name)
 		if err != nil {
@@ -255,20 +254,17 @@ func (m *model) resetDrill() {
 	m.vs.parent, m.vs.parentSel = "", ""
 }
 
-func namespaceName(current, name string) string {
-	if name == current {
-		return markSquare + " " + name
+func activeNSMark(ns string) map[string]bool {
+	id := "*"
+	if ns != "" {
+		id = ns
 	}
-	return name
+	return map[string]bool{id: true}
 }
 
-func namespaceTable(objs []kube.Object, current string) kube.Table {
+func namespaceTable(objs []kube.Object) kube.Table {
 	t := kube.Table{Headers: []string{"NAME", "STATUS", "AGE"}, ColorCol: 1}
-	all := "all namespaces"
-	if current == "" {
-		all = markSquare + " " + all
-	}
-	t.Rows = append(t.Rows, []string{all, "", ""})
+	t.Rows = append(t.Rows, []string{"all namespaces", "", ""})
 	t.Refs = append(t.Refs, [2]string{"", "*"})
 	t.Born = append(t.Born, time.Time{})
 	for _, o := range objs {
@@ -288,35 +284,35 @@ func namespaceTable(objs []kube.Object, current string) kube.Table {
 		if status == "" {
 			status = "-"
 		}
-		t.Rows = append(t.Rows, []string{namespaceName(current, name), status, age})
+		t.Rows = append(t.Rows, []string{name, status, age})
 		t.Refs = append(t.Refs, [2]string{"", name})
 		t.Born = append(t.Born, born)
 	}
 	return t
 }
 
-func packNamespaceItems(objs []kube.Object, current string, width int) (string, []list.Item) {
-	header, items, _ := packKube(namespaceTable(objs, current), width, "cluster")
+func packNamespaceItems(objs []kube.Object, width int) (string, []list.Item) {
+	header, items, _ := packKube(namespaceTable(objs), width, "cluster")
 	return header, items
 }
 
-func namespaceItems(projects []string, current string) []list.Item {
+func namespaceItems(projects []string) []list.Item {
 	var objs []kube.Object
 	for _, name := range projects {
 		var o kube.Object
 		o.Metadata.Name = name
 		objs = append(objs, o)
 	}
-	_, items := packNamespaceItems(objs, current, 80)
+	_, items := packNamespaceItems(objs, 80)
 	return items
 }
 
-func getNamespaceItems(k kube.Client, kubeconfig, context, current string, width int) (string, []list.Item, error) {
+func getNamespaceItems(k kube.Client, kubeconfig, context string, width int) (string, []list.Item, error) {
 	objs, err := k.Namespaces(kubeconfig, context)
 	if err != nil {
 		return "", nil, err
 	}
-	header, items := packNamespaceItems(objs, current, width)
+	header, items := packNamespaceItems(objs, width)
 	return header, items, nil
 }
 
@@ -347,7 +343,7 @@ func (m *model) showProjects(projects []string, err error) tea.Cmd {
 		o.Metadata.Name = name
 		objs = append(objs, o)
 	}
-	header, items := packNamespaceItems(objs, m.namespace, m.tableWidth())
+	header, items := packNamespaceItems(objs, m.tableWidth())
 	return m.showProjectList(header, items, err)
 }
 
