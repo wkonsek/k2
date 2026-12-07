@@ -334,7 +334,7 @@ After the prefix, `" % c & , n p o ; z x`, the arrows and `1`-`9` mean
 what they mean in tmux. k2 also has `h` (split down), `v` (split right),
 `t` (new tab) and `w` (close tab).
 
-- Splits nest up to 4 panes per tab (`max_panes`).
+- Splits nest up to 8 panes per tab (`max_panes`).
 - `ctrl+arrows` or the prefix plus arrows move to the nearest pane; more
   arrows within 1 s keep moving.
 - `ctrl+a o` cycles panes, `ctrl+a ;` jumps back, `ctrl+a z` or `Z` zooms.

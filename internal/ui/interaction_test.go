@@ -137,6 +137,7 @@ func TestConfirmClosePaneYesNo(t *testing.T) {
 
 func TestPaneSwitching(t *testing.T) {
 	cfg := testEnv(t)
+	cfg.MaxPanes = 4
 	tm := start(t, newTestModel(t, cfg, nil))
 	send(t, tm, "ctrl+a", "h", "ctrl+a", "h", "ctrl+a", "h", "ctrl+a", "h")
 	waitFor(t, tm, "4 home")

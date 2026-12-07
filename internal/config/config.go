@@ -201,7 +201,7 @@ type Config struct {
 func Default() Config {
 	return Config{
 		Theme:         "matrix-reloaded",
-		MaxPanes:      4,
+		MaxPanes:      8,
 		StateDir:      DefaultDir(),
 		KubectlOutput: "default",
 		Aliases:       map[string]string{},

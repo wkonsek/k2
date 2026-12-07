@@ -26,7 +26,9 @@ func tabbed(t *testing.T, prod ...string) model {
 }
 
 func TestNewTabInheritsTargetAndShowsBar(t *testing.T) {
-	m := newTestModel(t, testEnv(t), nil)
+	cfg := testEnv(t)
+	cfg.MaxPanes = 4
+	m := newTestModel(t, cfg, nil)
 	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
 	if strings.Contains(ansi.Strip(m.View()), " 1 kind-dev ") {
 		t.Fatal("tab bar shown with one tab (ui.tabbar auto)")
