@@ -222,6 +222,16 @@ func (t *Term) Text(s string) {
 	}
 }
 
+func (t *Term) Paste(s string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || s == "" {
+		return false
+	}
+	t.emu.Paste(s)
+	return true
+}
+
 const (
 	mouseX10 uint32 = 1 << iota
 	mouse1000

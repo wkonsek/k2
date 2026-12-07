@@ -802,7 +802,7 @@ the program except `ctrl+arrows` and the prefix (`Z` or `ctrl+a z` zooms,
 (editor, pod shell, or `~` term) has turned on mouse reporting, drag,
 click and wheel go to it — vim with `mouse=a` selects text like it does
 in a normal terminal. Otherwise a drag still copies the pane interior
-(no frames or neighbouring panes). Dragging past the top or bottom, or
+(no frames or neighbouring panes), right-click pastes the clipboard, and middle-click pastes the primary selection. Dragging past the top or bottom, or
 the mouse wheel, scrolls so a longer log can be copied. The editor
 follows splits and resizes. When the pane is zoomed (`Z`) or is the only
 pane, it uses the whole terminal with no k2 frames. Cluster edit opens a

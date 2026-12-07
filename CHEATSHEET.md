@@ -669,7 +669,7 @@ the jump keys.
 
 The editor stays in the pane when the screen is split. `editor.command` picks it (`vi` by default; `nvim -u NONE` is fine). If that binary is missing, k2 tries `vim`, then `nano`, and says so on the status line. When the pane is zoomed (`Z`) or is the only pane, it uses the full terminal with no k2 frames. `ui.editor_inline: false` always opens it as a fullscreen process.
 
-If the program in the pane (editor, pod shell, or `~` term) has turned on mouse reporting, drag, click and wheel go to it — vim with `mouse=a` selects text like it does in a normal terminal. Otherwise a drag still copies the pane interior (no frames). Dragging past the top or bottom (or the mouse wheel) scrolls and keeps that selection.
+If the program in the pane (editor, pod shell, or `~` term) has turned on mouse reporting, drag, click and wheel go to it — vim with `mouse=a` selects text like it does in a normal terminal. Otherwise a drag still copies the pane interior (no frames), right-click pastes the clipboard, and middle-click pastes the primary selection. Dragging past the top or bottom (or the mouse wheel) scrolls and keeps that selection.
 
 
 | Key | Config | What it does |

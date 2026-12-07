@@ -326,6 +326,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.setKustCount(msg), nil
 	case clipDoneMsg:
 		return m.applyClip(msg)
+	case termPasteMsg:
+		return m.applyTermPaste(msg)
 	case prefixTimeoutMsg:
 		return m.endPrefix(msg), nil
 	case repeatTimeoutMsg:

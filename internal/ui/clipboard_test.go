@@ -162,3 +162,75 @@ func TestCopyToastNamesMethod(t *testing.T) {
 		t.Fatalf("failure toast %q", m.toast.text)
 	}
 }
+
+func fakePaste(t *testing.T, clip, primary map[string]string) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"wl-paste", "xclip", "xsel"} {
+		clipText, hasClip := clip[name]
+		primText, hasPrim := primary[name]
+		if !hasClip && !hasPrim {
+			continue
+		}
+		var b strings.Builder
+		b.WriteString("#!/bin/sh\nprim=0\n")
+		switch name {
+		case "wl-paste":
+			b.WriteString(`case " $* " in *" --primary "*) prim=1 ;; esac
+`)
+		case "xclip":
+			b.WriteString(`case " $* " in *" primary "*) prim=1 ;; esac
+`)
+		default:
+			b.WriteString(`case " $* " in *" --primary "*) prim=1 ;; esac
+`)
+		}
+		b.WriteString("if [ \"$prim\" = 1 ]; then\n")
+		if hasPrim {
+			b.WriteString("printf '%s' '" + primText + "'\nexit 0\n")
+		} else {
+			b.WriteString("exit 1\n")
+		}
+		b.WriteString("fi\n")
+		if hasClip {
+			b.WriteString("printf '%s' '" + clipText + "'\nexit 0\n")
+		} else {
+			b.WriteString("exit 1\n")
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(b.String()), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"wl-paste", "xclip", "xsel", "wl-copy"} {
+		for _, sys := range []string{"/bin", "/usr/bin"} {
+			if _, err := os.Stat(filepath.Join(sys, name)); err == nil {
+				t.Skipf("a real %s is installed in %s; the fake PATH cannot hide it", name, sys)
+			}
+		}
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+}
+
+func TestReadClipboardAutoAndPrimaryFallback(t *testing.T) {
+	fakePaste(t, map[string]string{"wl-paste": "clip-text"}, map[string]string{})
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	t.Setenv("DISPLAY", "")
+	text, method, err := readFromClipboard(realClipEnv(), "auto", "clipboard")
+	if err != nil || method != "wl-paste" || text != "clip-text" {
+		t.Fatalf("clipboard: %q %q %v", text, method, err)
+	}
+	text, method, err = readFromClipboard(realClipEnv(), "auto", "primary")
+	if err != nil || method != "wl-paste" || text != "clip-text" {
+		t.Fatalf("primary fallback: %q %q %v", text, method, err)
+	}
+}
+
+func TestReadClipboardPrimary(t *testing.T) {
+	fakePaste(t, map[string]string{"wl-paste": "clip-text"}, map[string]string{"wl-paste": "prim-text"})
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	t.Setenv("DISPLAY", "")
+	text, method, err := readFromClipboard(realClipEnv(), "wl-copy", "primary")
+	if err != nil || method != "wl-paste" || text != "prim-text" {
+		t.Fatalf("primary: %q %q %v", text, method, err)
+	}
+}

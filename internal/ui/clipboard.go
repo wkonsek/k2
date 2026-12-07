@@ -11,6 +11,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"k2/internal/paneterm"
 )
 
 const clipTimeout = 3 * time.Second
@@ -33,11 +35,12 @@ type clipEnv struct {
 	getenv   func(string) string
 	lookPath func(string) (string, error)
 	run      func(path string, args []string, stdin string) error
+	output   func(path string, args []string) (string, error)
 	writeTTY func(seq string) error
 }
 
 func realClipEnv() clipEnv {
-	return clipEnv{getenv: os.Getenv, lookPath: exec.LookPath, run: runClipTool, writeTTY: clipboardWrite}
+	return clipEnv{getenv: os.Getenv, lookPath: exec.LookPath, run: runClipTool, output: readClipTool, writeTTY: clipboardWrite}
 }
 
 func copyToClipboard(env clipEnv, mode, text string) (string, error) {
@@ -138,6 +141,187 @@ func runClipTool(path string, args []string, stdin string) error {
 		return err
 	}
 	return nil
+}
+
+type pasteTool struct {
+	copyName string
+	paste    string
+	clipArgs []string
+	primArgs []string
+	env      string
+}
+
+var pasteTools = []pasteTool{
+	{copyName: "wl-copy", paste: "wl-paste", clipArgs: nil, primArgs: []string{"--primary"}, env: "WAYLAND_DISPLAY"},
+	{copyName: "xclip", paste: "xclip", clipArgs: []string{"-selection", "clipboard", "-out"}, primArgs: []string{"-selection", "primary", "-out"}, env: "DISPLAY"},
+	{copyName: "xsel", paste: "xsel", clipArgs: []string{"--clipboard", "--output"}, primArgs: []string{"--primary", "--output"}, env: "DISPLAY"},
+}
+
+func readClipTool(path string, args []string) (string, error) {
+	errFile, err := os.CreateTemp("", "k2-clip-*.err")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(errFile.Name())
+	defer errFile.Close()
+	cmd := exec.Command(path, args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = errFile
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err = <-done:
+	case <-time.After(clipTimeout):
+		_ = cmd.Process.Kill()
+		<-done
+		return "", errors.New("timed out")
+	}
+	if err != nil {
+		msg, _ := os.ReadFile(errFile.Name())
+		if text := strings.TrimSpace(string(bytes.ToValidUTF8(msg, nil))); text != "" {
+			return "", errors.New(text)
+		}
+		return "", err
+	}
+	return string(bytes.ToValidUTF8(out.Bytes(), nil)), nil
+}
+
+func readFromClipboard(env clipEnv, mode, sel string) (text, method string, err error) {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == "" {
+		mode = "auto"
+	}
+	if mode == methodOSC52 {
+		text, method, err = readPasteTools(env, "auto", sel)
+		if err == nil {
+			return text, method, nil
+		}
+		return "", methodOSC52, fmt.Errorf("clipboard is not readable (ui.clipboard: osc52)")
+	}
+	return readPasteTools(env, mode, sel)
+}
+
+func readPasteTools(env clipEnv, mode, sel string) (text, method string, err error) {
+	text, method, err = readPasteSel(env, mode, sel)
+	if sel == "primary" && (err != nil || text == "") {
+		t, m, e := readPasteSel(env, mode, "clipboard")
+		if e == nil && t != "" {
+			return t, m, nil
+		}
+		if err == nil && e != nil {
+			return text, method, err
+		}
+	}
+	return text, method, err
+}
+
+func readPasteSel(env clipEnv, mode, sel string) (string, string, error) {
+	var last string
+	var errs []string
+	for _, t := range pasteTools {
+		if mode != "auto" && t.copyName != mode {
+			continue
+		}
+		if mode == "auto" && env.getenv(t.env) == "" {
+			continue
+		}
+		path, err := env.lookPath(t.paste)
+		if err != nil {
+			if mode != "auto" {
+				return t.paste, t.paste, fmt.Errorf("%s is not installed (ui.clipboard: %s)", t.paste, mode)
+			}
+			continue
+		}
+		args := t.clipArgs
+		if sel == "primary" {
+			args = t.primArgs
+		}
+		text, err := env.output(path, args)
+		if err != nil {
+			errs = append(errs, t.paste+": "+err.Error())
+			last = t.paste
+			if mode != "auto" {
+				return t.paste, t.paste, fmt.Errorf("%s: %w", t.paste, err)
+			}
+			continue
+		}
+		return text, t.paste, nil
+	}
+	if mode != "auto" && mode != "wl-copy" && mode != "xclip" && mode != "xsel" {
+		return "", "", fmt.Errorf("unknown ui.clipboard %q", mode)
+	}
+	if len(errs) > 0 {
+		return "", last, errors.New(strings.Join(errs, "; "))
+	}
+	return "", "", errors.New("no clipboard tool")
+}
+
+var readClipboard = func(mode, sel string) (string, string, error) {
+	return readFromClipboard(realClipEnv(), mode, sel)
+}
+
+type termPasteMsg struct {
+	t      *paneterm.Term
+	text   string
+	method string
+	sel    string
+	err    error
+}
+
+func (m model) pasteToTerm(sel string) tea.Cmd {
+	if !m.ed.live() || m.ed.t == nil {
+		return nil
+	}
+	term := m.ed.t
+	mode := m.cfg.UI.Clipboard
+	return func() tea.Msg {
+		text, method, err := readClipboard(mode, sel)
+		return termPasteMsg{t: term, text: text, method: method, sel: sel, err: err}
+	}
+}
+
+func (m model) applyTermPaste(msg termPasteMsg) (model, tea.Cmd) {
+	if msg.err != nil {
+		m.status = "paste failed: " + m.errLineGlobal(msg.err)
+		return m, m.notify(toneErr, m.status)
+	}
+	if msg.text == "" {
+		m.status = "clipboard is empty"
+		return m, nil
+	}
+	if !m.ed.live() || m.ed.t == nil || m.ed.t != msg.t {
+		return m, nil
+	}
+	if !m.ed.t.Paste(msg.text) {
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m model) termPasteClick(msg tea.MouseMsg) tea.Cmd {
+	if !m.ed.live() || m.ed.t == nil || m.ed.t.MouseOn() {
+		return nil
+	}
+	if msg.Action != tea.MouseActionPress {
+		return nil
+	}
+	if msg.Button != tea.MouseButtonRight && msg.Button != tea.MouseButtonMiddle {
+		return nil
+	}
+	ox, oy, w, h := m.termOrigin()
+	x, y := msg.X-ox, msg.Y-oy
+	if x < 0 || y < 0 || x >= w || y >= h {
+		return nil
+	}
+	sel := "clipboard"
+	if msg.Button == tea.MouseButtonMiddle {
+		sel = "primary"
+	}
+	return m.pasteToTerm(sel)
 }
 
 var clipboardWrite = func(seq string) error {

@@ -239,3 +239,61 @@ func TestMouseModeDisable(t *testing.T) {
 		t.Fatal("sent after modes off")
 	}
 }
+
+func startInputChild(t *testing.T, seq string) (term *Term, out string) {
+	t.Helper()
+	dir := t.TempDir()
+	out, ready, sh := filepath.Join(dir, "in"), filepath.Join(dir, "ready"), filepath.Join(dir, "run.sh")
+	body := "#!/bin/sh\nstty raw -echo\nprintf '" + seq + "'\necho >'" + ready + `'
+python3 -c 'import sys; p=sys.argv[1]; b=b""
+while not b.endswith(b"#"):
+    c=sys.stdin.buffer.read(1)
+    if not c:
+        break
+    b+=c
+open(p,"wb").write(b)' '` + out + "'\n"
+	if err := os.WriteFile(sh, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	term, err = Start("p1", exec.Command("sh", sh), 40, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFile(t, ready)
+	time.Sleep(20 * time.Millisecond)
+	return term, out
+}
+
+func TestPasteBracketed(t *testing.T) {
+	term, out := startInputChild(t, "\\033[?2004h")
+	if !term.Paste("hello\nthere") {
+		t.Fatal("paste not sent")
+	}
+	term.Text("#")
+	waitExit(t, term)
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\x1b[200~hello\nthere\x1b[201~#"
+	if string(got) != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestPastePlain(t *testing.T) {
+	term, out := startInputChild(t, "")
+	if !term.Paste("abc") {
+		t.Fatal("paste not sent")
+	}
+	term.Text("#")
+	waitExit(t, term)
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "abc#" {
+		t.Fatalf("got %q", got)
+	}
+}

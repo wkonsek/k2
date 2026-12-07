@@ -616,3 +616,170 @@ func TestForwardMouseToInlineEditor(t *testing.T) {
 		t.Fatalf("forwarded %q", got)
 	}
 }
+
+func TestRightClickPastesWhenMouseOff(t *testing.T) {
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+	script := "stty raw -echo; echo >" + ready + `; python3 -c 'import sys; p=sys.argv[1]; b=b""
+while not b.endswith(b"#"):
+    c=sys.stdin.buffer.read(1)
+    if not c:
+        break
+    b+=c
+open(p,"wb").write(b)' ` + out
+	m := newTestModel(t, testEnv(t), nil)
+	h := newEdHarness(t, m)
+	next, cmd := h.m.runEditor("shell", "term", "term", "", func() *exec.Cmd { return exec.Command("sh", "-c", script) }, nil)
+	h.m = next.(model)
+	h.run(cmd)
+	if !h.m.ed.live() {
+		t.Fatalf("no editor: %s", h.m.status)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if h.m.ed.t.MouseOn() {
+		t.Fatal("mouse should be off")
+	}
+	old := readClipboard
+	t.Cleanup(func() { readClipboard = old })
+	readClipboard = func(mode, sel string) (string, string, error) {
+		if sel != "clipboard" {
+			t.Fatalf("sel %s", sel)
+		}
+		return "hello", "wl-paste", nil
+	}
+	ox, oy, _, _ := h.m.termOrigin()
+	next, cmd = h.m.handleMouse(tea.MouseMsg{X: ox + 1, Y: oy + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonRight})
+	h.m = next.(model)
+	if cmd == nil {
+		t.Fatal("right-click did not paste")
+	}
+	next, cmd = h.m.Update(cmd())
+	h.m = next.(model)
+	h.run(cmd)
+	h.m.ed.t.Text("#")
+	h.pump(func() bool { return !h.m.ed.live() || h.m.ed.t.Exited() }, "term to read the paste")
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "hello#" {
+		t.Fatalf("pasted %q", got)
+	}
+}
+
+func TestMiddleClickReadsPrimary(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	h := newEdHarness(t, m)
+	startCat(t, h)
+	old := readClipboard
+	t.Cleanup(func() { readClipboard = old })
+	var gotSel string
+	readClipboard = func(mode, sel string) (string, string, error) {
+		gotSel = sel
+		return "x", "wl-paste", nil
+	}
+	ox, oy, _, _ := h.m.termOrigin()
+	_, cmd := h.m.handleMouse(tea.MouseMsg{X: ox + 1, Y: oy + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonMiddle})
+	if cmd == nil {
+		t.Fatal("middle-click did not paste")
+	}
+	_ = cmd()
+	if gotSel != "primary" {
+		t.Fatalf("sel %q", gotSel)
+	}
+}
+
+func TestRightClickForwardsWhenMouseOn(t *testing.T) {
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+	script := "stty raw -echo; printf '\\033[?1000h\\033[?1006h'; echo >" + ready + `; python3 -c 'import sys; p=sys.argv[1]; b=b""
+while not b.endswith(b"#"):
+    c=sys.stdin.buffer.read(1)
+    if not c:
+        break
+    b+=c
+open(p,"wb").write(b)' ` + out
+	m := newTestModel(t, testEnv(t), nil)
+	h := newEdHarness(t, m)
+	next, cmd := h.m.runEditor("vim", "vim notes", "notes", "", func() *exec.Cmd { return exec.Command("sh", "-c", script) }, nil)
+	h.m = next.(model)
+	h.run(cmd)
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.m.ed.live() && h.m.ed.t.MouseOn() {
+			if _, err := os.Stat(ready); err == nil {
+				break
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !h.m.ed.t.MouseOn() {
+		t.Fatal("mouse not on")
+	}
+	old := readClipboard
+	t.Cleanup(func() { readClipboard = old })
+	readClipboard = func(mode, sel string) (string, string, error) {
+		t.Fatal("pasted while mouse reporting is on")
+		return "", "", nil
+	}
+	ox, oy, _, _ := h.m.termOrigin()
+	next, cmd = h.m.handleMouse(tea.MouseMsg{X: ox + 2, Y: oy + 2, Action: tea.MouseActionPress, Button: tea.MouseButtonRight})
+	h.m = next.(model)
+	if cmd != nil {
+		if _, ok := cmd().(termPasteMsg); ok {
+			t.Fatal("right-click pasted instead of forwarding")
+		}
+	}
+	h.m.ed.t.Text("#")
+	h.pump(func() bool { return !h.m.ed.live() || h.m.ed.t.Exited() }, "term to exit")
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), "\x1b[<2;") {
+		t.Fatalf("right-click was not forwarded: %q", got)
+	}
+}
+
+func TestRightClickOtherPaneFocusesOnly(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	h := newEdHarness(t, m)
+	next, cmd := h.m.split(true)
+	h.m = next.(model)
+	if cmd != nil {
+		h.run(cmd)
+	}
+	startCat(t, h)
+	oldFocus := h.m.logID
+	old := readClipboard
+	t.Cleanup(func() { readClipboard = old })
+	readClipboard = func(mode, sel string) (string, string, error) {
+		t.Fatal("pasted into a non-focused pane")
+		return "", "", nil
+	}
+	var other string
+	for id := range h.m.paneHitRects() {
+		if id != oldFocus {
+			other = id
+			break
+		}
+	}
+	if other == "" {
+		t.Fatal("no other pane")
+	}
+	r := h.m.paneHitRects()[other]
+	next, cmd = h.m.handleMouse(tea.MouseMsg{X: r.X + 1, Y: r.Y + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonRight})
+	h.m = next.(model)
+	if cmd != nil {
+		t.Fatal("right-click on the other pane should only focus")
+	}
+	if h.m.logID != other {
+		t.Fatalf("focus %s want %s", h.m.logID, other)
+	}
+}

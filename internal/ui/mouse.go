@@ -47,14 +47,19 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.sel.drag {
 		return m.textDrag(msg)
 	}
-	if m.cfg.Mouse.FocusOnClick && msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress && !m.dialogActive() && !m.pfOn {
+	if m.cfg.Mouse.FocusOnClick && msg.Action == tea.MouseActionPress && !m.dialogActive() && !m.pfOn {
 		if id, ok := m.paneAt(msg.X, msg.Y); ok && id != m.logID {
-			m.focusID(id)
-			return m, nil
+			if msg.Button == tea.MouseButtonLeft || msg.Button == tea.MouseButtonRight || msg.Button == tea.MouseButtonMiddle {
+				m.focusID(id)
+				return m, nil
+			}
 		}
 	}
 	if m.forwardTermMouse(msg) {
 		return m, nil
+	}
+	if cmd := m.termPasteClick(msg); cmd != nil {
+		return m, cmd
 	}
 	if m.ed != nil && m.ed.live() && m.ed.kind == "shell" && !m.ed.t.AltScreen() {
 		return m.shellWheel(msg)
