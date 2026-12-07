@@ -813,7 +813,11 @@ func (m model) paneBlock(i, width, h int) string {
 	}
 	hot, active := m.paneHot(i), i == m.focus
 	label, badge := m.paneWatchTitle(i, width, borderStyle(active, hot))
-	return drawBoxWith(m.frameGlyphs(active), body, width, h, active, label, foot, hot, badge, m.paneStrip(i), m.streakHighlightAt())
+	hi := -1
+	if i == m.focus {
+		hi = m.streakHighlightAt()
+	}
+	return drawBoxWith(m.frameGlyphs(active), body, width, h, active, label, foot, hot, badge, m.paneStrip(i), hi)
 }
 
 type boxGlyphs struct{ tl, tr, bl, br, h, v string }

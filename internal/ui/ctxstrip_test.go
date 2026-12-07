@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"k2/internal/config"
 	"k2/internal/theme"
@@ -271,20 +272,17 @@ func TestContextStripShimmerUsesAnimTick(t *testing.T) {
 		t.Fatal("no highlight before the first tick")
 	}
 	for i := 1; i <= streakCells; i++ {
-		m.twinkle = i
+		m.shimmer = i
 		if got := m.streakHighlightAt(); got != i-1 {
 			t.Fatalf("tick %d: highlight at %d, want %d", i, got, i-1)
 		}
 	}
-	for i := streakCells + 1; i <= streakCells+streakPause; i++ {
-		m.twinkle = i
-		if got := m.streakHighlightAt(); got != -1 {
-			t.Fatalf("pause tick %d: highlight at %d", i, got)
-		}
-	}
-	m.twinkle = streakCells + streakPause + 1
+	m.shimmer = streakCells + 1
 	if m.streakHighlightAt() != 0 {
-		t.Fatal("did not restart after the pause")
+		t.Fatal("did not loop back to the first cell")
+	}
+	if shimmerStep < 650*time.Millisecond || shimmerStep > 750*time.Millisecond {
+		t.Fatalf("shimmer step %s, want about 700ms", shimmerStep)
 	}
 	m.cfg.UI.ContextStripShimmer = false
 	if m.streakHighlightAt() != -1 {
@@ -294,6 +292,32 @@ func TestContextStripShimmerUsesAnimTick(t *testing.T) {
 	m.cfg.UI.Animations = false
 	if m.streakHighlightAt() != -1 || m.animTickOn() {
 		t.Fatal("animations off should stop the tick and the shimmer")
+	}
+}
+
+func TestShimmerOnlyOnFocusedPane(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.syncTheme()
+	m.shimmer = 1
+	view := m.View()
+	colors := m.contextStrips()
+	focusCtx := m.paneCtx(m.focus)
+	var other string
+	for ctx := range colors {
+		if ctx != focusCtx {
+			other = ctx
+			break
+		}
+	}
+	if !strings.Contains(topOf(view, focusCtx), formatStreak(colors[focusCtx], 0, true)) {
+		t.Fatalf("focused pane %s should shimmer:\n%s", focusCtx, ansi.Strip(topOf(view, focusCtx)))
+	}
+	if !strings.Contains(topOf(view, other), formatStreak(colors[other], -1, true)) || strings.Contains(topOf(view, other), formatStreak(colors[other], 0, true)) {
+		t.Fatalf("unfocused pane %s should stay static:\n%s", other, ansi.Strip(topOf(view, other)))
 	}
 }
 

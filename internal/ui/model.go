@@ -376,6 +376,9 @@ type model struct {
 	twinkle            int
 	twinkleSeq         int
 	twinkleAt          time.Time
+	shimmer            int
+	shimmerSeq         int
+	shimmerAt          time.Time
 	toast              toast
 	toastSeq           int
 	cfgNote            bool

@@ -267,7 +267,7 @@ re-colors live as you move between panes. When a tab shows two or more
 contexts, each pane also gets a short fading streak of ■ (the same mark used in the forwards list) on the top border, just after the title.
 Panes on the same context share a color; the colors come from the active
 theme's palette (not from each context's own theme) and stay put as you
-move focus. The context name in the title uses the same color. `ui.context_strips` turns this off (`true` by default). A brighter cell sweeps along the streak and leaves each cell as it was, then pauses and repeats (`ui.context_strip_shimmer`, on by default; it uses the same animation tick as the logo).
+move focus. The context name in the title uses the same color. `ui.context_strips` turns this off (`true` by default). A brighter cell sweeps along the focused pane's streak and loops without a pause (`ui.context_strip_shimmer`, on by default).
 
 ![context themes and the production confirmation](docs/demo/prod-safety.gif)
 
@@ -971,7 +971,7 @@ ui:
   active_border: thick      # focused pane: thick (default) | normal | double
   dim_inactive: true        # mute the other panes' borders and titles (default false)
   context_strips: true      # a fading ■ streak after the pane title, and the context name in the same color, when the tab shows 2+ contexts
-  context_strip_shimmer: true  # a highlight sweeps across those streaks
+  context_strip_shimmer: true  # a highlight sweeps the focused pane's streak in a loop
   logo: wordmark             # wordmark (default) | mountain
   logo_title_color: green   # logo color: green | accent
   logo_twinkle: true        # wordmark twinkles, mountain sweeps from the base up to the peak; false keeps it still
@@ -996,8 +996,8 @@ ui:
   the same context share a color. The colors come from the active theme,
   so they stay consistent as you move, and they are not the colors of
   each context's own theme. `ui.context_strip_shimmer` (on by default)
-  sends a brighter cell along the streak, then pauses and repeats, on
-  the same tick as the logo twinkle.
+  sends a brighter cell along the focused pane's streak and loops
+  without a pause.
 - The sidebar leads with the logo and `kubectl, elevated`, then the
   focused context with a health hexagon, the kubeconfig path and the
   namespace, then the actions as accent key chips with dim labels, one

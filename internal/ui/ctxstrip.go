@@ -14,10 +14,7 @@ import (
 
 const streakW = 10
 
-const (
-	streakCells = 7
-	streakPause = 5
-)
+const streakCells = 7
 
 func (m model) paneCtx(i int) string {
 	if i != m.focus && i < len(m.panes) {
@@ -210,15 +207,15 @@ func (m model) streakShimmerOn() bool {
 	return m.cfg.UI.Animations && m.cfg.UI.ContextStrips && m.cfg.UI.ContextStripShimmer
 }
 
+func (m model) shimmerOn() bool {
+	return m.streakShimmerOn() && !m.zoom && len(m.contextStrips()) >= 2
+}
+
 func (m model) streakHighlightAt() int {
-	if !m.streakShimmerOn() || m.twinkle <= 0 {
+	if !m.shimmerOn() || m.shimmer <= 0 {
 		return -1
 	}
-	pos := (m.twinkle - 1) % (streakCells + streakPause)
-	if pos >= streakCells {
-		return -1
-	}
-	return pos
+	return (m.shimmer - 1) % streakCells
 }
 
 func contextStreak(base lipgloss.Color, hi int) string {

@@ -21,6 +21,7 @@ const (
 	twinklePeriod = 13
 	twinkleStride = 5
 	twinkleStep   = time.Second
+	shimmerStep   = 700 * time.Millisecond
 )
 
 type twinkleMsg struct{ seq int }
@@ -71,6 +72,34 @@ func (m *model) twinkleStart() tea.Cmd {
 	m.twinkleSeq++
 	m.twinkleAt = now()
 	return twinkleTick(m.twinkleSeq, m.twinkleEvery())
+}
+
+func shimmerTick(seq int, d time.Duration) tea.Cmd {
+	return tea.Tick(d, func(time.Time) tea.Msg { return shimmerMsg{seq} })
+}
+
+type shimmerMsg struct{ seq int }
+
+func (m *model) shimmerStep(msg shimmerMsg) tea.Cmd {
+	if msg.seq != m.shimmerSeq {
+		return nil
+	}
+	if !m.shimmerOn() {
+		m.shimmerAt = time.Time{}
+		return nil
+	}
+	m.shimmer++
+	m.shimmerAt = now()
+	return shimmerTick(m.shimmerSeq, shimmerStep)
+}
+
+func (m *model) shimmerStart() tea.Cmd {
+	if now().Sub(m.shimmerAt) < shimmerStep || !m.shimmerOn() {
+		return nil
+	}
+	m.shimmerSeq++
+	m.shimmerAt = now()
+	return shimmerTick(m.shimmerSeq, shimmerStep)
 }
 
 func parseHex(s string) (r, g, b int, ok bool) {
