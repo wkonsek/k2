@@ -366,14 +366,35 @@ func taglineRows(text string, inner int) []string {
 }
 
 func logoBase(color string) lipgloss.Color {
+	return logoBaseTint(color, "")
+}
+
+func logoBaseTint(color string, streak lipgloss.Color) lipgloss.Color {
 	if color == "accent" {
 		return th.Accent
+	}
+	if color == "context" && streak != "" {
+		return streak
 	}
 	return th.OK
 }
 
 func logoTitle(color string) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(logoBase(color)).Bold(true)
+	return logoTitleTint(color, "")
+}
+
+func logoTitleTint(color string, streak lipgloss.Color) lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(logoBaseTint(color, streak)).Bold(true)
+}
+
+func (m model) logoStreakColor() lipgloss.Color {
+	if m.cfg.UI.LogoTitleColor != "context" {
+		return ""
+	}
+	if m.context == "" || m.dangerous() || m.goneReason() != "" {
+		return ""
+	}
+	return m.paneStrip(m.focus)
 }
 
 var wordmark = []string{"█ ▄ ▀█", "█▀▄ █▄"}
@@ -429,10 +450,14 @@ func brandRows(cfg config.UI, inner int, big bool) []string {
 }
 
 func brandRowsLocked(cfg config.UI, inner int, big, lock bool, frame int) []string {
-	style := logoTitle(cfg.LogoTitleColor)
+	return brandRowsTint(cfg, inner, big, lock, frame, "")
+}
+
+func brandRowsTint(cfg config.UI, inner int, big, lock bool, frame int, streak lipgloss.Color) []string {
+	style := logoTitleTint(cfg.LogoTitleColor, streak)
 	var rows []string
 	if big && ansi.StringWidth(wordmark[0]) <= inner {
-		rows = append(rows, paintWordmark(style, logoBase(cfg.LogoTitleColor), th.Bright, frame)...)
+		rows = append(rows, paintWordmark(style, logoBaseTint(cfg.LogoTitleColor, streak), th.Bright, frame)...)
 	} else {
 		rows = append(rows, style.Render("k2"))
 	}
@@ -636,6 +661,10 @@ func decorateReadOnly(rows []string, on bool, inner int) []string {
 }
 
 func mountainRows(cfg config.UI, inner int, lock bool, frame int) []string {
+	return mountainRowsTint(cfg, inner, lock, frame, "")
+}
+
+func mountainRowsTint(cfg config.UI, inner int, lock bool, frame int, streak lipgloss.Color) []string {
 	var rows []string
 	for i := range mountain {
 		row := paintMountain(i, frame)
@@ -644,7 +673,7 @@ func mountainRows(cfg config.UI, inner int, lock bool, frame int) []string {
 		}
 		rows = append(rows, row)
 	}
-	rows = append(rows, logoTitle(cfg.LogoTitleColor).Render("k2"))
+	rows = append(rows, logoTitleTint(cfg.LogoTitleColor, streak).Render("k2"))
 	for _, t := range taglineRows(tagline, max(inner, 1)) {
 		rows = append(rows, dimStyle.Render(t))
 	}
@@ -652,8 +681,12 @@ func mountainRows(cfg config.UI, inner int, lock bool, frame int) []string {
 }
 
 func logoRows(cfg config.UI, inner, room int, big, lock bool, frame int) []string {
+	return logoRowsTint(cfg, inner, room, big, lock, frame, "")
+}
+
+func logoRowsTint(cfg config.UI, inner, room int, big, lock bool, frame int, streak lipgloss.Color) []string {
 	if cfg.Logo == "mountain" && mountainWidth() <= inner {
-		if rows := mountainRows(cfg, inner, lock, frame); len(rows) <= room {
+		if rows := mountainRowsTint(cfg, inner, lock, frame, streak); len(rows) <= room {
 			return rows
 		}
 		var art []string
@@ -668,12 +701,13 @@ func logoRows(cfg config.UI, inner, room int, big, lock bool, frame int) []strin
 			return rows
 		}
 	}
-	return brandRowsLocked(cfg, inner, big, lock, frame)
+	return brandRowsTint(cfg, inner, big, lock, frame, streak)
 }
 
 func (m model) mark(inner, level int) string {
+	streak := m.logoStreakColor()
 	if level >= 2 && m.cfg.UI.Logo == "mountain" && mountainWidth() <= inner {
-		return strings.Join(mountainRows(m.cfg.UI, inner, m.readOnly, m.logoFrame()), "\n") + "\n\n"
+		return strings.Join(mountainRowsTint(m.cfg.UI, inner, m.readOnly, m.logoFrame(), streak), "\n") + "\n\n"
 	}
-	return strings.Join(brandRowsLocked(m.cfg.UI, inner, level >= 1, m.readOnly, m.logoFrame()), "\n") + "\n\n"
+	return strings.Join(brandRowsTint(m.cfg.UI, inner, level >= 1, m.readOnly, m.logoFrame(), streak), "\n") + "\n\n"
 }

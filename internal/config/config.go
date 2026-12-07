@@ -154,7 +154,7 @@ var FrameStyles = []string{"rounded", "square"}
 
 var ClipboardModes = []string{"auto", "wl-copy", "xclip", "xsel", "osc52"}
 
-var LogoTitleColors = []string{"green", "accent"}
+var LogoTitleColors = []string{"green", "accent", "context"}
 
 var LogoStyles = []string{"wordmark", "mountain"}
 

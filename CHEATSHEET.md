@@ -115,6 +115,7 @@ and the tab bar stays above the panes. On the right it lines up with the
 right edge and the keys come after the names.
 `ui.logo` picks the logo at the top: `wordmark` (default, the pixel `k2`)
 or `mountain` (a tall pixel mountain over `k2`).
+`ui.logo_title_color` is `green` (default), `accent`, or `context`. `context` paints the pixel `k2` with the focused pane's streak color, and falls back to green when streaks are not shown or the focused context is production or unreachable.
 `ui.logo_twinkle` (on by default) twinkles the wordmark and sweeps a highlight up the mountain from the base to the peak; `false` keeps it still.
 Forwards too long for it scroll sideways (`ui.forward_scroll: false`
 cuts them with `…`).

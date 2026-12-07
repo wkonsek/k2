@@ -542,3 +542,122 @@ func TestDefaultLogoShot(t *testing.T) {
 		writeKindShot(t, step.name, m)
 	}
 }
+
+func logoPixelColor(strip string) string {
+	for _, line := range strings.Split(strip, "\n") {
+		plain := ansi.Strip(line)
+		if strings.Contains(plain, "█") {
+			return colorBefore(line, "█")
+		}
+	}
+	return ""
+}
+
+func TestLogoContextUsesFocusedStreak(t *testing.T) {
+	trueColor(t)
+	cfg := testEnv(t)
+	cfg.UI.LogoTitleColor = "context"
+	cfg.UI.SidebarPosition = "bottom"
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1", "kind-k2"})
+	m.syncTheme()
+	colors := m.contextStrips()
+	if len(colors) < 3 {
+		t.Fatalf("want streak colors, got %v", colors)
+	}
+	for _, i := range []int{0, 1, 2} {
+		m.focusPane(i)
+		m.syncTheme()
+		want := m.paneStrip(m.focus)
+		if want == "" {
+			t.Fatalf("no streak for %s", m.context)
+		}
+		if colors[m.context] != want {
+			t.Fatalf("focused streak %s differs from map %s", want, colors[m.context])
+		}
+		strip := m.sideStrip(m.width, m.stripH())
+		got := logoPixelColor(strip)
+		if !sameColor(got, sgr(want)) {
+			t.Fatalf("logo for %s is %q want streak %q\n%s", m.context, got, sgr(want), ansi.Strip(strip))
+		}
+	}
+}
+
+func TestLogoContextFallsBackToGreen(t *testing.T) {
+	trueColor(t)
+
+	cfg := testEnv(t)
+	cfg.UI.LogoTitleColor = "context"
+	m := newTestModel(t, cfg, nil)
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	m.context = "kind-dev"
+	m.syncTheme()
+	green := sgr(logoBase("green"))
+	if m.contextStrips() != nil {
+		t.Fatal("single pane should not have strips")
+	}
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), green) {
+		t.Fatalf("single pane logo %q want green %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), green)
+	}
+
+	cfg = testEnv(t)
+	cfg.UI.LogoTitleColor = "context"
+	cfg.UI.ContextStrips = false
+	m = newTestModel(t, cfg, nil)
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.syncTheme()
+	if m.contextStrips() != nil {
+		t.Fatal("strips still on when disabled")
+	}
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), green) {
+		t.Fatalf("disabled strips logo %q want green %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), green)
+	}
+
+	cfg = testEnv(t)
+	cfg.UI.LogoTitleColor = "context"
+	cfg.Prod = []string{"prod-eu-1"}
+	m = newTestModel(t, cfg, nil)
+	m = splitPanes(t, m, []string{"kind-dev", "prod-eu-1"})
+	m.focusPane(1)
+	m.syncTheme()
+	if m.paneStrip(m.focus) == "" {
+		t.Fatal("prod split should still have a streak")
+	}
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), green) {
+		t.Fatalf("prod logo %q want green %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), green)
+	}
+
+	cfg = testEnv(t)
+	cfg.UI.LogoTitleColor = "context"
+	m = newTestModel(t, cfg, nil)
+	m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+	m.syncTheme()
+	if m.gone == nil {
+		m.gone = map[string]string{}
+	}
+	m.gone[infoKey(m.kubeconfig, m.context)] = "unreachable"
+	if m.goneReason() == "" {
+		t.Fatal("expected unreachable")
+	}
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), green) {
+		t.Fatalf("unreachable logo %q want green %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), green)
+	}
+}
+
+func TestLogoGreenAndAccentIgnoreStreak(t *testing.T) {
+	trueColor(t)
+	for _, color := range []string{"green", "accent"} {
+		cfg := testEnv(t)
+		cfg.UI.LogoTitleColor = color
+		m := newTestModel(t, cfg, nil)
+		t.Cleanup(func() { useTheme(theme.Nord()) })
+		m = splitPanes(t, m, []string{"kind-dev", "staging-eu-1"})
+		m.syncTheme()
+		want := sgr(logoBase(color))
+		got := logoPixelColor(m.sideStrip(m.width, m.stripH()))
+		if !sameColor(got, want) {
+			t.Fatalf("%s logo %q want %q", color, got, want)
+		}
+	}
+}
