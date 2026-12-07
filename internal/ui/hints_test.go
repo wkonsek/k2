@@ -52,10 +52,12 @@ func TestHintsFollowRemappedKeys(t *testing.T) {
 	next, cmd := m.openLogs("web", "", false)
 	m = settle(t, next.(model), cmd)
 	m.applyLogs(logsMsg{id: m.logID, pod: logKey(m.logPod, m.vs.logOpts()), text: "a line", partial: true, stream: true})
-	if m.status != "↓↑ scroll    y copy mode    m mark    V vim    p previous" {
+	tool := m.editorTool()
+	wantStatus := "↓↑ scroll    y copy mode    m mark    V " + tool + "    p previous"
+	if m.status != wantStatus {
 		t.Fatalf("logs status %q", m.status)
 	}
-	if body := ansi.Strip(m.logsBody(80)); !strings.Contains(body, "↓↑    w wrap off    y copy mode    m mark    V vim") {
+	if body := ansi.Strip(m.logsBody(80)); !strings.Contains(body, "↓↑    w wrap off    y copy mode    m mark    V "+tool) {
 		t.Fatalf("logs header %q", body)
 	}
 

@@ -53,6 +53,9 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	if m.forwardTermMouse(msg) {
+		return m, nil
+	}
 	if m.ed != nil && m.ed.live() && m.ed.kind == "shell" && !m.ed.t.AltScreen() {
 		return m.shellWheel(msg)
 	}

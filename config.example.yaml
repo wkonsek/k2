@@ -57,6 +57,7 @@
 # pulse:
 #   history: 2h            # CPU/RAM (and tile counts) kept under state_dir, also used for pulse and kind charts
 # editor:
+#   command: vi           # e, v, helm/kind values (`nvim -u NONE` is fine). If missing: vim, then nano
 #   open_folder: code     # . in the Kustomize browser runs it on the folder
 # favorites:              # name, context, namespace, kubeconfig, view
 #     - {name: shop dev, context: kind-dev, namespace: shop, view: deploy}
@@ -90,7 +91,7 @@
 #   animations: true
 #   toasts: true
 #   toast_seconds: 3          # 1..30
-#   editor_inline: true       # in-pane vim; no frames when zoomed or alone. false always opens vim fullscreen
+#   editor_inline: true       # in-pane editor; no frames when zoomed or alone. false always opens it fullscreen
 #   active_border: thick      # thick (default, ┏┓┗┛━┃) | normal | double (╔╗╚╝═║); full focused-pane frame, for square and rounded
 #   borders: square           # square (default, ┌┐└┘) | rounded; active_border sets the focused pane's frame weight
 #   dim_inactive: false
@@ -156,7 +157,7 @@
 #   xray_collapse_all: "-"
 #   xray_filter: /
 #   yaml: y                   # xray, and roles / rolebindings rules view (legend: yaml)
-#   helm_values: v            # :helm: edit the release values in vim (e works too); charts popup of :kind: values; enter only previews
+#   helm_values: v            # :helm: edit the release values in the editor (e works too); charts popup of :kind: values; enter only previews
 #   helm_computed: V
 #   helm_manifest: M
 #   helm_notes: N

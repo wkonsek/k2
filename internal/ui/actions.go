@@ -201,7 +201,7 @@ func (m model) openLogs(podRef, container string, prev bool) (tea.Model, tea.Cmd
 	m.stage = "logs"
 	m.logStick = true
 	m.logAt = 0
-	m.status = m.scrollKeys() + " scroll    " + m.cfg.Keys.CopyMode.Short() + " copy mode    " + m.cfg.Keys.LogMark.Short() + " mark    " + m.cfg.Keys.Vim.Short() + " vim    " + m.cfg.Keys.Previous.Short() + " previous"
+	m.status = m.scrollKeys() + " scroll    " + m.cfg.Keys.CopyMode.Short() + " copy mode    " + m.cfg.Keys.LogMark.Short() + " mark    " + m.cfg.Keys.Vim.Short() + " " + m.editorTool() + "    " + m.cfg.Keys.Previous.Short() + " previous"
 	if prev {
 		m.status = "previous log (not followed) · " + m.cfg.Keys.Previous.Short() + " back to the live log"
 	}

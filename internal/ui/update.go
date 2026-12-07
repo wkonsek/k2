@@ -280,8 +280,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var next tea.Model = m
 		var cmd tea.Cmd
 		if !m.withPane(msg.pane, func() {
-			next, cmd = m.runEditor("vim", "vim "+filepath.Base(path), filepath.Base(path), path,
-				func() *exec.Cmd { return vimCommand(path) },
+			next, cmd = m.openFileEditor("vim", "", filepath.Base(path), path, path,
 				func(error) tea.Msg { _ = os.Remove(path); return vimDoneMsg{} })
 			m = next.(model)
 		}) {
@@ -565,21 +564,21 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if next, cmd, blocked := m.readOnlyBlock("edit"); blocked {
 						return next, cmd
 					}
-					m.status = "opening vim…"
+					m.status = "opening " + m.editorTool() + "…"
 					return m.editSelected()
 				}
 				if (m.stage == "kust" || m.stage == "kdir") && m.content.SelectedItem() != nil {
 					if next, cmd, blocked := m.readOnlyBlock("edit"); blocked {
 						return next, cmd
 					}
-					m.status = "opening vim…"
+					m.status = "opening " + m.editorTool() + "…"
 					return m.editKustomization()
 				}
 				if (m.stage == "workpods" || m.stage == "res") && m.content.SelectedItem() != nil {
 					if next, cmd, blocked := m.readOnlyBlock("edit"); blocked {
 						return next, cmd
 					}
-					m.status = "opening vim…"
+					m.status = "opening " + m.editorTool() + "…"
 					return m.editSelected()
 				}
 			}
@@ -587,7 +586,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case km.Vim.Has(key):
 			if !filtering && m.viewing() {
-				m.status = "vim"
+				m.status = m.editorTool()
 				return m, m.vimView()
 			}
 		case km.Wrap.Has(key) && m.viewing() && !filtering:

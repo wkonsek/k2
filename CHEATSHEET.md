@@ -174,7 +174,7 @@ Columns use the full pane width; extra space goes mainly to NAME and NAMESPACE.
 | `G` | `keys.bottom` | last row |
 | `/` | — | filter (shown in the title; `esc` clears) |
 | `d` | `keys.describe` | kubectl describe the selected object |
-| `e` | `keys.edit` | edit the selected object in vim (inside the pane) |
+| `e` | `keys.edit` | edit the selected object in the editor (inside the pane; `editor.command`, default `vi`) |
 | `ctrl+d` | `keys.delete` | kubectl delete the selected object (asks in a red popup), also when other panes or tabs are open. On home, `ctrl+d` closes the pane, or the tab when it is the last pane; the only tab quits |
 | `>` | `keys.sort_next` | sort by the next column |
 | `<` | `keys.sort_prev` | sort by the previous column |
@@ -279,7 +279,7 @@ open; tab completes the kind and the name.
 Read with kubectl from Helm's release secrets (no helm CLI needed to
 browse). Install, upgrade, rollback and uninstall run the helm CLI
 (`helm.binary`) and are offered only when it is found. `v` (or `e`) edits
-the selected release's values in vim and, after a save, shows the upgrade preview;
+the selected release's values in the editor and, after a save, shows the upgrade preview;
 `enter` only previews them. Read-only mode (`R`) blocks those and `v` / `e`.
 
 `A` (or `:helm install NAME CHART [-n NS] [--create-namespace] [-f FILE] [--version V]`)
@@ -290,7 +290,7 @@ and default values unless you edited those fields; `j`/`k` and `↑` `↓` move
 between fields in navigation mode; `enter` on a text row starts edit, where
 typing including `q`/`j`/`k` is literal and only `enter`/`esc` leave),
 version, namespace (with a create-if-missing toggle) and values file
-(pick a path, or `enter` on the values row to edit it in `$EDITOR`).
+(pick a path, or `enter` on the values row to edit it in the editor).
 Chart defaults is a read-only `helm show values` preview (`esc` returns
 to the form) and never overwrites the values file.
 Built-in catalog: istio (`base` then `istiod`), sealed-secrets, metallb,
@@ -333,7 +333,7 @@ preview is a per-resource diff against the current manifest plus a colored diff 
 | `0` | `keys.all_namespaces` | all namespaces / the pane's namespace (k9s `0`) |
 | `A` | `keys.helm_install` | install a chart (helm CLI; form, preview, red popup) |
 | `u` | `keys.helm_upgrade` | upgrade the selected release (helm CLI; form, diff preview, red popup) |
-| `v` | `keys.helm_values` | edit user-supplied values in vim, then preview the upgrade (values and manifest diff; helm CLI; without it, a read-only preview; also from the `enter` preview). 2-space indent; the last saved file is reused when it still matches the cluster |
+| `v` | `keys.helm_values` | edit user-supplied values in the editor, then preview the upgrade (values and manifest diff; helm CLI; without it, a read-only preview; also from the `enter` preview). 2-space indent; the last saved file is reused when it still matches the cluster |
 | `e` | `keys.edit` | same as `v` |
 | `r` | `keys.helm_rollback` | roll back to the previous revision (helm CLI; red popup) |
 | `ctrl+d` | `keys.delete` | uninstall the release (helm CLI; red popup), also with other panes or tabs open |
@@ -418,7 +418,7 @@ in the list; `enter` still opens the log.
 
 `A` or `:kind create [name]` opens a form (name, control-planes, workers,
 a prefilled generated config path, node image, starter-chart checkboxes).
-`enter` on the config row opens that YAML in `$EDITOR` (edits to
+`enter` on the config row opens that YAML in the editor (edits to
 node counts and image flow back into the form, and form changes keep
 the generated file in sync). The generated YAML
 has a `KubeletConfiguration` patch for parallel image pulls
@@ -431,14 +431,14 @@ image). A checked chart opens an indented `namespace` row under it
 latest repo version once fetched (unchecked rows do not); `V` (`keys.kind_chart_version`) opens
 a version field (`tab` completes) that is passed as `--version` and shown in
 the confirm. istio uses the istiod version for both `base` and `istiod`.
-`v` on a catalog chart edits its values in `$EDITOR` and
+`v` on a catalog chart edits its values in the editor and
 passes them to Helm. On `sealed-secrets`, `m` picks a master-key YAML
 (the same file browser as Kustomize `p`; default
 `helm.charts.sealed-secrets.master_key_path`, else the last picked path, remembered in the state file) that k2 applies before
 `helm install`. Forms start in navigation: `j`/`k` and arrows move, typing does not enter
 fields, `enter` on a text row starts edit (`enter`/`esc` leave; `q`/`j`/`k`
 type as text), and `esc`/`q` cancel. `enter` on a chart row toggles it; on
-the config row it opens `$EDITOR`. `ctrl+s` (`keys.form_submit`) is save and preview from any row and asks in a red popup (`esc`/`q` back to the
+the config row it opens the editor. `ctrl+s` (`keys.form_submit`) is save and preview from any row and asks in a red popup (`esc`/`q` back to the
 form, `n` cancels), then streams `kind
 create cluster`. On a running tile, `e` opens a checklist of the catalog
 charts (already-installed ones are checked, their `namespace` row is
@@ -579,7 +579,7 @@ cluster-wide. Enter still opens the matching list across all namespaces.
 | `r` | `keys.watch` | on YAML (`enter`), describe (`d`) and a secret's decoded / certificate views: refresh that object every `ui.watch_every` seconds (2 by default). While it is on, `⟳ watch 2s` sits at the pane's top-right (a shorter mark if the title is tight). `r` again stops. The same letter is still rollout restart on a workload, and restart of a forward, because those are different screens |
 | `y` | `keys.copy_mode` | copy mode: only the text on the whole screen (see below). The legend says so in the log view too, including when the pane is zoomed (`Z`) |
 | `m` | `keys.log_mark` | pod logs and stern (`M`, `:logs`): draw a rule after the current line (the tail, or the line on screen when paused). New lines keep arriving under it. `m` again on that line removes the rule |
-| `v` | `keys.vim` | open the text in vim |
+| `v` | `keys.vim` | open the text in the editor |
 | `p` | `keys.previous` | logs: the previous container's log and back |
 | `1` | `keys.log_30m` | logs of one container (not stern): open the last 30 minutes in `less`, from the moment you press it. `q` closes it. The live tail stays at its 400-line cap |
 | `2` | `keys.log_60m` | the same for the last 60 minutes |
@@ -638,7 +638,7 @@ the bottom unless `ui.copy_mode_hint: false`.
 | `A` | `keys.apply` | kubectl apply -k on a kustomization, kubectl apply -f on a plain YAML file (popup: path, context, object count). From a diff (`D`) the same key confirms and applies that kustomization without leaving the viewer first |
 | `D` | `keys.diff` | kubectl diff -k, or kubectl diff -f on a plain YAML file. If the cluster is missing a namespace, a popup offers to create it and re-run (`y`; default no). The same offer appears after a failed apply |
 | `ctrl+d` | `keys.kustomize_delete` | kubectl delete -k, or kubectl delete -f on a plain YAML file (red popup: path, context, object count) |
-| `e` | `keys.edit` | open the file / kustomization in vim |
+| `e` | `keys.edit` | open the file / kustomization in the editor |
 | `.` | `keys.open_folder` | open the folder in a new VS Code window: `code <dir>` (`editor.open_folder`), detached from k2; the browsed directory, or the selected kustomization after `s` |
 
 ## Forwards list (`f`)
@@ -665,16 +665,16 @@ the bottom unless `ui.copy_mode_hint: false`.
 Every printable key is typed in a text input, including `q`, `Q`, `F` and
 the jump keys.
 
-## In-pane vim / shell
+## In-pane editor / shell
 
-vim stays in the pane when the screen is split. When the pane is zoomed (`Z`) or is the only pane, it uses the full terminal with no k2 frames (so a mouse selection does not copy the border). `ui.editor_inline: false` always opens vim as a fullscreen process.
+The editor stays in the pane when the screen is split. `editor.command` picks it (`vi` by default; `nvim -u NONE` is fine). If that binary is missing, k2 tries `vim`, then `nano`, and says so on the status line. When the pane is zoomed (`Z`) or is the only pane, it uses the full terminal with no k2 frames. `ui.editor_inline: false` always opens it as a fullscreen process.
 
-In a pane or a shell, drag to copy the interior text (no frames). Dragging past the top or bottom (or the mouse wheel) scrolls and keeps the selection. vim / less with mouse still get the mouse as they do now.
+If the program in the pane (editor, pod shell, or `~` term) has turned on mouse reporting, drag, click and wheel go to it — vim with `mouse=a` selects text like it does in a normal terminal. Otherwise a drag still copies the pane interior (no frames). Dragging past the top or bottom (or the mouse wheel) scrolls and keeps that selection.
 
 
 | Key | Config | What it does |
 |---|---|---|
-| any key | — | goes to vim / the shell |
+| any key | — | goes to the editor / the shell |
 | `ctrl+arrows`, `ctrl+a` arrows | `keys.pane_left` … | focus another pane (the editor keeps running; arrows after the prefix repeat) |
 | `ctrl+a` then a pane / tab key | `keys.prefix` | k2's pane and tab keys (`ctrl+a n`, `ctrl+a x` …) |
 | `Z`, `ctrl+a z` / `ctrl+a Q` | `keys.fullscreen` / `keys.quit` | zoom the pane / quit k2 |

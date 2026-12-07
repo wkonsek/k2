@@ -74,6 +74,7 @@ type Pulse struct {
 }
 
 type Editor struct {
+	Command    string
 	OpenFolder string
 }
 
@@ -208,7 +209,7 @@ func Default() Config {
 		Helm:          Helm{Binary: "helm"},
 		Kind:          Kind{Binary: "kind", RegistryProxy: DefaultRegistryProxy()},
 		Pulse:         Pulse{History: 2 * time.Hour},
-		Editor:        Editor{OpenFolder: "code"},
+		Editor:        Editor{Command: "vi", OpenFolder: "code"},
 		PortForward:   PortForward{AutoRestart: false, RestartBackoff: 1, MaxRestarts: 10, HealthEvery: 5},
 		UI:            UI{Logo: "wordmark", LogoTitleColor: "green", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "bottom", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true, ContextStrips: true, ContextStripShimmer: true, ErrorTTL: 24 * time.Hour},
 		Mouse:         Mouse{FocusOnClick: true},
@@ -723,6 +724,14 @@ func (p *parser) editor(n *yaml.Node, e *Editor) {
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i].Value, n.Content[i+1]
 		switch k {
+		case "command":
+			if s, ok := p.str("editor."+k, v); ok {
+				if s == "" {
+					p.warn("editor.command: empty (using %s)", e.Command)
+				} else {
+					e.Command = s
+				}
+			}
 		case "open_folder":
 			if s, ok := p.str("editor."+k, v); ok {
 				if s == "" {
@@ -732,7 +741,7 @@ func (p *parser) editor(n *yaml.Node, e *Editor) {
 				}
 			}
 		default:
-			p.warn("editor: unknown setting %q (have open_folder)", k)
+			p.warn("editor: unknown setting %q (have command, open_folder)", k)
 		}
 	}
 }

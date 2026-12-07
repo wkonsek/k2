@@ -232,11 +232,11 @@ highlights like pulse. Uptime, CPU and RAM (value plus a history chart covering 
 two hours by default), and installed catalog charts (wrapped across lines)
 stay on the card. `A` (or `:kind create`) opens a form: name,
 control-planes, workers, a config path (prefilled with the generated Kind
-YAML, which stays in sync with the form; `enter` on the config row opens it in `$EDITOR`
+YAML, which stays in sync with the form; `enter` on the config row opens it in the editor
 and those edits flow back into the form, or type your own path), plus a node
 image picker (the five latest stable `kindest/node` tags, `tab` /
 `shift+tab` cycle them) and checkboxes for starter charts. `v` on a chart
-edits its values in `$EDITOR`. On `sealed-secrets`, `m` picks a master-key YAML (default `helm.charts.sealed-secrets.master_key_path`) that k2 applies before installing the operator. A
+edits its values in the editor. On `sealed-secrets`, `m` picks a master-key YAML (default `helm.charts.sealed-secrets.master_key_path`) that k2 applies before installing the operator. A
 red popup confirms (`esc`/`q` returns to the form, `n` cancels), then a `deploying` tile appears immediately and k2
 streams `kind create cluster` into a live log (`enter` to watch, `esc`
 back to the tiles). The kubeconfig is written to `~/.kube/k2` (or
@@ -473,7 +473,7 @@ current line. Across namespaces, lines are prefixed
 APP VERSION, UPDATED. `enter` previews the values read-only, `V` computed
 values, `M` manifest, `N` notes, `t` history as a table (`●` current
 revision). `v` (or `e`; also from the `enter` preview) opens the release's
-user-supplied values in vim; if you save a change, k2 shows the upgrade preview
+user-supplied values in the editor; if you save a change, k2 shows the upgrade preview
 (values and manifest diff), then a red popup confirms. Values are written with 2-space indent; if a later edit still matches the cluster, k2 reopens the last file you saved (comments and key order included). Without the helm CLI
 `v` just previews. In the history
 `space` marks a revision and `D` diffs it with another (or the selected
@@ -482,7 +482,7 @@ one with the current one), per resource plus user values.
 `A` installs a chart and `u` upgrades the selected release: a form for
 the release name, chart (catalog names first, then `helm search repo`),
 version, namespace (with create-if-missing) and values file (pick a path,
-or `enter` on the values row to edit it in `$EDITOR`). Chart defaults is a read-only `helm show values`
+or `enter` on the values row to edit it in the editor). Chart defaults is a read-only `helm show values`
 preview (`esc` returns to the form) and never overwrites the values file.
 While the chart field is
 focused, a compact list under it shows matching catalog charts (or the
@@ -563,7 +563,7 @@ snapshot at once; stats, pod counts, catalog charts and the registry-proxy
 row refresh about every
 15 seconds while the view is open, and `r` refreshes immediately. `A` opens the
 create form (defaults: name `k2`, one control-plane, no workers). The config field is prefilled with a generated Kind YAML the cluster will
-use and stays in sync with the form; `enter` on the config row opens it in `$EDITOR` and
+use and stays in sync with the form; `enter` on the config row opens it in the editor and
 those edits (node counts and image) flow back into the form (a custom
 file wins over the generated topology). The
 generated YAML ends with a kubelet patch (`serializeImagePulls: false`,
@@ -583,11 +583,11 @@ shown in the confirm. istio uses the istiod version for both `base` and
 chart gets an indented `namespace` row under it, prefilled from the
 catalog, so you can type another one (k2 installs there with
 `--create-namespace` and shows it in the red popup). `v` on a chart row
-opens its values in `$EDITOR` (catalog defaults, or a `# custom values`
+opens its values in the editor (catalog defaults, or a `# custom values`
 stub), marks the row `(values)`, checks the chart, and passes those
 files to Helm (`-f` catalog defaults first, then custom values). On `sealed-secrets`, `m` opens the same path picker as Kustomize `p` for a master-key YAML (`helm.charts.sealed-secrets.master_key_path` is the default; the row shows `yes · ~/secrets/master.yml` when a path is set), and k2 applies that file with `kubectl` before `helm install`. Forms start in navigation: `j`/`k` and arrows move, typing does not enter
 fields, `enter` on a text row starts edit (`enter`/`esc` leave; `q`/`j`/`k`
-type as text), and `esc`/`q` cancel. `enter` on a chart row toggles it; on the config row it opens `$EDITOR`. `ctrl+s`
+type as text), and `esc`/`q` cancel. `enter` on a chart row toggles it; on the config row it opens the editor. `ctrl+s`
 (`keys.form_submit`) is save and preview from any row and asks in a red popup (`esc`/`q` returns to the form, `n` cancels), then a `deploying` tile appears at once and k2
 streams `kind create cluster --kubeconfig ~/.kube/k2` (or
 `~/.kube/k2-<name>`) into a job log. `enter` on a deploying or failed
@@ -611,7 +611,7 @@ live and is read-only). Installed catalog charts with a newer repo version
 get an `↑` marker; `u` (`keys.kind_chart_upgrade`) marks them to upgrade to
 that newest version (the red confirm lists current → newest). There is no
 version typing on an existing cluster. `v` edits values the same way. On an installed chart
-it opens the deployed values (`helm get values`) in vim; if they really
+it opens the deployed values (`helm get values`) in the editor; if they really
 change (compared as YAML), the row says `upgrade` instead of `yes`, and
 reverting clears it. A values-only upgrade still runs `helm upgrade` without
 `--version`, so the chart also moves to the newest in the repo unless
@@ -724,7 +724,7 @@ cluster-wide.
 kustomizations. A plain YAML file has no square; `A`, `D` and `ctrl+d`
 use `kubectl -f`. Other files are dimmed. `s` scans for kustomizations.
 `p` jumps to a typed path with shell-like `tab` completion. `e` / `enter`
-opens a file in vim. `.` opens the folder in a new VS Code window (`code
+opens a file in the editor. `.` opens the folder in a new VS Code window (`code
 .`): the directory you browse, or the selected kustomization in the `s`
 list. k2 keeps running. `editor.open_folder` sets the command (default
 `code`); if it is not in `PATH` k2 says so.
@@ -751,7 +751,7 @@ duration.
 
 **Text viewers** (logs, describe, YAML, events, command output). `w`
 toggles wrap (`ui.wrap`), `/` searches, `g` / `G` go to top / bottom
-(`G` resumes tailing), `v` opens the text in vim.
+(`G` resumes tailing), `v` opens the text in the editor.
 
 On a resource's YAML (`enter`) or describe (`d`), `r` refreshes it every
 `ui.watch_every` seconds (2 by default) until `r` again. The pane's
@@ -795,19 +795,22 @@ logs, diff and context/namespace still work. A lock icon and READ-ONLY
 appear beside the logo. Already-running editors, shells and port-forwards
 are not revoked.
 
-**In-pane vim and shells.** All keys go to the program except
-`ctrl+arrows` and the prefix (`Z` or `ctrl+a z` zooms, `ctrl+a x` close,
-`ctrl+a Q` quit …). Drag in a pane or a shell to copy the highlighted
-text (no frames or neighbouring panes). Dragging past the top or
-bottom, or the mouse wheel, scrolls so a longer log can
-be copied. A program that uses the mouse (vim, less) keeps it. vim
+**In-pane editor and shells.** `editor.command` picks the file editor
+(`vi` by default; `nvim -u NONE` is fine). If that binary is missing, k2
+tries `vim`, then `nano`, and says so on the status line. All keys go to
+the program except `ctrl+arrows` and the prefix (`Z` or `ctrl+a z` zooms,
+`ctrl+a x` close, `ctrl+a Q` quit …). If the program in the pane
+(editor, pod shell, or `~` term) has turned on mouse reporting, drag,
+click and wheel go to it — vim with `mouse=a` selects text like it does
+in a normal terminal. Otherwise a drag still copies the pane interior
+(no frames or neighbouring panes). Dragging past the top or bottom, or
+the mouse wheel, scrolls so a longer log can be copied. The editor
 follows splits and resizes. When the pane is zoomed (`Z`) or is the only
-pane, vim uses the whole terminal with no k2 frames, so a mouse
-selection does not pick up the border. Cluster edit opens a
-pretty-printed YAML buffer in vim and applies the object only when it
-actually changed. A failed edit leaves its last screen for you to read.
-Quitting k2 kills all editors. `ui.editor_inline: false` always opens vim
-as a fullscreen process instead.
+pane, it uses the whole terminal with no k2 frames. Cluster edit opens a
+pretty-printed YAML buffer in the editor and applies the object only
+when it actually changed. A failed edit leaves its last screen for you
+to read. Quitting k2 kills all editors. `ui.editor_inline: false` always
+opens the editor as a fullscreen process instead.
 
 ### Port-forwards
 

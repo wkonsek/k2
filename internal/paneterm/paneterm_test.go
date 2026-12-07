@@ -1,7 +1,9 @@
 package paneterm
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -112,5 +114,128 @@ func TestCtrlBAndCtrlFPassThrough(t *testing.T) {
 	}
 	if !strings.Contains(term.Plain(), "got 02 06") {
 		t.Fatalf("screen %q", term.Plain())
+	}
+}
+
+func waitMouse(t *testing.T, term *Term, on bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if term.MouseOn() == on {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("MouseOn=%v, want %v", term.MouseOn(), on)
+}
+
+func waitFile(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("no file %s", path)
+}
+
+func startMouseChild(t *testing.T, modes string) (term *Term, out string) {
+	t.Helper()
+	dir := t.TempDir()
+	out, ready, sh := filepath.Join(dir, "in"), filepath.Join(dir, "ready"), filepath.Join(dir, "run.sh")
+	body := "#!/bin/sh\nstty raw -echo\nprintf '" + modes + "'\necho >'" + ready + `'
+python3 -c 'import sys; p=sys.argv[1]; b=b""
+while not b.endswith(b"#"):
+    c=sys.stdin.buffer.read(1)
+    if not c:
+        break
+    b+=c
+open(p,"wb").write(b)' '` + out + "'\n"
+	if err := os.WriteFile(sh, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	term, err = Start("p1", exec.Command("sh", sh), 40, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitMouse(t, term, true)
+	waitFile(t, ready)
+	time.Sleep(20 * time.Millisecond)
+	return term, out
+}
+
+func TestMouseSGRForward(t *testing.T) {
+	term, out := startMouseChild(t, "\033[?1000h\033[?1002h\033[?1006h")
+	if !term.SendMouse(4, 7, tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}) {
+		t.Fatal("press not sent")
+	}
+	if !term.SendMouse(6, 8, tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft}) {
+		t.Fatal("drag not sent")
+	}
+	if !term.SendMouse(9, 11, tea.MouseMsg{Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft}) {
+		t.Fatal("release not sent")
+	}
+	if !term.SendMouse(2, 2, tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp}) {
+		t.Fatal("wheel not sent")
+	}
+	term.Text("#")
+	waitExit(t, term)
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\x1b[<0;5;8M\x1b[<32;7;9M\x1b[<0;10;12m\x1b[<64;3;3M#"
+	if string(got) != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestMouseX10Forward(t *testing.T) {
+	term, out := startMouseChild(t, "\033[?1000h")
+	if !term.SendMouse(4, 7, tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}) {
+		t.Fatal("press not sent")
+	}
+	if term.SendMouse(6, 8, tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft}) {
+		t.Fatal("motion forwarded in 1000 mode")
+	}
+	term.Text("#")
+	waitExit(t, term)
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\x1b[M" + string([]byte{32, 4 + 33, 7 + 33}) + "#"
+	if string(got) != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestMouseOffNoSend(t *testing.T) {
+	term, err := Start("p1", exec.Command("sleep", "2"), 20, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Kill()
+	if term.MouseOn() {
+		t.Fatal("mouse on before any mode")
+	}
+	if term.SendMouse(1, 1, tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}) {
+		t.Fatal("sent while mouse off")
+	}
+}
+
+func TestMouseModeDisable(t *testing.T) {
+	term, err := Start("p1", exec.Command("sh", "-c", `printf '\033[?1000h\033[?1002h\033[?1006h'; sleep 0.2; printf '\033[?1000l\033[?1002l\033[?1006l'; sleep 0.4`), 20, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitMouse(t, term, true)
+	waitMouse(t, term, false)
+	waitExit(t, term)
+	if term.SendMouse(1, 1, tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}) {
+		t.Fatal("sent after modes off")
 	}
 }

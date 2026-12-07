@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -323,7 +322,7 @@ func (m model) logsBody(innerW int) string {
 	if m.vs.logPrev {
 		mode = "previous"
 	}
-	b.WriteString(padPlain(dimStyle.Render(fmt.Sprintf("%s  %s    %s    %s    %s copy mode    %s mark    %s vim    %s previous    %s 30m    %s 60m", mode, lineSpan(shown, logical), m.scrollKeys(), wrapNote, m.cfg.Keys.CopyMode.Short(), m.cfg.Keys.LogMark.Short(), m.cfg.Keys.Vim.Short(), m.cfg.Keys.Previous.Short(), m.cfg.Keys.Log30.Short(), m.cfg.Keys.Log60.Short())), innerW) + "\n")
+	b.WriteString(padPlain(dimStyle.Render(fmt.Sprintf("%s  %s    %s    %s    %s copy mode    %s mark    %s %s    %s previous    %s 30m    %s 60m", mode, lineSpan(shown, logical), m.scrollKeys(), wrapNote, m.cfg.Keys.CopyMode.Short(), m.cfg.Keys.LogMark.Short(), m.cfg.Keys.Vim.Short(), m.editorTool(), m.cfg.Keys.Previous.Short(), m.cfg.Keys.Log30.Short(), m.cfg.Keys.Log60.Short())), innerW) + "\n")
 	gutter := logGutter(logical)
 	room := logRoom(innerW, logical)
 	for _, l := range shown {
@@ -593,8 +592,7 @@ func (m model) openClusterEdit(msg editReadyMsg) (tea.Model, tea.Cmd) {
 	}
 	path, orig, kind, name := msg.path, msg.orig, msg.kind, msg.name
 	kc, ctx, k := m.kubeconfig, m.context, m.k
-	next, cmd := m.runEditor("edit", "edit "+kind+"/"+name, name, path,
-		func() *exec.Cmd { return vimCommand(path) },
+	next, cmd := m.openFileEditor("edit", "edit "+kind+"/"+name, name, path, path,
 		func(err error) tea.Msg {
 			defer os.Remove(path)
 			if err != nil {

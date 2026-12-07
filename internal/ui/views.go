@@ -425,7 +425,7 @@ func (m model) legend() string {
 		parts[1] = pair("enter", "open")
 		parts = append(parts, pair("tab", "next"), pair(k.AllNamespaces.Short(), "all ns"))
 	} else if m.viewing() {
-		parts = append(parts, pair(m.scrollKeys(), "scroll"), pair(k.Wrap.Short(), "wrap"), pair(k.CopyMode.Short(), "copy mode"), pair(k.Vim.Short(), "vim"))
+		parts = append(parts, pair(m.scrollKeys(), "scroll"), pair(k.Wrap.Short(), "wrap"), pair(k.CopyMode.Short(), "copy mode"), pair(k.Vim.Short(), m.editorTool()))
 		if m.helmValuesView() && m.helmCLI() != "" {
 			parts = append(parts, pair(k.HelmValues.Short(), "edit"))
 		}
@@ -449,7 +449,7 @@ func (m model) legend() string {
 	} else if m.stage == "kcmd" {
 		parts = append(parts, pair(k.Complete.Short(), "complete"), pair("↑↓", "history"), pair(k.Output.Short(), "output"), pair(k.JQ.Short(), "jq"))
 	} else if m.stage == "kdir" || m.stage == "kust" {
-		parts = append(parts, pair(k.Apply.Short(), "apply"), pair(k.KustomizeDelete.Short(), "delete"), pair(k.Diff.Short(), "diff"), pair(k.Edit.Short(), "vim"), pair(k.KustomizePath.Short(), "path"), pair(k.OpenFolder.Short(), m.folderApp()))
+		parts = append(parts, pair(k.Apply.Short(), "apply"), pair(k.KustomizeDelete.Short(), "delete"), pair(k.Diff.Short(), "diff"), pair(k.Edit.Short(), m.editorTool()), pair(k.KustomizePath.Short(), "path"), pair(k.OpenFolder.Short(), m.folderApp()))
 	} else if m.stage == "fwds" {
 		parts = append(parts, pair(k.Delete.Short(), "delete"), pair(k.DeleteAll.Short(), "delete all"))
 	} else if m.stage == "files" {
@@ -474,7 +474,7 @@ func (m model) legend() string {
 			head = append(head, back, cmd)
 		}
 		if m.viewing() {
-			head = append(head, pair(k.CopyMode.Short(), "copy mode"), pair(k.Wrap.Short(), "wrap"), pair(k.Vim.Short(), "vim"))
+			head = append(head, pair(k.CopyMode.Short(), "copy mode"), pair(k.Wrap.Short(), "wrap"), pair(k.Vim.Short(), m.editorTool()))
 			if m.kustDiff() {
 				head = append(head, pair(k.Apply.Short(), "apply"))
 			}

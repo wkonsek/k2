@@ -281,8 +281,8 @@ func TestEditorCloseAndQuitKill(t *testing.T) {
 	startCat(t, h)
 	term := h.m.ed.t
 	h.keys("ctrl+a", "x")
-	if h.m.dlg == nil || !h.m.dlg.danger || !strings.Contains(strings.Join(h.m.dlg.details, "\n"), "vim runs in this pane and is killed") {
-		t.Fatalf("no close popup naming vim: %+v", h.m.dlg)
+	if h.m.dlg == nil || !h.m.dlg.danger || !strings.Contains(strings.Join(h.m.dlg.details, "\n"), h.m.ed.tool()+" runs in this pane and is killed") {
+		t.Fatalf("no close popup naming %s: %+v", h.m.ed.tool(), h.m.dlg)
 	}
 	h.keys("y")
 	if len(h.m.panes) != 1 {
@@ -368,8 +368,8 @@ func TestEditorPrefixRemapped(t *testing.T) {
 		if len(h.m.tabIDs()) != 2 {
 			t.Fatalf("%s v did not split", p)
 		}
-		if !strings.Contains(ansi.Strip(h.m.View()), "vim · "+p+" k2") {
-			t.Fatalf("%s: split vim should keep the remapped prefix hint:\n%s", p, ansi.Strip(h.m.View()))
+		if !strings.Contains(ansi.Strip(h.m.View()), h.m.ed.tool()+" · "+p+" k2") {
+			t.Fatalf("%s: split editor should keep the remapped prefix hint:\n%s", p, ansi.Strip(h.m.View()))
 		}
 		h.keys("ctrl+left")
 		if p == "ctrl+\\" {
@@ -484,7 +484,7 @@ func TestInlineVimFramesOnlyWhenSplit(t *testing.T) {
 		t.Fatal("split vim should stay in a framed pane")
 	}
 	view := ansi.Strip(h.m.View())
-	if !strings.Contains(view, "╭") || !strings.Contains(view, "vim · ctrl+a") {
+	if !strings.Contains(view, "╭") || !strings.Contains(view, h.m.ed.tool()+" · ctrl+a") {
 		t.Fatalf("split vim should keep frames:\n%s", view)
 	}
 	h.m.lastPane()
@@ -512,5 +512,107 @@ func TestInlineVimFramesOnlyWhenSplit(t *testing.T) {
 	w, ht := h.m.ed.t.Size()
 	if w != ew || ht != eh {
 		t.Fatalf("pty %dx%d, size %dx%d", w, ht, ew, eh)
+	}
+}
+
+func TestResolveEditor(t *testing.T) {
+	old := lookPath
+	t.Cleanup(func() { lookPath = old })
+	have := map[string]string{}
+	lookPath = func(name string) (string, error) {
+		if p, ok := have[name]; ok {
+			return p, nil
+		}
+		return "", os.ErrNotExist
+	}
+
+	have = map[string]string{"vi": "/bin/vi"}
+	cmd, tool, note := resolveEditor("", "a.yaml")
+	if tool != "vi" || note != "" || cmd.Path != "/bin/vi" || strings.Join(cmd.Args, " ") != "/bin/vi a.yaml" {
+		t.Fatalf("default vi: %s %q %v %q", tool, note, cmd.Args, cmd.Path)
+	}
+
+	have = map[string]string{"vim": "/usr/bin/vim", "nano": "/usr/bin/nano"}
+	cmd, tool, note = resolveEditor("vi", "foo.yaml")
+	if tool != "vim" || note != "vi not found, using vim" || strings.Join(cmd.Args, " ") != "/usr/bin/vim foo.yaml" {
+		t.Fatalf("fallback vim: %s %q %v", tool, note, cmd.Args)
+	}
+
+	have = map[string]string{"nano": "/usr/bin/nano"}
+	cmd, tool, note = resolveEditor("vi", "foo.yaml")
+	if tool != "nano" || note != "vi not found, using nano" || strings.Join(cmd.Args, " ") != "/usr/bin/nano foo.yaml" {
+		t.Fatalf("fallback nano: %s %q %v", tool, note, cmd.Args)
+	}
+
+	have = map[string]string{"nvim": "/usr/bin/nvim"}
+	cmd, tool, note = resolveEditor("nvim -u NONE", "a")
+	if tool != "nvim" || note != "" || strings.Join(cmd.Args, " ") != "/usr/bin/nvim -u NONE a" {
+		t.Fatalf("args: %s %q %v", tool, note, cmd.Args)
+	}
+
+	have = map[string]string{"vim": "/usr/bin/vim"}
+	cmd, tool, note = resolveEditor("nvim -u NONE", "a")
+	if tool != "vim" || note != "nvim not found, using vim" {
+		t.Fatalf("missing configured: %s %q %v", tool, note, cmd.Args)
+	}
+
+	have = map[string]string{}
+	cmd, tool, note = resolveEditor("", "a")
+	if tool != "vi" || note != "no editor found" || strings.Join(cmd.Args, " ") != "vi a" {
+		t.Fatalf("none: %s %q %v", tool, note, cmd.Args)
+	}
+}
+
+func TestEditorToolFollowsConfig(t *testing.T) {
+	old, oldCmd := lookPath, vimCommand
+	t.Cleanup(func() { lookPath = old; vimCommand = oldCmd })
+	vimCommand = nil
+	lookPath = func(name string) (string, error) {
+		if name == "nvim" {
+			return "/usr/bin/nvim", nil
+		}
+		return "", os.ErrNotExist
+	}
+	m := newTestModel(t, testEnv(t), nil)
+	m.cfg.Editor.Command = "nvim -u NONE"
+	if m.editorTool() != "nvim" {
+		t.Fatalf("tool %q", m.editorTool())
+	}
+}
+
+func TestForwardMouseToInlineEditor(t *testing.T) {
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+	script := "stty raw -echo; printf '\\033[?1000h\\033[?1002h\\033[?1006h'; echo >" + ready + "; dd bs=1 count=9 2>/dev/null >" + out
+	m := newTestModel(t, testEnv(t), nil)
+	h := newEdHarness(t, m)
+	next, cmd := h.m.runEditor("vim", "vim notes", "notes", "", func() *exec.Cmd { return exec.Command("sh", "-c", script) }, nil)
+	h.m = next.(model)
+	h.run(cmd)
+	if !h.m.ed.live() {
+		t.Fatalf("no editor: %s", h.m.status)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.m.ed.t.MouseOn() {
+			if _, err := os.Stat(ready); err == nil {
+				break
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !h.m.ed.t.MouseOn() {
+		t.Fatal("inner program did not enable mouse")
+	}
+	ox, oy, _, _ := h.m.termOrigin()
+	next, _ = h.m.handleMouse(tea.MouseMsg{X: ox + 4, Y: oy + 7, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	h.m = next.(model)
+	h.pump(func() bool { return !h.m.ed.live() || h.m.ed.t.Exited() }, "editor to read the mouse")
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "\x1b[<0;5;8M" {
+		t.Fatalf("forwarded %q", got)
 	}
 }

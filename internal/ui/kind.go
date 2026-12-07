@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -2026,9 +2025,8 @@ func (m model) editKindConfig() (tea.Model, tea.Cmd) {
 		op.edited, op.config = true, path
 		m.vs.kop = &op
 	}
-	m.status = "opening editor…"
-	return m.runEditor("kindconfig", "vim "+filepath.Base(path), filepath.Base(path), "",
-		func() *exec.Cmd { return vimCommand(path) },
+	m.status = "opening " + m.editorTool() + "…"
+	return m.openFileEditor("kindconfig", "", filepath.Base(path), "", path,
 		func(error) tea.Msg { return kindConfigDoneMsg{} })
 }
 
@@ -2093,9 +2091,8 @@ func (m model) editKindChartValues() (tea.Model, tea.Cmd) {
 	}
 	op.valuesChart = name
 	m.vs.kop = &op
-	m.status = "opening editor…"
-	return m.runEditor("kindvalues", "vim "+filepath.Base(path), filepath.Base(path), "",
-		func() *exec.Cmd { return vimCommand(path) },
+	m.status = "opening " + m.editorTool() + "…"
+	return m.openFileEditor("kindvalues", "", filepath.Base(path), "", path,
 		func(error) tea.Msg { return kindValuesDoneMsg{} })
 }
 

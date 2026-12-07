@@ -35,6 +35,7 @@ type Term struct {
 	err     error
 	closed  bool
 	stopped atomic.Bool
+	mouse   atomic.Uint32
 }
 
 type OutputMsg struct{ T *Term }
@@ -62,6 +63,10 @@ func Start(id string, cmd *exec.Cmd, w, h int) (*Term, error) {
 		ID: id, emu: vt.NewEmulator(w, h), ptmx: ptmx, cmd: cmd, w: w, h: h,
 		dirty: make(chan struct{}, 1), done: make(chan struct{}),
 	}
+	t.emu.SetCallbacks(vt.Callbacks{
+		EnableMode:  func(mode ansi.Mode) { t.noteMouse(mode, true) },
+		DisableMode: func(mode ansi.Mode) { t.noteMouse(mode, false) },
+	})
 	readDone := make(chan struct{})
 	go func() {
 		defer close(readDone)
@@ -215,6 +220,80 @@ func (t *Term) Text(s string) {
 	if !t.closed {
 		t.emu.SendText(s)
 	}
+}
+
+const (
+	mouseX10 uint32 = 1 << iota
+	mouse1000
+	mouse1001
+	mouse1002
+	mouse1003
+	mouse1006
+	mouseReport = mouseX10 | mouse1000 | mouse1001 | mouse1002 | mouse1003
+	mouseDrag   = mouse1002 | mouse1003
+)
+
+func (t *Term) noteMouse(mode ansi.Mode, on bool) {
+	var bit uint32
+	switch mode {
+	case ansi.ModeMouseX10:
+		bit = mouseX10
+	case ansi.ModeMouseNormal:
+		bit = mouse1000
+	case ansi.ModeMouseHighlight:
+		bit = mouse1001
+	case ansi.ModeMouseButtonEvent:
+		bit = mouse1002
+	case ansi.ModeMouseAnyEvent:
+		bit = mouse1003
+	case ansi.ModeMouseExtSgr:
+		bit = mouse1006
+	default:
+		return
+	}
+	if on {
+		t.mouse.Or(bit)
+	} else {
+		t.mouse.And(^bit)
+	}
+}
+
+func (t *Term) MouseOn() bool {
+	return t.mouse.Load()&mouseReport != 0
+}
+
+func (t *Term) SendMouse(x, y int, msg tea.MouseMsg) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || t.mouse.Load()&mouseReport == 0 {
+		return false
+	}
+	if msg.Action == tea.MouseActionMotion && !tea.MouseEvent(msg).IsWheel() && t.mouse.Load()&mouseDrag == 0 {
+		return false
+	}
+	m := uv.Mouse{X: x, Y: y, Button: uv.MouseButton(msg.Button)}
+	if msg.Shift {
+		m.Mod |= uv.ModShift
+	}
+	if msg.Alt {
+		m.Mod |= uv.ModAlt
+	}
+	if msg.Ctrl {
+		m.Mod |= uv.ModCtrl
+	}
+	var ev vt.Mouse
+	switch {
+	case tea.MouseEvent(msg).IsWheel():
+		ev = uv.MouseWheelEvent(m)
+	case msg.Action == tea.MouseActionRelease:
+		ev = uv.MouseReleaseEvent(m)
+	case msg.Action == tea.MouseActionMotion:
+		ev = uv.MouseMotionEvent(m)
+	default:
+		ev = uv.MouseClickEvent(m)
+	}
+	t.emu.SendMouse(ev)
+	return true
 }
 
 func (t *Term) ScrollbackLen() int {

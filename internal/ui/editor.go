@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -22,17 +23,18 @@ type editor struct {
 	dir     string
 	local   bool
 
-	scroll int
-	mark   bool
-	drag   bool
-	ax, ay int
-	bx, by int
-	mx, my int
-	dragN  int
-	done   bool
-	code   int
-	screen string
-	save   func(path string, code int, runErr error) tea.Msg
+	scroll   int
+	mark     bool
+	drag     bool
+	ax, ay   int
+	bx, by   int
+	mx, my   int
+	dragN    int
+	done     bool
+	code     int
+	screen   string
+	toolName string
+	save     func(path string, code int, runErr error) tea.Msg
 }
 
 func (e *editor) live() bool { return e != nil && !e.done }
@@ -129,12 +131,88 @@ func defaultLessCommand(path string) *exec.Cmd {
 
 var lessCommand = defaultLessCommand
 
-var vimCommand = func(path string) *exec.Cmd {
-	editor := "vim"
-	if _, err := exec.LookPath(editor); err != nil {
-		editor = "vi"
+var vimCommand func(path string) *exec.Cmd
+
+func resolveEditor(spec, path string) (cmd *exec.Cmd, tool, note string) {
+	var tried []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return
+		}
+		first := strings.Fields(s)[0]
+		for _, prev := range tried {
+			if strings.Fields(prev)[0] == first {
+				return
+			}
+		}
+		tried = append(tried, s)
 	}
-	return exec.Command(editor, path)
+	add(spec)
+	add("vi")
+	add("vim")
+	add("nano")
+	first := ""
+	if len(tried) > 0 {
+		first = strings.Fields(tried[0])[0]
+	}
+	for _, s := range tried {
+		args := strings.Fields(s)
+		bin, err := lookPath(args[0])
+		if err != nil {
+			continue
+		}
+		cmd = exec.Command(bin, append(append([]string{}, args[1:]...), path)...)
+		tool = filepath.Base(args[0])
+		if first != "" && args[0] != first {
+			note = first + " not found, using " + tool
+		}
+		return cmd, tool, note
+	}
+	note = "no editor found"
+	if first != "" && first != "vi" {
+		note = first + " not found, using vi"
+	}
+	return exec.Command("vi", path), "vi", note
+}
+
+func (m model) editorTool() string {
+	if vimCommand != nil {
+		return "vim"
+	}
+	_, tool, _ := resolveEditor(m.cfg.Editor.Command, "")
+	return tool
+}
+
+func (m model) fileEditor(path string) (mk func() *exec.Cmd, tool, note string) {
+	if vimCommand != nil {
+		return func() *exec.Cmd { return vimCommand(path) }, "vim", ""
+	}
+	cmd, tool, note := resolveEditor(m.cfg.Editor.Command, path)
+	return func() *exec.Cmd { return cmd }, tool, note
+}
+
+func (m model) openFileEditor(kind, label, name, cleanup, path string, done func(error) tea.Msg) (tea.Model, tea.Cmd) {
+	mk, tool, note := m.fileEditor(path)
+	if label == "" {
+		label = tool + " " + name
+	}
+	next, cmd := m.runEditor(kind, label, name, cleanup, mk, done)
+	mm, ok := next.(model)
+	if !ok {
+		return next, cmd
+	}
+	if mm.ed != nil {
+		mm.ed.toolName = tool
+	}
+	if note != "" {
+		if mm.ed.live() {
+			mm.status = note + " · " + mm.cfg.Keys.Prefix.Label() + " then a k2 key"
+		} else {
+			mm.status = note
+		}
+	}
+	return mm, cmd
 }
 
 func (m model) editorOutput(msg paneterm.OutputMsg) tea.Cmd {
@@ -574,6 +652,26 @@ func (m model) shellOrigin() (x, y, w, h int) {
 	return x, y, w, h
 }
 
+func (m model) termOrigin() (x, y, w, h int) {
+	if m.editorBare() {
+		w, h = m.editorSize(m.logID)
+		return 0, 0, w, h
+	}
+	return m.shellOrigin()
+}
+
+func (m model) forwardTermMouse(msg tea.MouseMsg) bool {
+	if !m.ed.live() || m.ed.t == nil || !m.ed.t.MouseOn() {
+		return false
+	}
+	ox, oy, w, h := m.termOrigin()
+	x, y := msg.X-ox, msg.Y-oy
+	if x < 0 || y < 0 || x >= w || y >= h {
+		return false
+	}
+	return m.ed.t.SendMouse(x, y, msg)
+}
+
 func (m model) enterShellCopy() (model, tea.Cmd) {
 	if m.ed == nil || m.ed.t == nil {
 		return m, nil
@@ -734,5 +832,8 @@ func (e *editor) tool() string {
 	if e != nil && e.kind == "shell" {
 		return "shell"
 	}
-	return "vim"
+	if e != nil && e.toolName != "" {
+		return e.toolName
+	}
+	return "vi"
 }

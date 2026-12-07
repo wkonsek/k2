@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -267,7 +266,6 @@ func (m model) editKustomization() (tea.Model, tea.Cmd) {
 	if path == "" {
 		return m, func() tea.Msg { return kOutMsg{text: "no kustomization file", code: 1} }
 	}
-	return m.runEditor("kust", "vim "+filepath.Base(path), filepath.Base(path), "",
-		func() *exec.Cmd { return vimCommand(path) },
+	return m.openFileEditor("kust", "", filepath.Base(path), "", path,
 		func(error) tea.Msg { return lessDoneMsg{} })
 }

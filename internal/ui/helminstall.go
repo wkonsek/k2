@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -836,9 +835,8 @@ func (m model) editHelmValues() (tea.Model, tea.Cmd) {
 	op.values = path
 	m.vs.hop = op
 	setHelmField(m.dlg, "values", path)
-	m.status = "opening vim…"
-	return m.runEditor("helmvalues", "vim "+filepath.Base(path), filepath.Base(path), "",
-		func() *exec.Cmd { return vimCommand(path) },
+	m.status = "opening " + m.editorTool() + "…"
+	return m.openFileEditor("helmvalues", "", filepath.Base(path), "", path,
 		func(error) tea.Msg { return helmValuesDoneMsg{} })
 }
 
@@ -872,9 +870,8 @@ func (m model) editHelmReleaseValues(r kube.HelmRelease) (tea.Model, tea.Cmd) {
 		return m, m.notify(toneErr, "edit values failed")
 	}
 	chart, version := splitReleaseChart(r.Chart)
-	m.status = "opening vim…"
-	next, cmd := m.runEditor("helmvalueedit", "vim "+filepath.Base(path), filepath.Base(path), path,
-		func() *exec.Cmd { return vimCommand(path) },
+	m.status = "opening " + m.editorTool() + "…"
+	next, cmd := m.openFileEditor("helmvalueedit", "", filepath.Base(path), path, path,
 		func(err error) tea.Msg {
 			return helmValuesEditResult(path, text, r, chart, version, err)
 		})

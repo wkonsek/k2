@@ -116,7 +116,7 @@ func (m model) handleContentEnter() (tea.Model, tea.Cmd) {
 			if next, cmd, blocked := m.readOnlyBlock("edit"); blocked {
 				return next, cmd
 			}
-			m.status = "opening vim…"
+			m.status = "opening " + m.editorTool() + "…"
 			return m.editKustomization()
 		}
 		return m, m.showKDir(it.id)
