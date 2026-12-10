@@ -39,6 +39,8 @@ func (m *model) save() {
 
 		CommandFavorites: m.cmdFavs,
 		SealedMasterKey:  m.sealedKey,
+
+		SealControllers: m.sealCtl,
 	}
 	index := map[string]int{}
 	for i, p := range m.panes {

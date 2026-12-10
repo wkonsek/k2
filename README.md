@@ -772,20 +772,39 @@ name, confirm with `y`. An existing target asks to overwrite. Server
 fields, last-applied and Helm ownership labels / annotations are
 dropped; type, data and the rest stay. Blocked in read-only mode.
 
-`I` on a secret (in the list, or in its decoded and certificate views) seals
-it into a Bitnami SealedSecret and opens the YAML in a preview: `s` saves it
-(default `<name>-sealed.yaml` in the current directory), `Y` copies it, `A`
-applies it after a confirmation. The values are encrypted inside k2 with the
-same hybrid scheme as `kubeseal` (RSA-OAEP over a per-value AES-GCM key, scope
-`strict` unless `sealed_secrets.scope` says `namespace-wide` or
-`cluster-wide`); name, namespace, type, labels and annotations are kept. The
-public certificate is `sealed_secrets.cert` when set (a file from
-`kubeseal --fetch-cert`, so the cluster is never asked), otherwise it is read
-from the controller through the API server's service proxy. k2 finds the
-controller service in any namespace; `sealed_secrets.controller_namespace` and
-`controller_name` pick it when there are several or it has a custom name. The
-status line names the certificate source, and a missing controller or a failed
-fetch says which setting to use.
+`I` on a secret (in the list, or in its decoded and certificate views) opens
+the seal dialog: `tab` / `↑↓` move between rows, `←→` change a choice, `enter`
+goes on. Rows: scope (`strict`, `namespace-wide`, `cluster-wide`; the default
+is `sealed_secrets.scope`, `cluster-wide` unless set), certificate, target
+namespace and target name (both start as the secret's own). The values are
+encrypted inside k2 with the same hybrid scheme as `kubeseal` (RSA-OAEP over a
+per-value AES-GCM key). The encryption label uses the target namespace and
+name (strict: `namespace/name`, namespace-wide: `namespace`, cluster-wide:
+empty), and the SealedSecret and its `spec.template` carry the target
+namespace and name, so a secret from a dev cluster can be sealed for prod.
+
+The certificate row offers `current cluster` (default) and every local
+certificate from the config, labelled with its context: `sealed_secrets.certs`
+(context → path) and `sealed_secrets.cert` (any context). A local certificate
+picked here is used as is. For the cluster, k2 looks for the controller with
+one cluster-wide list of services labelled `app.kubernetes.io/name=sealed-secrets`.
+If that is forbidden, finds nothing, or finds several, a filterable namespace
+picker opens (type to filter, or type a namespace that is not listed); the
+namespace you pick is remembered per context in the k2 state file.
+`sealed_secrets.controllers` (context → namespace or `namespace/service`) and
+`sealed_secrets.controller_namespace` / `controller_name` skip the search. In
+the controller namespace k2 lists the sealing key Secrets (label
+`sealedsecrets.bitnami.com/sealed-secrets-key`), takes the newest by
+`creationTimestamp` and uses only its `tls.crt`. If those can't be read it
+tries `/v1/cert.pem` through the API server's service proxy. If that fails
+too, it falls back to the local certificate for this context, then the global
+one. A confirm dialog then shows the target namespace/name, the scope and the
+certificate used (sealing key secret with namespace and creation date,
+`controller ns/name /v1/cert.pem`, or the local file, with the reason when it
+is a fallback). `y` creates the preview: `s` saves it (default
+`<name>-sealed.yaml` in the current directory), `Y` copies it, `A` applies it
+after a confirmation. Sealing does not change the cluster, so read-only mode
+does not block it.
 
 `y` enters copy mode: only the text at full screen, so the terminal's own
 mouse selection copies cleanly (k2 never captures the mouse). There `v`

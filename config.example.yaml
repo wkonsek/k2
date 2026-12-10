@@ -59,11 +59,16 @@
 # editor:
 #   command: vi           # e, v, helm/kind values (`nvim -u NONE` is fine). If missing: vim, then nano
 #   open_folder: code     # . in the Kustomize browser runs it on the folder
-# sealed_secrets:         # I on a secret: seal it into a SealedSecret (kubeseal format) and preview it
-#   cert: ""              # local certificate, e.g. ~/sealed-secrets-cert.pem (kubeseal --fetch-cert). Set: the cluster is not asked for it
-#   controller_namespace: ""   # empty: search every namespace for the controller service
-#   controller_name: ""        # empty: sealed-secrets-controller, then sealed-secrets
-#   scope: strict         # strict | namespace-wide | cluster-wide
+# sealed_secrets:         # I on a secret: seal it into a SealedSecret (kubeseal format). The dialog picks scope, certificate and target namespace/name
+#   cert: ""              # local certificate for every context, e.g. ~/secrets/prod-master.crt. Fallback when the cluster certificate can't be read; also selectable in the dialog
+#   certs:                # local certificates per context (the context name is the label shown in the dialog)
+#     staging-eu-1: ~/secrets/staging-master.crt
+#     prod-eu-1: ~/secrets/prod-master.crt
+#   controller_namespace: ""   # controller namespace for every context. Empty: one cluster-wide list of services labeled app.kubernetes.io/name=sealed-secrets
+#   controller_name: ""        # controller service name, if it is not sealed-secrets-controller / sealed-secrets
+#   controllers:          # controller namespace (or namespace/service) per context
+#     prod-eu-1: sealed-secrets
+#   scope: cluster-wide   # default scope in the dialog: strict | namespace-wide | cluster-wide
 # favorites:              # name, context, namespace, kubeconfig, view
 #     - {name: shop dev, context: kind-dev, namespace: shop, view: deploy}
 #     - {context: prod-eu-1, namespace: payments, kubeconfig: ~/.kube/prod, view: pulse}

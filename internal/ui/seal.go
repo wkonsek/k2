@@ -21,6 +21,7 @@ type sealMsg struct {
 	token          int
 	res            kube.SealResult
 	err            error
+	scope          string
 }
 
 func (m model) sealPreview() bool {
@@ -46,14 +47,6 @@ func (m model) sealRef() (ns, name string, ok bool) {
 	return ns, name, name != ""
 }
 
-func (m model) sealConfig() kube.SealConfig {
-	s := m.cfg.SealedSecrets
-	return kube.SealConfig{
-		CertFile: s.Cert, CertLabel: config.HomePath(s.Cert),
-		Namespace: s.ControllerNamespace, Name: s.ControllerName, Scope: s.Scope,
-	}
-}
-
 func (m model) sealKey(key string) (tea.Model, tea.Cmd, bool) {
 	km := m.cfg.Keys
 	switch {
@@ -65,7 +58,7 @@ func (m model) sealKey(key string) (tea.Model, tea.Cmd, bool) {
 		if m.load.active() {
 			return m, nil, true
 		}
-		next, cmd := m.startSeal(ns, name)
+		next, cmd := m.openSealForm(ns, name)
 		return next, cmd, true
 	case m.sealPreview() && km.SealSave.Has(key):
 		return m.openSealSave(), nil, true
@@ -78,21 +71,6 @@ func (m model) sealKey(key string) (tea.Model, tea.Cmd, bool) {
 		return m.askSealApply(), nil, true
 	}
 	return m, nil, false
-}
-
-func (m model) startSeal(ns, name string) (tea.Model, tea.Cmd) {
-	if m.kubeconfig == "" || m.context == "" {
-		m.status = "select kubeconfig and context first"
-		return m, nil
-	}
-	k, kc, ctx, pane, cfg := m.k, m.kubeconfig, m.context, m.logID, m.sealConfig()
-	m.status = "sealing " + ns + "/" + name + "…"
-	spin := m.startLoad("sealing secret", false)
-	token := m.load.token
-	return m, tea.Batch(spin, func() tea.Msg {
-		res, err := k.SealSecretFor(kc, ctx, ns, name, cfg)
-		return sealMsg{pane: pane, ns: ns, name: name, token: token, res: res, err: err}
-	})
 }
 
 func (m *model) takeSeal(msg sealMsg) {
@@ -110,13 +88,7 @@ func (m *model) takeSeal(msg sealMsg) {
 	m.logStick = false
 	m.logAt = 0
 	m.stage = "view"
-	m.status = "sealed with " + msg.res.Source
-	if scope := m.cfg.SealedSecrets.Scope; scope != "" && scope != kube.SealStrict {
-		m.status += " · " + scope
-	}
-	if len(msg.res.Others) > 0 {
-		m.status += " · also found " + strings.Join(msg.res.Others, ", ") + " (sealed_secrets.controller_namespace picks one)"
-	}
+	m.status = "sealed " + msg.ns + "/" + msg.name + " with " + msg.res.Source + " · " + or(msg.scope, kube.SealClusterWide)
 }
 
 func (m model) applySealMsg(msg sealMsg) (tea.Model, tea.Cmd) {

@@ -319,6 +319,7 @@ type model struct {
 	repeatTok          int
 	kroot              string
 	sealedKey          string
+	sealCtl            map[string]string
 	kfile              string
 	kback              string
 	sh                 textinput.Model
@@ -601,6 +602,7 @@ func initialModel(opts Options) model {
 		namespace:   st.Namespace,
 		kroot:       st.KustomRoot,
 		sealedKey:   st.SealedMasterKey,
+		sealCtl:     st.SealControllers,
 		forwards:    st.Forwards,
 		favs:        st.Favorites,
 		cmdFavs:     st.CommandFavorites,

@@ -40,18 +40,21 @@ type dialog struct {
 	images  []imageField
 	bg      string
 
-	cands     []string
-	candBase  string
-	candAt    int
-	hfields   []helmField
-	formFocus int
-	hcreate   bool
-	pickVers  []string
-	pickAt    int
-	editing   bool
-	pool      []string
-	dest      string
-	loginKC   string
+	cands      []string
+	candBase   string
+	candAt     int
+	hfields    []helmField
+	formFocus  int
+	hcreate    bool
+	pickVers   []string
+	pickAt     int
+	editing    bool
+	pool       []string
+	dest       string
+	loginKC    string
+	scope      string
+	seal       *sealForm
+	sealTarget *sealTarget
 }
 
 func (m model) newDialog(act, title, kind, ns, name string) *dialog {
@@ -117,7 +120,7 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if d.ask != "" {
 		switch {
 		case km.Yes.Has(key):
-			if next, cmd, blocked := m.readOnlyBlock("change"); blocked {
+			if next, cmd, blocked := m.readOnlyBlock("change"); blocked && d.kind != "sealedsecret" {
 				return next, cmd
 			}
 			cmd := d.pending
@@ -185,7 +188,7 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if (d.act == "kindcreate" || d.act == "kindcharts") && d.ask == "" {
 			return m.kindFormEnter()
 		}
-		if d.act != "theme" && d.act != "help" && d.act != "error" && d.act != "favorites" && d.act != "cmdfavs" {
+		if d.act != "theme" && d.act != "help" && d.act != "error" && d.act != "favorites" && d.act != "cmdfavs" && d.act != "sealform" && d.act != "sealns" && d.act != "sealsave" {
 			if next, cmd, blocked := m.readOnlyBlock("change"); blocked {
 				return next, cmd
 			}
@@ -198,6 +201,10 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.setImageKey(msg)
 	case d.act == "secretcopy":
 		return m.secretCopyKey(msg)
+	case d.act == "sealform":
+		return m.sealFormKey(msg)
+	case d.act == "sealns":
+		return m.sealNSKey(msg)
 	case d.act == "helminstall":
 		return m.helmFormKey(msg)
 	case d.act == "kindcreate", d.act == "kindcharts":
@@ -249,6 +256,10 @@ func (m model) submitDialog() (tea.Model, tea.Cmd) {
 		return m.submitSecretCopy()
 	case "sealsave":
 		return m.submitSealSave()
+	case "sealform":
+		return m.submitSealForm()
+	case "sealns":
+		return m.submitSealNS()
 	case "helminstall":
 		return m.submitHelmForm()
 	case "kindcreate":
@@ -489,6 +500,9 @@ func (m model) dialogBox(width int) string {
 	if len(d.images) > 0 && d.ask == "" {
 		lines = append(lines, d.imageRows(inner)...)
 	}
+	if d.act == "sealform" && d.seal != nil {
+		lines = append(lines, m.sealFormRows(inner)...)
+	}
 	if d.formAct() && d.ask == "" {
 		rows := d.helmFormRows(inner)
 		lines = append(lines, scrollRows(rows, d.formFocus, m.formRoom(d))...)
@@ -585,6 +599,12 @@ func (m model) dialogBox(width int) string {
 	case d.act == "cmdfavs":
 		lines = append(lines, keyStyle.Render(k.ScrollDown.Short()+"/"+k.ScrollUp.Short())+dimStyle.Render(" move  ")+
 			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" run  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" close"))
+	case d.act == "sealform":
+		lines = append(lines, keyStyle.Render("tab/↑↓")+dimStyle.Render(" row  ")+keyStyle.Render("←→")+dimStyle.Render(" change  ")+
+			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" next  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" cancel"))
+	case d.act == "sealns":
+		lines = append(lines, dimStyle.Render("type to filter  ")+keyStyle.Render("↑↓")+dimStyle.Render(" move  ")+
+			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" pick  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" cancel"))
 	case d.act == "secretcopy" && d.dest == "":
 		lines = append(lines, dimStyle.Render("type to filter  ")+keyStyle.Render("↑↓")+dimStyle.Render(" move  ")+
 			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" pick  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" cancel"))

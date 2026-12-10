@@ -297,140 +297,6 @@ func sealCluster(t *testing.T, certPEM string, svcs map[string][]string) (*shell
 	return f, New(f)
 }
 
-func TestSealSecretForFindsControllerByLabel(t *testing.T) {
-	priv, certPEM := sealTestKey(t)
-	lbl := map[string]string{"app.kubernetes.io/name": "sealed-secrets"}
-	_, c := sealCluster(t, certPEM, map[string][]string{
-		"app.kubernetes.io/name=sealed-secrets": {
-			sealSvc("kube-system", "sealed-secrets-controller-metrics", lbl, "metrics:8081"),
-			sealSvc("kube-system", "sealed-secrets-controller", lbl, "http:8080"),
-			sealSvc("extra", "sealed-secrets", lbl, "http:8080"),
-		},
-	})
-	res, err := c.SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Source != "controller kube-system/sealed-secrets-controller in kind-dev" || len(res.Others) != 1 || res.Others[0] != "extra/sealed-secrets" {
-		t.Fatalf("source %q others %v", res.Source, res.Others)
-	}
-	var doc sealedDoc
-	if err := yaml.Unmarshal([]byte(res.YAML), &doc); err != nil {
-		t.Fatal(err)
-	}
-	ct, _ := base64.StdEncoding.DecodeString(doc.Spec.EncryptedData["password"])
-	if got, err := controllerDecrypt(priv, ct, []byte("shop/db")); err != nil || string(got) != "hunter2" {
-		t.Fatalf("%q %v", got, err)
-	}
-}
-
-func TestFindSealControllerFallsBackToNames(t *testing.T) {
-	_, certPEM := sealTestKey(t)
-	f, c := sealCluster(t, certPEM, map[string][]string{
-		"all": {sealSvc("web", "web", nil, "http:80"), sealSvc("sealed", "ss", nil, "x:8080"), sealSvc("flux", "sealed-secrets", nil, "http:8080")},
-	})
-	ctl, _, err := c.FindSealController("/kc", "kind-dev", "", "")
-	if err != nil || ctl.String() != "flux/sealed-secrets" || ctl.Port != "http" {
-		t.Fatalf("%v %v", ctl, err)
-	}
-	if n := len(f.Calls()); n != 3 {
-		t.Fatalf("%d lookups, want label, label, all", n)
-	}
-	ctl, _, err = c.FindSealController("/kc", "kind-dev", "sealed", "ss")
-	if err != nil || ctl.CertPath() != "/api/v1/namespaces/sealed/services/http:ss:8080/proxy/v1/cert.pem" {
-		t.Fatalf("%v %v", ctl, err)
-	}
-}
-
-func TestFindSealControllerNamespaceOverrideOnly(t *testing.T) {
-	_, certPEM := sealTestKey(t)
-	_, c := sealCluster(t, certPEM, map[string][]string{
-		"all@platform": {sealSvc("platform", "sealed-secrets", nil, "http:8080")},
-	})
-	ctl, _, err := c.FindSealController("/kc", "kind-dev", "platform", "")
-	if err != nil || ctl.String() != "platform/sealed-secrets" {
-		t.Fatalf("%v %v", ctl, err)
-	}
-}
-
-func TestSealSecretForNoControllerSuggestsConfig(t *testing.T) {
-	_, certPEM := sealTestKey(t)
-	_, c := sealCluster(t, certPEM, map[string][]string{"all": {sealSvc("web", "web", nil, "http:80")}, "deployments": {""}})
-	_, err := c.SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{})
-	if err == nil || !strings.Contains(err.Error(), "no sealed-secrets controller service found in kind-dev") || !strings.Contains(err.Error(), "sealed_secrets.cert") || !strings.Contains(err.Error(), "controller_namespace") {
-		t.Fatalf("got %v", err)
-	}
-	_, c = sealCluster(t, certPEM, map[string][]string{"all": {}, "deployments": {"flux/sealed-secrets "}})
-	_, err = c.SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{})
-	if err == nil || !strings.Contains(err.Error(), "found deployment flux/sealed-secrets") {
-		t.Fatalf("got %v", err)
-	}
-}
-
-func TestSealSecretForCertFetchFailureSuggestsConfig(t *testing.T) {
-	_, certPEM := sealTestKey(t)
-	_, c := sealCluster(t, certPEM, map[string][]string{"all": {sealSvc("odd", "sealed-secrets", nil, "http:8080")}})
-	_, err := c.SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{})
-	if err == nil || !strings.Contains(err.Error(), "cannot fetch the certificate from odd/sealed-secrets") || !strings.Contains(err.Error(), "kubeseal --fetch-cert") {
-		t.Fatalf("got %v", err)
-	}
-}
-
-func TestSealSecretForOverrideMissingService(t *testing.T) {
-	_, certPEM := sealTestKey(t)
-	_, c := sealCluster(t, certPEM, nil)
-	_, err := c.SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{Namespace: "x", Name: "y"})
-	if err == nil || !strings.Contains(err.Error(), "service x/y") {
-		t.Fatalf("got %v", err)
-	}
-}
-
-func TestSealSecretForLocalCertSkipsCluster(t *testing.T) {
-	priv, certPEM := sealTestKey(t)
-	path := filepath.Join(t.TempDir(), "cert.pem")
-	if err := os.WriteFile(path, []byte(certPEM), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	f, c := sealCluster(t, "unused", nil)
-	res, err := c.SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{CertFile: path, CertLabel: "~/cert.pem", Scope: SealNamespaceWide})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Source != "certificate ~/cert.pem" {
-		t.Fatalf("source %q", res.Source)
-	}
-	for _, call := range f.Calls() {
-		if j := strings.Join(call.Args, " "); !strings.HasPrefix(j, "get secret db ") {
-			t.Fatalf("touched the cluster: %s", j)
-		}
-	}
-	var doc sealedDoc
-	if err := yaml.Unmarshal([]byte(res.YAML), &doc); err != nil {
-		t.Fatal(err)
-	}
-	ct, _ := base64.StdEncoding.DecodeString(doc.Spec.EncryptedData["username"])
-	if got, err := controllerDecrypt(priv, ct, []byte("shop")); err != nil || string(got) != "admin" {
-		t.Fatalf("%q %v", got, err)
-	}
-}
-
-func TestSealSecretForLocalCertErrors(t *testing.T) {
-	f, c := sealCluster(t, "unused", nil)
-	_ = f
-	_, err := c.SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{CertFile: filepath.Join(t.TempDir(), "missing.pem")})
-	if err == nil || !strings.Contains(err.Error(), "sealed_secrets.cert") {
-		t.Fatalf("got %v", err)
-	}
-	bad := filepath.Join(t.TempDir(), "bad.pem")
-	if err := os.WriteFile(bad, []byte("nope"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, err = c.SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{CertFile: bad})
-	if err == nil || !strings.Contains(err.Error(), "no PEM certificate") {
-		t.Fatalf("got %v", err)
-	}
-}
-
 func TestApplyYAML(t *testing.T) {
 	var got shell.Request
 	c := New(&shell.Fake{Handler: func(r shell.Request) shell.Result {
@@ -444,4 +310,211 @@ func TestApplyYAML(t *testing.T) {
 	if got.Stdin != "kind: SealedSecret\n" || strings.Join(got.Args, " ") != "apply -f - --kubeconfig /kc --context kind-dev" {
 		t.Fatalf("request %+v", got)
 	}
+}
+
+type keyCluster struct {
+	keys     string
+	keysErr  string
+	proxy    string
+	proxyErr string
+	calls    []string
+	svcByNS  map[string]string
+}
+
+func (c *keyCluster) client() Client {
+	return New(&shell.Fake{Handler: func(r shell.Request) shell.Result {
+		j := strings.Join(r.Args, " ")
+		c.calls = append(c.calls, j)
+		switch {
+		case strings.HasPrefix(j, "get secrets ") && strings.Contains(j, "sealed-secrets-key"):
+			if c.keysErr != "" {
+				return shell.Fail(1, c.keysErr)
+			}
+			if strings.Contains(j, "-o name") {
+				if c.keys == "" || c.keys == `{"items":[]}` {
+					return shell.OK("")
+				}
+				return shell.OK("secret/sealed-secrets-key1")
+			}
+			return shell.OK(c.keys)
+		case strings.HasPrefix(j, "get secret db "):
+			return shell.OK(sealInput)
+		case strings.HasPrefix(j, "get --raw "):
+			if c.proxyErr != "" {
+				return shell.Fail(1, c.proxyErr)
+			}
+			return shell.OK(c.proxy)
+		case strings.HasPrefix(j, "get services "):
+			for ns, body := range c.svcByNS {
+				if strings.Contains(j, "-n "+ns+" ") {
+					return shell.OK(body)
+				}
+			}
+			return shell.OK(`{"items":[]}`)
+		}
+		return shell.Fail(1, "not in this test: "+j)
+	}})
+}
+
+func keySecret(name, created, certPEM string) string {
+	return fmt.Sprintf(`{"metadata":{"name":%q,"namespace":"sealed-ns","creationTimestamp":%q},"data":{"tls.crt":%q,"tls.key":%q}}`,
+		name, created, base64.StdEncoding.EncodeToString([]byte(certPEM)), base64.StdEncoding.EncodeToString([]byte("PRIVATE KEY MUST NOT BE USED")))
+}
+
+func TestNewestSealKeyPicksNewestAndOnlyPublicCert(t *testing.T) {
+	privOld, oldPEM := sealTestKey(t)
+	privNew, newPEM := sealTestKey(t)
+	_ = privOld
+	c := &keyCluster{keys: `{"items":[` + strings.Join([]string{
+		keySecret("sealed-secrets-keyaaaa", "2026-01-01T00:00:00Z", oldPEM),
+		keySecret("sealed-secrets-keycccc", "2026-12-01T10:00:00Z", newPEM),
+		keySecret("sealed-secrets-keybbbb", "2026-06-01T00:00:00Z", oldPEM),
+	}, ",") + `]}`}
+	src, err := c.client().NewestSealKey("/kc", "kind-dev", "sealed-ns")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := ParseSealCert(src.PEM)
+	if err != nil || !pub.Equal(&privNew.PublicKey) {
+		t.Fatalf("not the newest key: %v", err)
+	}
+	if src.Kind != SealCertKey || src.Desc != "sealed-ns/sealed-secrets-keycccc (created 2026-12-01 10:00 UTC)" {
+		t.Fatalf("desc %q kind %q", src.Desc, src.Kind)
+	}
+	if strings.Contains(string(src.PEM), "PRIVATE") {
+		t.Fatal("private key leaked into the certificate")
+	}
+}
+
+func TestClusterSealCertFallsBackToServiceProxy(t *testing.T) {
+	_, certPEM := sealTestKey(t)
+	ctl := SealController{Namespace: "kube-system", Name: "sealed-secrets-controller", Port: "http"}
+	c := &keyCluster{keysErr: `Error from server (Forbidden): secrets is forbidden`, proxy: certPEM}
+	src, why := c.client().ClusterSealCert("/kc", "kind-dev", ctl)
+	if src.Kind != SealCertService || len(why) != 1 || !strings.Contains(why[0], "forbidden") {
+		t.Fatalf("%+v %v", src, why)
+	}
+	if src.Line() != "controller kube-system/sealed-secrets-controller /v1/cert.pem" {
+		t.Fatalf("line %q", src.Line())
+	}
+	c = &keyCluster{keys: `{"items":[]}`, proxyErr: "Error from server (NotFound): services"}
+	src, why = c.client().ClusterSealCert("/kc", "kind-dev", ctl)
+	if src.Kind != "" || len(why) != 2 {
+		t.Fatalf("%+v %v", src, why)
+	}
+}
+
+func TestClusterSealCertPrefersKeySecret(t *testing.T) {
+	_, keyPEM := sealTestKey(t)
+	_, proxyPEM := sealTestKey(t)
+	c := &keyCluster{keys: `{"items":[` + keySecret("sealed-secrets-keyx", "2026-12-01T10:00:00Z", keyPEM) + `]}`, proxy: proxyPEM}
+	src, why := c.client().ClusterSealCert("/kc", "kind-dev", SealController{Namespace: "sealed-ns", Name: "sealed-secrets", Port: "http"})
+	if src.Kind != SealCertKey || len(why) != 0 {
+		t.Fatalf("%+v %v", src, why)
+	}
+	for _, call := range c.calls {
+		if strings.HasPrefix(call, "get --raw") {
+			t.Fatal("asked the service proxy although the key secret worked")
+		}
+	}
+}
+
+func TestDiscoverSealControllersSingleLabelList(t *testing.T) {
+	lbl := map[string]string{"app.kubernetes.io/name": "sealed-secrets"}
+	c := &keyCluster{}
+	f := &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		c.calls = append(c.calls, strings.Join(r.Args, " "))
+		return shell.OK(`{"items":[` + strings.Join([]string{
+			sealSvc("kube-system", "sealed-secrets-controller-metrics", lbl, "metrics:8081"),
+			sealSvc("kube-system", "sealed-secrets-controller", lbl, "http:8080"),
+			sealSvc("extra", "sealed-secrets", lbl, "http:8080"),
+		}, ",") + `]}`)
+	}}
+	d := New(f).DiscoverSealControllers("/kc", "kind-dev")
+	if d.Err != nil || len(d.Found) != 2 || d.Found[0].String() != "kube-system/sealed-secrets-controller" {
+		t.Fatalf("%+v", d)
+	}
+	if len(c.calls) != 1 || !strings.Contains(c.calls[0], "--all-namespaces -l app.kubernetes.io/name=sealed-secrets") {
+		t.Fatalf("calls %v", c.calls)
+	}
+	f = &shell.Fake{Handler: func(r shell.Request) shell.Result {
+		return shell.Fail(1, `Error from server (Forbidden): services is forbidden: User cannot list resource "services" at the cluster scope`)
+	}}
+	d = New(f).DiscoverSealControllers("/kc", "kind-dev")
+	if !d.Forbidden || d.Err == nil {
+		t.Fatalf("%+v", d)
+	}
+}
+
+func TestSealControllerInNamespace(t *testing.T) {
+	c := &keyCluster{svcByNS: map[string]string{
+		"platform": `{"items":[` + sealSvc("platform", "sealed-secrets", nil, "http:8080") + `]}`,
+		"keys":     `{"items":[]}`,
+		"empty":    `{"items":[` + sealSvc("empty", "web", nil, "http:80") + `]}`,
+	}, keys: `{"items":[` + keySecret("sealed-secrets-keyx", "2026-12-01T10:00:00Z", "x") + `]}`}
+	ctl, err := c.client().SealControllerIn("/kc", "kind-dev", "platform", "")
+	if err != nil || ctl.String() != "platform/sealed-secrets" {
+		t.Fatalf("%v %v", ctl, err)
+	}
+	ctl, err = c.client().SealControllerIn("/kc", "kind-dev", "keys", "")
+	if err != nil || ctl.Namespace != "keys" || ctl.known() {
+		t.Fatalf("namespace with only key secrets: %v %v", ctl, err)
+	}
+	c.keys = ""
+	if _, err = c.client().SealControllerIn("/kc", "kind-dev", "empty", ""); err == nil || !strings.Contains(err.Error(), "no sealed-secrets controller service in namespace empty") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSealSecretForUsesCertAndTarget(t *testing.T) {
+	priv, certPEM := sealTestKey(t)
+	c := &keyCluster{}
+	src, err := LocalSealCert(writeTemp(t, certPEM), "~/prod.crt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.client().SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{Cert: src, Scope: SealStrict, TargetNS: "payments", TargetName: "db-prod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Source != "local certificate ~/prod.crt" {
+		t.Fatalf("source %q", res.Source)
+	}
+	var doc sealedDoc
+	if err := yaml.Unmarshal([]byte(res.YAML), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Metadata.Namespace != "payments" || doc.Metadata.Name != "db-prod" || doc.Spec.Template.Metadata.Namespace != "payments" || doc.Spec.Template.Metadata.Name != "db-prod" {
+		t.Fatalf("target not applied:\n%s", res.YAML)
+	}
+	ct, _ := base64.StdEncoding.DecodeString(doc.Spec.EncryptedData["password"])
+	if got, err := controllerDecrypt(priv, ct, []byte("payments/db-prod")); err != nil || string(got) != "hunter2" {
+		t.Fatalf("strict label should be target ns/name: %q %v", got, err)
+	}
+	if _, err := controllerDecrypt(priv, ct, []byte("shop/db")); err == nil {
+		t.Fatal("decrypts with the source namespace/name")
+	}
+	res, err = c.client().SealSecretFor("/kc", "kind-dev", "shop", "db", SealConfig{Cert: src, Scope: SealNamespaceWide, TargetNS: "payments"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal([]byte(res.YAML), &doc); err != nil {
+		t.Fatal(err)
+	}
+	ct, _ = base64.StdEncoding.DecodeString(doc.Spec.EncryptedData["password"])
+	if got, err := controllerDecrypt(priv, ct, []byte("payments")); err != nil || string(got) != "hunter2" {
+		t.Fatalf("namespace-wide label should be target ns: %q %v", got, err)
+	}
+	if !strings.Contains(res.YAML, "sealedsecrets.bitnami.com/namespace-wide") {
+		t.Fatal("missing scope annotation")
+	}
+}
+
+func writeTemp(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "cert.pem")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

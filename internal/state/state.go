@@ -29,6 +29,8 @@ type State struct {
 	CommandFavorites []CommandFavorite `json:"commandFavorites,omitempty"`
 
 	SealedMasterKey string `json:"sealedMasterKey,omitempty"`
+
+	SealControllers map[string]string `json:"sealControllers,omitempty"`
 }
 
 type CommandFavorite struct {

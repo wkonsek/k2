@@ -148,6 +148,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case watchMsg:
 		m.applyWatch(msg)
 		return m, nil
+	case sealStepMsg:
+		return m.applySealStep(msg)
+	case sealCertMsg:
+		return m.applySealCert(msg)
 	case sealMsg:
 		return m.applySealMsg(msg)
 	case viewMsg:

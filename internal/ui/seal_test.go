@@ -29,6 +29,8 @@ type sealCluster struct {
 	priv     *rsa.PrivateKey
 	certPEM  string
 	services string
+	keys     string
+	projects string
 	applied  []string
 	calls    []string
 }
@@ -60,8 +62,21 @@ func (c *sealCluster) fake() *shell.Fake {
 		switch {
 		case strings.HasPrefix(j, "get services "):
 			return shell.OK(c.services)
+		case strings.HasPrefix(j, "get secrets ") && strings.Contains(j, "sealed-secrets-key"):
+			if strings.Contains(j, "-o name") {
+				if c.keys == "" || strings.Contains(c.keys, `"items":[]`) {
+					return shell.OK("")
+				}
+				return shell.OK("secret/sealed-secrets-key1")
+			}
+			if c.keys == "" {
+				return shell.OK(`{"items":[]}`)
+			}
+			return shell.OK(c.keys)
+		case strings.Contains(j, "get projects") || strings.Contains(j, "get ns -o"):
+			return shell.OK(c.projects)
 		case strings.HasPrefix(j, "get --raw "):
-			if strings.Contains(j, "/namespaces/kube-system/services/http:sealed-secrets-controller:http/proxy/v1/cert.pem") {
+			if strings.Contains(j, "/proxy/v1/cert.pem") {
 				return shell.OK(c.certPEM)
 			}
 			return shell.Fail(1, "NotFound")
@@ -125,7 +140,7 @@ func sealOpen(session, sealed []byte) (string, error) {
 
 func TestSealFromListPreviewsSealedSecret(t *testing.T) {
 	c := newSealCluster(t)
-	m := pressSettle(t, c.open(t), "I")
+	m := confirmSeal(t, sealThrough(t, c.open(t)))
 	if m.stage != "view" || !m.sealPreview() || m.subject != "sealed shop/db" {
 		t.Fatalf("stage %q subject %q status %q", m.stage, m.subject, m.status)
 	}
@@ -137,10 +152,10 @@ func TestSealFromListPreviewsSealedSecret(t *testing.T) {
 	if strings.Contains(m.logText, "hunter2") {
 		t.Fatalf("plaintext in preview:\n%s", m.logText)
 	}
-	if got := c.decrypt(t, m.logText, "password", "shop/db"); got != "hunter2" {
+	if got := c.decrypt(t, m.logText, "password", ""); got != "hunter2" {
 		t.Fatalf("decrypted %q", got)
 	}
-	if !strings.Contains(m.status, "controller kube-system/sealed-secrets-controller in kind-dev") {
+	if !strings.Contains(m.status, "controller kube-system/sealed-secrets-controller /v1/cert.pem") || !strings.Contains(m.status, "cluster-wide") {
 		t.Fatalf("status %q", m.status)
 	}
 	legend := ansi.Strip(m.legend())
@@ -163,8 +178,8 @@ func TestSealFromDecodedView(t *testing.T) {
 	if m.secretMode() != "decoded" || !strings.Contains(ansi.Strip(m.legend()), "I seal") {
 		t.Fatalf("mode %q legend %q", m.secretMode(), ansi.Strip(m.legend()))
 	}
-	m = pressSettle(t, m, "I")
-	if !m.sealPreview() || m.secretMode() != "" || c.decrypt(t, m.logText, "password", "shop/db") != "hunter2" {
+	m = confirmSeal(t, sealThrough(t, m))
+	if !m.sealPreview() || m.secretMode() != "" || c.decrypt(t, m.logText, "password", "") != "hunter2" {
 		t.Fatalf("stage %q preview %v status %q", m.stage, m.sealPreview(), m.status)
 	}
 }
@@ -183,7 +198,8 @@ func TestSealWithLocalCertSkipsCluster(t *testing.T) {
 	next, cmd := m.openResource("secrets")
 	m = selectSecret(t, settle(t, next.(model), cmd), "db")
 	c.calls = nil
-	m = pressSettle(t, m, "I")
+	m = sealThrough(t, m, "tab", "right")
+	m = confirmSeal(t, m)
 	if !m.sealPreview() || !strings.Contains(m.status, "certificate "+path) || !strings.Contains(m.status, "namespace-wide") {
 		t.Fatalf("status %q", m.status)
 	}
@@ -203,14 +219,12 @@ func TestSealWithLocalCertSkipsCluster(t *testing.T) {
 func TestSealWithoutControllerStaysOnListAndSuggestsConfig(t *testing.T) {
 	c := newSealCluster(t)
 	c.services = `{"items":[]}`
-	m := pressSettle(t, c.open(t), "I")
+	m := sealThrough(t, c.open(t))
 	if m.stage != "res" || m.sealPreview() || m.load.active() {
 		t.Fatalf("stage %q preview %v loading %v", m.stage, m.sealPreview(), m.load.active())
 	}
-	for _, want := range []string{"no sealed-secrets controller service found in kind-dev", "sealed_secrets.cert"} {
-		if !strings.Contains(m.status, want) {
-			t.Errorf("status %q misses %q", m.status, want)
-		}
+	if m.dlg == nil || m.dlg.act != "sealns" || !strings.Contains(m.status, "no sealed-secrets controller service found in kind-dev") {
+		t.Errorf("dlg %v status %q", m.dlg != nil && m.dlg.act == "sealns", m.status)
 	}
 }
 
@@ -229,7 +243,8 @@ func TestSealSaveWritesDefaultFileThenAsksBeforeOverwriting(t *testing.T) {
 	c := newSealCluster(t)
 	dir := t.TempDir()
 	t.Chdir(dir)
-	m := pressSettle(t, c.open(t), "I", "s")
+	m := confirmSeal(t, sealThrough(t, c.open(t)))
+	m = pressSettle(t, m, "s")
 	if m.dlg == nil || m.dlg.act != "sealsave" || m.dlg.input.Value() != "db-sealed.yaml" {
 		t.Fatalf("dialog %+v", m.dlg)
 	}
@@ -261,14 +276,16 @@ func TestSealSaveWritesDefaultFileThenAsksBeforeOverwriting(t *testing.T) {
 func TestSealSaveToTypedPath(t *testing.T) {
 	c := newSealCluster(t)
 	home := t.TempDir()
-	m := pressSettle(t, c.open(t), "I", "s")
+	m := confirmSeal(t, sealThrough(t, c.open(t)))
+	m = pressSettle(t, m, "s")
 	t.Setenv("HOME", home)
 	m.dlg.input.SetValue("~/out/sealed.yaml")
 	m = press(t, m, "enter")
 	if _, err := os.Stat(filepath.Join(home, "out", "sealed.yaml")); err != nil {
 		t.Fatalf("%v (status %q)", err, m.status)
 	}
-	m = pressSettle(t, c.open(t), "I", "s")
+	m = confirmSeal(t, sealThrough(t, c.open(t)))
+	m = pressSettle(t, m, "s")
 	m.dlg.input.SetValue("   ")
 	if m = press(t, m, "enter"); m.dlg == nil || m.dlg.msg == "" {
 		t.Fatal("blank path accepted")
@@ -281,7 +298,7 @@ func TestSealCopySendsTheYAML(t *testing.T) {
 	old := clipboardRun
 	t.Cleanup(func() { clipboardRun = old })
 	clipboardRun = func(mode, text string) (string, error) { got = text; return "test", nil }
-	m := pressSettle(t, c.open(t), "I")
+	m := confirmSeal(t, sealThrough(t, c.open(t)))
 	next, cmd := m.Update(key(t, "Y"))
 	m = settle(t, next.(model), cmd)
 	if got != m.logText || !strings.Contains(m.status, "copied sealed secret db") {
@@ -291,7 +308,7 @@ func TestSealCopySendsTheYAML(t *testing.T) {
 
 func TestSealApplyAsksThenApplies(t *testing.T) {
 	c := newSealCluster(t)
-	m := pressSettle(t, c.open(t), "I")
+	m := confirmSeal(t, sealThrough(t, c.open(t)))
 	m = press(t, m, "A")
 	if m.dlg == nil || !strings.Contains(m.dlg.ask, "apply SealedSecret shop/db") {
 		t.Fatalf("dialog %+v", m.dlg)
@@ -311,7 +328,7 @@ func TestSealApplyAsksThenApplies(t *testing.T) {
 
 func TestSealApplyBlockedInReadOnly(t *testing.T) {
 	c := newSealCluster(t)
-	m := pressSettle(t, c.open(t), "I")
+	m := confirmSeal(t, sealThrough(t, c.open(t)))
 	m.readOnly = true
 	m = press(t, m, "A")
 	if m.dlg != nil || !strings.Contains(m.status, "read-only") {
@@ -334,7 +351,223 @@ func TestSealKeyIsRebindable(t *testing.T) {
 	if got := press(t, m, "I"); got.load.active() || got.sealPreview() {
 		t.Fatal("old key still seals")
 	}
-	if m = pressSettle(t, m, "ctrl+e"); !m.sealPreview() {
+	m = pressSettle(t, m, "ctrl+e")
+	if m.dlg == nil || m.dlg.act != "sealform" {
 		t.Fatalf("new key did not seal: stage %q status %q", m.stage, m.status)
+	}
+}
+
+func sealTestKeyFor(t *testing.T) (*rsa.PrivateKey, string) {
+	t.Helper()
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "sealed-secret"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &priv.PublicKey, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return priv, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+func sealKeyItem(name, created, certPEM string) string {
+	return `{"metadata":{"name":"` + name + `","namespace":"kube-system","creationTimestamp":"` + created + `"},"data":{"tls.crt":"` + base64.StdEncoding.EncodeToString([]byte(certPEM)) + `"}}`
+}
+
+func sealThrough(t *testing.T, m model, keys ...string) model {
+	t.Helper()
+	m = pressSettle(t, m, "I")
+	m = pressSettle(t, m, keys...)
+	if m.dlg == nil || m.dlg.act != "sealform" {
+		t.Fatalf("no seal form: dlg %v status %q", m.dlg != nil, m.status)
+	}
+	m = pressSettle(t, m, "enter")
+	return m
+}
+
+func confirmSeal(t *testing.T, m model) model {
+	t.Helper()
+	if m.dlg == nil || m.dlg.ask == "" {
+		t.Fatalf("no confirm dialog: status %q", m.status)
+	}
+	return pressSettle(t, m, "y")
+}
+
+func TestSealFormDefaultsToClusterWideAndShowsRows(t *testing.T) {
+	c := newSealCluster(t)
+	m := pressSettle(t, c.open(t), "I")
+	if m.dlg == nil || m.dlg.act != "sealform" || m.dlg.seal.scope() != "cluster-wide" {
+		t.Fatalf("form %+v", m.dlg)
+	}
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"scope", "cluster-wide", "certificate", "current cluster", "target namespace", "target name"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("form misses %q:\n%s", want, view)
+		}
+	}
+	m = press(t, m, "right")
+	if m.dlg.seal.scope() != "strict" {
+		t.Fatalf("right did not cycle scope: %q", m.dlg.seal.scope())
+	}
+	m = press(t, m, "left", "left")
+	if m.dlg.seal.scope() != "namespace-wide" {
+		t.Fatalf("left did not cycle scope: %q", m.dlg.seal.scope())
+	}
+}
+
+func TestSealFormScopeStrictUsesTargetLabel(t *testing.T) {
+	c := newSealCluster(t)
+	m := pressSettle(t, c.open(t), "I", "right")
+	m = press(t, m, "tab", "tab")
+	for range "shop" {
+		m = press(t, m, "backspace")
+	}
+	m = press(t, m, "p", "a", "y", "m", "e", "n", "t", "s")
+	m = press(t, m, "tab")
+	m = press(t, m, "-", "p", "r", "o", "d")
+	if got := m.dlg.seal.ns.Value() + "/" + m.dlg.seal.name.Value(); got != "payments/db-prod" {
+		t.Fatalf("target %q", got)
+	}
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || m.dlg.ask == "" {
+		t.Fatalf("no confirm: status %q", m.status)
+	}
+	details := strings.Join(m.dlg.details, "\n")
+	for _, want := range []string{"target", "payments/db-prod", "scope", "strict", "certificate", "controller kube-system/sealed-secrets-controller /v1/cert.pem", "source", "shop/db"} {
+		if !strings.Contains(details, want) {
+			t.Errorf("confirm misses %q:\n%s", want, details)
+		}
+	}
+	m = pressSettle(t, m, "y")
+	if !m.sealPreview() || m.subject != "sealed payments/db-prod" {
+		t.Fatalf("preview %v subject %q status %q", m.sealPreview(), m.subject, m.status)
+	}
+	if !strings.Contains(m.logText, "namespace: payments") || !strings.Contains(m.logText, "name: db-prod") {
+		t.Fatalf("yaml:\n%s", m.logText)
+	}
+	if got := c.decrypt(t, m.logText, "password", "payments/db-prod"); got != "hunter2" {
+		t.Fatalf("decrypted %q", got)
+	}
+}
+
+func TestSealUsesNewestKeySecretBeforeServiceProxy(t *testing.T) {
+	c := newSealCluster(t)
+	c.keys = `{"items":[` + sealKeyItem("sealed-secrets-keyold", "2026-01-01T00:00:00Z", c.certPEM) + `,` + sealKeyItem("sealed-secrets-keynew", "2026-11-01T00:00:00Z", c.certPEM) + `]}`
+	m := sealThrough(t, c.open(t))
+	if m.dlg == nil || m.dlg.ask == "" {
+		t.Fatalf("no confirm: status %q", m.status)
+	}
+	details := strings.Join(m.dlg.details, "\n")
+	if !strings.Contains(details, "sealing key kube-system/sealed-secrets-keynew (created 2026-11-01 00:00 UTC)") {
+		t.Fatalf("confirm details:\n%s", details)
+	}
+	for _, call := range c.calls {
+		if strings.HasPrefix(call, "get --raw") {
+			t.Fatal("used the service proxy although a key secret was readable")
+		}
+	}
+	m = pressSettle(t, m, "y")
+	if !m.sealPreview() || !strings.Contains(m.status, "sealing key kube-system/sealed-secrets-keynew") {
+		t.Fatalf("status %q", m.status)
+	}
+}
+
+func TestSealClusterFailsFallsBackToLocalCert(t *testing.T) {
+	c := newSealCluster(t)
+	c.services = `{"items":[]}`
+	path := filepath.Join(t.TempDir(), "prod.crt")
+	if err := os.WriteFile(path, []byte(c.certPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := testEnv(t)
+	cfg.SealedSecrets.Certs = map[string]string{"prod-eu-1": path}
+	m := newTestModel(t, cfg, c.fake())
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	next, cmd := m.openResource("secrets")
+	m = selectSecret(t, settle(t, next.(model), cmd), "db")
+	m = sealThrough(t, m)
+	if m.dlg == nil || m.dlg.act != "sealns" {
+		t.Fatalf("expected namespace picker, dlg %v", m.dlg != nil)
+	}
+	c.keys = `{"items":[{"metadata":{"name":"sealed-secrets-key1","namespace":"kube-system","creationTimestamp":"2026-11-01T00:00:00Z"},"data":{}}]}`
+	m.dlg.input.SetValue("kube-system")
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || m.dlg.ask == "" {
+		t.Fatalf("no confirm after fallback: dlg %v status %q", m.dlg != nil, m.status)
+	}
+	details := strings.Join(m.dlg.details, "\n")
+	if !strings.Contains(details, "local certificate "+path) || !strings.Contains(details, "fallback") {
+		t.Fatalf("confirm details:\n%s", details)
+	}
+	m = pressSettle(t, m, "y")
+	if !m.sealPreview() || c.decrypt(t, m.logText, "password", "") != "hunter2" {
+		t.Fatalf("preview %v status %q", m.sealPreview(), m.status)
+	}
+}
+
+func TestSealPicksLocalCertFromAnotherContext(t *testing.T) {
+	c := newSealCluster(t)
+	prodPriv, prodPEM := sealTestKeyFor(t)
+	path := filepath.Join(t.TempDir(), "prod.crt")
+	if err := os.WriteFile(path, []byte(prodPEM), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := testEnv(t)
+	cfg.SealedSecrets.Certs = map[string]string{"prod-eu-1": path}
+	m := newTestModel(t, cfg, c.fake())
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	next, cmd := m.openResource("secrets")
+	m = selectSecret(t, settle(t, next.(model), cmd), "db")
+	m = pressSettle(t, m, "I", "tab", "right")
+	if got := m.dlg.seal.cert().label; !strings.HasPrefix(got, "prod-eu-1: ") {
+		t.Fatalf("cert row %q", got)
+	}
+	c.calls = nil
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || m.dlg.ask == "" || !strings.Contains(strings.Join(m.dlg.details, "\n"), "local certificate "+path) {
+		t.Fatalf("confirm %v", m.dlg != nil)
+	}
+	for _, call := range c.calls {
+		if strings.HasPrefix(call, "get services") || strings.HasPrefix(call, "get secrets") {
+			t.Fatalf("looked at the cluster although a local cert was chosen: %s", call)
+		}
+	}
+	m = pressSettle(t, m, "y")
+	c.priv = prodPriv
+	if !m.sealPreview() || c.decrypt(t, m.logText, "password", "") != "hunter2" {
+		t.Fatalf("preview %v", m.sealPreview())
+	}
+}
+
+func TestSealNamespacePickerRemembersPerContext(t *testing.T) {
+	c := newSealCluster(t)
+	c.services = `{"items":[]}`
+	c.projects = "default\nkube-system\nshop\n"
+	m := sealThrough(t, c.open(t))
+	if m.dlg == nil || m.dlg.act != "sealns" || strings.Join(m.dlg.options, ",") != "default,kube-system,shop" {
+		t.Fatalf("picker %+v", m.dlg)
+	}
+	m = press(t, m, "k", "u", "b", "e")
+	if got := strings.Join(m.dlg.options, ","); got != "kube-system" {
+		t.Fatalf("filtered %q", got)
+	}
+	c.services = `{"items":[{"metadata":{"name":"sealed-secrets","namespace":"kube-system"},"spec":{"ports":[{"name":"http","port":8080}]}}]}`
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || m.dlg.ask == "" {
+		t.Fatalf("no confirm: status %q", m.status)
+	}
+	if m.sealCtl["kind-dev"] != "kube-system/sealed-secrets" {
+		t.Fatalf("remembered %v", m.sealCtl)
+	}
+}
+
+func TestSealReadOnlyStillSeals(t *testing.T) {
+	c := newSealCluster(t)
+	m := c.open(t)
+	m.readOnly = true
+	m = confirmSeal(t, sealThrough(t, m))
+	if !m.sealPreview() {
+		t.Fatalf("read-only blocked sealing: status %q", m.status)
 	}
 }

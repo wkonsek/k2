@@ -81,10 +81,17 @@ type Editor struct {
 	OpenFolder string
 }
 
+type SealControllerRef struct {
+	Namespace string
+	Name      string
+}
+
 type SealedSecrets struct {
 	Cert                string
+	Certs               map[string]string
 	ControllerNamespace string
 	ControllerName      string
+	Controllers         map[string]SealControllerRef
 	Scope               string
 }
 
@@ -221,7 +228,7 @@ func Default() Config {
 		Kind:          Kind{Binary: "kind", RegistryProxy: DefaultRegistryProxy()},
 		Pulse:         Pulse{History: 2 * time.Hour},
 		Editor:        Editor{Command: "vi", OpenFolder: "code"},
-		SealedSecrets: SealedSecrets{Scope: "strict"},
+		SealedSecrets: SealedSecrets{Scope: "cluster-wide"},
 		PortForward:   PortForward{AutoRestart: false, RestartBackoff: 1, MaxRestarts: 10, HealthEvery: 5},
 		UI:            UI{Logo: "wordmark", LogoTitleColor: "accent", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "bottom", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true, ContextStrips: true, ContextStripShimmer: true, ErrorTTL: 24 * time.Hour},
 		Mouse:         Mouse{FocusOnClick: true},
@@ -770,6 +777,14 @@ func (p *parser) sealedSecrets(n *yaml.Node, s *SealedSecrets) {
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i].Value, n.Content[i+1]
+		switch k {
+		case "certs":
+			s.Certs = p.contextMap("sealed_secrets.certs", v, true)
+			continue
+		case "controllers":
+			s.Controllers = p.sealControllers(v)
+			continue
+		}
 		str, ok := p.str("sealed_secrets."+k, v)
 		if !ok {
 			continue
@@ -788,9 +803,67 @@ func (p *parser) sealedSecrets(n *yaml.Node, s *SealedSecrets) {
 			}
 			s.Scope = str
 		default:
-			p.warn("sealed_secrets: unknown setting %q (have cert, controller_namespace, controller_name, scope)", k)
+			p.warn("sealed_secrets: unknown setting %q (have cert, certs, controller_namespace, controller_name, controllers, scope)", k)
 		}
 	}
+}
+
+func (p *parser) contextMap(where string, n *yaml.Node, home bool) map[string]string {
+	if n.Tag == "!!null" {
+		return nil
+	}
+	if n.Kind != yaml.MappingNode {
+		p.warn("%s: expected a mapping of context to value (line %d, ignored)", where, n.Line)
+		return nil
+	}
+	out := map[string]string{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i].Value, n.Content[i+1]
+		str, ok := p.str(where+"."+k, v)
+		if !ok {
+			continue
+		}
+		if str == "" {
+			p.warn("%s.%s: empty (ignored)", where, k)
+			continue
+		}
+		if home {
+			str = ExpandHome(str)
+		}
+		out[k] = str
+	}
+	return out
+}
+
+func (p *parser) sealControllers(n *yaml.Node) map[string]SealControllerRef {
+	out := map[string]SealControllerRef{}
+	for ctx, ref := range p.contextMap("sealed_secrets.controllers", n, false) {
+		ns, name, _ := strings.Cut(ref, "/")
+		ns, name = strings.TrimSpace(ns), strings.TrimSpace(name)
+		if ns == "" {
+			p.warn("sealed_secrets.controllers.%s: %q is not a namespace or namespace/service (ignored)", ctx, ref)
+			continue
+		}
+		out[ctx] = SealControllerRef{Namespace: ns, Name: name}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func (s SealedSecrets) CertFor(context string) string {
+	if c, ok := s.Certs[context]; ok {
+		return c
+	}
+	return s.Cert
+}
+
+func (s SealedSecrets) ControllerFor(context string) SealControllerRef {
+	if c, ok := s.Controllers[context]; ok {
+		return c
+	}
+	return SealControllerRef{Namespace: s.ControllerNamespace, Name: s.ControllerName}
 }
 
 func (p *parser) favorites(n *yaml.Node) []Favorite {
@@ -1282,5 +1355,26 @@ func sortedKeys(m map[string]*int) []string {
 		out = append(out, k)
 	}
 	sort.Strings(out)
+	return out
+}
+
+type SealCertChoice struct {
+	Context string
+	Path    string
+}
+
+func (s SealedSecrets) CertChoices() []SealCertChoice {
+	var out []SealCertChoice
+	ctxs := make([]string, 0, len(s.Certs))
+	for c := range s.Certs {
+		ctxs = append(ctxs, c)
+	}
+	sort.Strings(ctxs)
+	for _, c := range ctxs {
+		out = append(out, SealCertChoice{Context: c, Path: s.Certs[c]})
+	}
+	if s.Cert != "" {
+		out = append(out, SealCertChoice{Path: s.Cert})
+	}
 	return out
 }

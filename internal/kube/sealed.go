@@ -17,6 +17,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"k2/internal/shell"
 
@@ -37,6 +38,8 @@ const (
 )
 
 var SealScopes = []string{SealStrict, SealNamespaceWide, SealClusterWide}
+
+const SealCertHint = "sealed_secrets.cert (or sealed_secrets.certs for this context) to a local certificate file (kubeseal --fetch-cert > cert.pem)"
 
 func sealAEAD(key []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(key)
@@ -119,6 +122,10 @@ func ValidSealScope(s string) bool {
 }
 
 func SealSecret(raw []byte, ns string, pub *rsa.PublicKey, scope string, rnd io.Reader) (string, error) {
+	return SealSecretAs(raw, ns, "", "", pub, scope, rnd)
+}
+
+func SealSecretAs(raw []byte, ns, targetNS, targetName string, pub *rsa.PublicKey, scope string, rnd io.Reader) (string, error) {
 	var sec struct {
 		Kind       string `json:"kind"`
 		Type       string `json:"type"`
@@ -141,6 +148,12 @@ func SealSecret(raw []byte, ns string, pub *rsa.PublicKey, scope string, rnd io.
 	name := sec.Metadata.Name
 	if sec.Metadata.Namespace != "" {
 		ns = sec.Metadata.Namespace
+	}
+	if targetNS != "" {
+		ns = targetNS
+	}
+	if targetName != "" {
+		name = targetName
 	}
 	if name == "" || ns == "" {
 		return "", fmt.Errorf("the secret has no name or namespace")
@@ -236,6 +249,8 @@ func (s SealController) CertPath() string {
 	return "/api/v1/namespaces/" + s.Namespace + "/services/http:" + s.Name + ":" + s.Port + "/proxy/v1/cert.pem"
 }
 
+func (s SealController) known() bool { return s.Name != "" }
+
 type sealService struct {
 	Metadata struct {
 		Name      string            `json:"name"`
@@ -300,9 +315,12 @@ func (s sealService) rank() int {
 	return -1
 }
 
-func pickSealService(items []sealService, ns, name string) (SealController, int) {
-	var best *sealService
-	found := 0
+func sealRanked(items []sealService, ns, name string) []SealController {
+	type ranked struct {
+		ctl  SealController
+		rank int
+	}
+	var list []ranked
 	for i := range items {
 		it := &items[i]
 		if (ns != "" && it.Metadata.Namespace != ns) || (name != "" && it.Metadata.Name != name) {
@@ -315,28 +333,30 @@ func pickSealService(items []sealService, ns, name string) (SealController, int)
 		if r < 0 {
 			continue
 		}
-		found++
-		if best == nil || r > best.rank() || (r == best.rank() && it.Metadata.Namespace+"/"+it.Metadata.Name < best.Metadata.Namespace+"/"+best.Metadata.Name) {
-			best = it
+		list = append(list, ranked{SealController{Namespace: it.Metadata.Namespace, Name: it.Metadata.Name, Port: it.port()}, r})
+	}
+	sort.SliceStable(list, func(a, b int) bool {
+		if list[a].rank != list[b].rank {
+			return list[a].rank > list[b].rank
 		}
+		return list[a].ctl.String() < list[b].ctl.String()
+	})
+	out := make([]SealController, len(list))
+	for i, r := range list {
+		out[i] = r.ctl
 	}
-	if best == nil {
-		return SealController{}, 0
-	}
-	return SealController{Namespace: best.Metadata.Namespace, Name: best.Metadata.Name, Port: best.port()}, found
+	return out
 }
 
 type SealConfig struct {
-	CertFile        string
-	Namespace, Name string
-	Scope           string
-	CertLabel       string
+	Cert                 SealCertSource
+	Scope                string
+	TargetNS, TargetName string
 }
 
 type SealResult struct {
 	YAML   string
 	Source string
-	Others []string
 }
 
 func (c Client) kubectlOut(args ...string) ([]byte, error) {
@@ -347,78 +367,187 @@ func (c Client) kubectlOut(args ...string) ([]byte, error) {
 	return res.Stdout, nil
 }
 
-func (c Client) FindSealController(kubeconfig, context, ns, name string) (SealController, []string, error) {
-	kc := []string{"--kubeconfig", kubeconfig, "--context", context}
-	if ns != "" && name != "" {
-		out, err := c.kubectlOut(append([]string{"get", "service", name, "-n", ns, "-o", "json"}, kc...)...)
-		if err != nil {
-			return SealController{}, nil, fmt.Errorf("service %s/%s: %v", ns, name, err)
-		}
-		items, err := parseSealServices(out)
-		if err != nil {
-			return SealController{}, nil, err
-		}
-		ctl, _ := pickSealService(items, ns, name)
-		if ctl.Name == "" {
-			return SealController{}, nil, fmt.Errorf("service %s/%s has no port to reach the controller on", ns, name)
-		}
-		return ctl, nil, nil
-	}
-	scope := []string{"--all-namespaces"}
-	if ns != "" {
-		scope = []string{"-n", ns}
-	}
-	for _, sel := range []string{"app.kubernetes.io/name=sealed-secrets", "name=sealed-secrets-controller", ""} {
-		args := append([]string{"get", "services"}, scope...)
-		if sel != "" {
-			args = append(args, "-l", sel)
-		}
-		out, err := c.kubectlOut(append(append(args, "-o", "json"), kc...)...)
-		if err != nil {
-			return SealController{}, nil, err
-		}
-		items, err := parseSealServices(out)
-		if err != nil {
-			return SealController{}, nil, err
-		}
-		if ctl, n := pickSealService(items, ns, name); n > 0 {
-			var others []string
-			for _, it := range items {
-				if o, _ := pickSealService([]sealService{it}, ns, name); o.Name != "" && o != ctl {
-					others = append(others, o.String())
-				}
-			}
-			sort.Strings(others)
-			return ctl, others, nil
-		}
-	}
-	return SealController{}, nil, c.noSealController(kubeconfig, context, ns)
+type SealDiscovery struct {
+	Found     []SealController
+	Forbidden bool
+	Err       error
 }
 
-const sealHint = "set sealed_secrets.controller_namespace and controller_name, or sealed_secrets.cert to a local certificate file (kubeseal --fetch-cert > cert.pem)"
+func sealForbidden(err error) bool {
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "forbidden") || strings.Contains(s, "(403)")
+}
 
-func (c Client) noSealController(kubeconfig, context, ns string) error {
-	scope := []string{"--all-namespaces"}
+func (c Client) sealServices(kubeconfig, context, ns string, labeled bool) ([]sealService, error) {
+	args := []string{"get", "services", "--all-namespaces"}
 	if ns != "" {
-		scope = []string{"-n", ns}
+		args = []string{"get", "services", "-n", ns}
 	}
-	args := append([]string{"get", "deployments"}, scope...)
-	args = append(args, "-l", "app.kubernetes.io/name=sealed-secrets", "-o", "jsonpath={range .items[*]}{.metadata.namespace}/{.metadata.name} {end}",
+	if labeled {
+		args = append(args, "-l", "app.kubernetes.io/name=sealed-secrets")
+	}
+	out, err := c.kubectlOut(append(args, "-o", "json", "--kubeconfig", kubeconfig, "--context", context)...)
+	if err != nil {
+		return nil, err
+	}
+	return parseSealServices(out)
+}
+
+func (c Client) DiscoverSealControllers(kubeconfig, context string) SealDiscovery {
+	items, err := c.sealServices(kubeconfig, context, "", true)
+	if err != nil {
+		return SealDiscovery{Forbidden: sealForbidden(err), Err: err}
+	}
+	return SealDiscovery{Found: sealRanked(items, "", "")}
+}
+
+func (c Client) hasSealKeys(kubeconfig, context, ns string) bool {
+	out, err := c.kubectlOut("get", "secrets", "-n", ns, "-l", "sealedsecrets.bitnami.com/sealed-secrets-key", "-o", "name",
 		"--kubeconfig", kubeconfig, "--context", context)
-	if out, err := c.kubectlOut(args...); err == nil {
-		if found := strings.Fields(string(out)); len(found) > 0 {
-			return fmt.Errorf("found deployment %s in %s but no service to reach it: %s", found[0], context, sealHint)
-		}
+	return err == nil && strings.TrimSpace(string(out)) != ""
+}
+
+func (c Client) SealControllerIn(kubeconfig, context, ns, name string) (SealController, error) {
+	if ns == "" {
+		return SealController{}, fmt.Errorf("no namespace")
 	}
-	return fmt.Errorf("no sealed-secrets controller service found in %s: %s", context, sealHint)
+	items, err := c.sealServices(kubeconfig, context, ns, false)
+	if err != nil {
+		return SealController{}, fmt.Errorf("services in %s: %v", ns, err)
+	}
+	found := sealRanked(items, ns, name)
+	if len(found) == 0 && name == "" && c.hasSealKeys(kubeconfig, context, ns) {
+		return SealController{Namespace: ns}, nil
+	}
+	if len(found) == 0 {
+		if name != "" {
+			return SealController{}, fmt.Errorf("no sealed-secrets controller service %s in namespace %s", name, ns)
+		}
+		return SealController{}, fmt.Errorf("no sealed-secrets controller service in namespace %s", ns)
+	}
+	return found[0], nil
 }
 
 func (c Client) FetchSealCert(kubeconfig, context string, ctl SealController) ([]byte, error) {
 	out, err := c.kubectlOut("get", "--raw", ctl.CertPath(), "--kubeconfig", kubeconfig, "--context", context)
 	if err != nil {
-		return nil, fmt.Errorf("cannot fetch the certificate from %s: %v (%s)", ctl, err, sealHint)
+		return nil, fmt.Errorf("cannot fetch the certificate from %s: %v (set %s)", ctl, err, SealCertHint)
 	}
 	return out, nil
+}
+
+type SealCertSource struct {
+	PEM    []byte
+	Kind   string
+	Desc   string
+	Reason string
+}
+
+const (
+	SealCertKey     = "key"
+	SealCertService = "service"
+	SealCertLocal   = "local"
+)
+
+func (s SealCertSource) Line() string {
+	switch s.Kind {
+	case SealCertKey:
+		return "sealing key " + s.Desc
+	case SealCertService:
+		return "controller " + s.Desc + " /v1/cert.pem"
+	}
+	return "local certificate " + s.Desc
+}
+
+type sealKeySecret struct {
+	Metadata struct {
+		Name              string `json:"name"`
+		Namespace         string `json:"namespace"`
+		CreationTimestamp string `json:"creationTimestamp"`
+	} `json:"metadata"`
+	Data map[string]string `json:"data"`
+}
+
+func (c Client) NewestSealKey(kubeconfig, context, ns string) (SealCertSource, error) {
+	out, err := c.kubectlOut("get", "secrets", "-n", ns, "-l", "sealedsecrets.bitnami.com/sealed-secrets-key", "-o", "json",
+		"--kubeconfig", kubeconfig, "--context", context)
+	if err != nil {
+		return SealCertSource{}, err
+	}
+	var list struct {
+		Items []sealKeySecret `json:"items"`
+	}
+	if err := json.Unmarshal(out, &list); err != nil {
+		return SealCertSource{}, fmt.Errorf("cannot read sealing keys")
+	}
+	var best *sealKeySecret
+	var bestAt time.Time
+	for i := range list.Items {
+		it := &list.Items[i]
+		if it.Data["tls.crt"] == "" {
+			continue
+		}
+		at, _ := time.Parse(time.RFC3339, it.Metadata.CreationTimestamp)
+		if best == nil || at.After(bestAt) || (at.Equal(bestAt) && it.Metadata.Name > best.Metadata.Name) {
+			best, bestAt = it, at
+		}
+	}
+	if best == nil {
+		return SealCertSource{}, fmt.Errorf("no sealing key secret in namespace %s", ns)
+	}
+	pemBytes, err := base64.StdEncoding.DecodeString(best.Data["tls.crt"])
+	if err != nil {
+		return SealCertSource{}, fmt.Errorf("tls.crt of %s is not base64", best.Metadata.Name)
+	}
+	desc := ns + "/" + best.Metadata.Name
+	if !bestAt.IsZero() {
+		desc += " (created " + bestAt.UTC().Format("2006-01-02 15:04 UTC") + ")"
+	}
+	return SealCertSource{PEM: pemBytes, Kind: SealCertKey, Desc: desc}, nil
+}
+
+func (c Client) ClusterSealCert(kubeconfig, context string, ctl SealController) (SealCertSource, []string) {
+	var why []string
+	src, err := c.NewestSealKey(kubeconfig, context, ctl.Namespace)
+	if err == nil {
+		if _, perr := ParseSealCert(src.PEM); perr == nil {
+			return src, nil
+		} else {
+			why = append(why, "sealing key secret: "+perr.Error())
+		}
+	} else {
+		why = append(why, "sealing key secrets: "+shortSealErr(err))
+	}
+	if !ctl.known() {
+		why = append(why, "no controller service in namespace "+ctl.Namespace)
+		return SealCertSource{}, why
+	}
+	pemBytes, err := c.FetchSealCert(kubeconfig, context, ctl)
+	if err == nil {
+		_, perr := ParseSealCert(pemBytes)
+		if perr == nil {
+			return SealCertSource{PEM: pemBytes, Kind: SealCertService, Desc: ctl.String()}, why
+		}
+		why = append(why, "controller /v1/cert.pem: "+perr.Error())
+	} else {
+		why = append(why, "controller /v1/cert.pem: "+shortSealErr(err))
+	}
+	return SealCertSource{}, why
+}
+
+func shortSealErr(err error) string {
+	return shell.OneLine(err.Error())
+}
+
+func LocalSealCert(path, label string) (SealCertSource, error) {
+	pemBytes, err := os.ReadFile(path)
+	if err != nil {
+		return SealCertSource{}, err
+	}
+	if _, err := ParseSealCert(pemBytes); err != nil {
+		return SealCertSource{}, fmt.Errorf("%s: %v", label, err)
+	}
+	return SealCertSource{PEM: pemBytes, Kind: SealCertLocal, Desc: label}, nil
 }
 
 func (c Client) SealSecretFor(kubeconfig, context, ns, name string, cfg SealConfig) (SealResult, error) {
@@ -426,31 +555,12 @@ func (c Client) SealSecretFor(kubeconfig, context, ns, name string, cfg SealConf
 	if err != nil {
 		return SealResult{}, err
 	}
-	var certPEM []byte
-	var res SealResult
-	if cfg.CertFile != "" {
-		certPEM, err = os.ReadFile(cfg.CertFile)
-		if err != nil {
-			return SealResult{}, fmt.Errorf("sealed_secrets.cert: %v", err)
-		}
-		res.Source = "certificate " + or(cfg.CertLabel, cfg.CertFile)
-	} else {
-		ctl, others, err := c.FindSealController(kubeconfig, context, cfg.Namespace, cfg.Name)
-		if err != nil {
-			return SealResult{}, err
-		}
-		if certPEM, err = c.FetchSealCert(kubeconfig, context, ctl); err != nil {
-			return SealResult{}, err
-		}
-		res.Source = "controller " + ctl.String() + " in " + context
-		res.Others = others
-	}
-	pub, err := ParseSealCert(certPEM)
+	pub, err := ParseSealCert(cfg.Cert.PEM)
 	if err != nil {
-		return SealResult{}, fmt.Errorf("%s: %v", res.Source, err)
+		return SealResult{}, fmt.Errorf("%s: %v", cfg.Cert.Line(), err)
 	}
-	res.YAML, err = SealSecret(raw, ns, pub, cfg.Scope, rand.Reader)
-	return res, err
+	doc, err := SealSecretAs(raw, ns, cfg.TargetNS, cfg.TargetName, pub, cfg.Scope, rand.Reader)
+	return SealResult{YAML: doc, Source: cfg.Cert.Line()}, err
 }
 
 func (c Client) ApplyYAML(kubeconfig, context, doc string) (string, error) {
@@ -460,4 +570,8 @@ func (c Client) ApplyYAML(kubeconfig, context, doc string) (string, error) {
 		return "", fmt.Errorf("%s", shell.FailText(res.Stdout, res.Err))
 	}
 	return strings.TrimSpace(string(res.Stdout)), nil
+}
+
+func SealShort(err error) string {
+	return shell.OneLine(err.Error())
 }
