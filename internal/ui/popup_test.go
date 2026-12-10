@@ -316,3 +316,30 @@ func assertForwardsFillWidth(t *testing.T, m model, label string) {
 		t.Fatalf("header width %d, want %d: %q", ansi.StringWidth(head), budget, head)
 	}
 }
+
+func TestKindConfirmDropsContextLine(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	m = m.ask(askSpec{
+		title: "✗ kind delete", question: "delete kind cluster kind-lab?",
+		details: []string{kindDetail("cluster", "kind-lab"), kindDetail("context", "kind-kind-lab")},
+		danger:  true, kind: "kind", name: "kind-lab",
+	})
+	if m.dlg == nil || m.dlg.where != "" {
+		t.Fatalf("kind confirm where %q", m.dlg.where)
+	}
+	plain := ansi.Strip(m.dialogBox(72))
+	if strings.Contains(plain, "kind-dev") {
+		t.Fatalf("kind confirm still shows the current context:\n%s", plain)
+	}
+	if !strings.Contains(plain, "cluster") || !strings.Contains(plain, "kind-lab") {
+		t.Fatalf("kind confirm lost cluster details:\n%s", plain)
+	}
+
+	m = newTestModel(t, testEnv(t), nil)
+	m.kubeconfig, m.context = "/kc", "kind-dev"
+	m = m.ask(askSpec{title: "✗ delete pod", question: "delete pod/web?", details: []string{"pod shop/web"}, danger: true, kind: "pods"})
+	if m.dlg == nil || m.dlg.where == "" {
+		t.Fatal("non-kind confirm lost its context line")
+	}
+}

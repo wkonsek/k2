@@ -33,6 +33,9 @@ func (m model) ask(s askSpec) model {
 	d.details, d.danger, d.onYes, d.onBack = s.details, s.danger, s.onYes, s.onBack
 	m.dlgSeq++
 	d.seq = m.dlgSeq
+	if s.kind == "kind" {
+		d.where = ""
+	}
 	m.dlg = d
 
 	return m

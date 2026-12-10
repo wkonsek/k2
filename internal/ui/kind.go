@@ -2193,6 +2193,7 @@ func (m *model) reopenKindForm() {
 			title += " · " + op.name
 		}
 		d := m.newDialog("kindcharts", title, "kind", "", op.name)
+		d.where = ""
 		m.dlgSeq++
 		d.seq = m.dlgSeq
 		m.fillKindChartsForm(d, &op)
@@ -2201,6 +2202,7 @@ func (m *model) reopenKindForm() {
 		return
 	}
 	d := m.newDialog("kindcreate", "✚ kind create", "kind", "", op.name)
+	d.where = ""
 	m.dlgSeq++
 	d.seq = m.dlgSeq
 	m.fillKindForm(d, &op)
