@@ -195,16 +195,28 @@ func (m *model) askKust(verb string) (tea.Model, tea.Cmd) {
 			title = "✗ kubectl delete"
 		}
 	}
+	details := []string{config.HomePath(target), m.contextLine()}
+	warn := ""
+	if verb == "apply" {
+		warn = m.kustEnvWarning(target)
+		if warn != "" {
+			details = append(details, warn)
+		}
+	}
+	details = append(details, "resources: counting…")
 	next := m.ask(askSpec{
 		title:    title,
 		question: verb + " " + rel + " on " + m.context + "?",
-		details:  []string{config.HomePath(target), m.contextLine(), "resources: counting…"},
+		details:  details,
 		danger:   true,
 		name:     rel,
 		onYes: func(m model) (tea.Model, tea.Cmd) {
 			return m.runKust(verb, target)
 		},
 	})
+	if warn != "" {
+		next.status = warn
+	}
 	seq, r := next.dlgSeq, m.k.Run
 	if file {
 		n := kustomize.KindCount(target)
