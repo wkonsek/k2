@@ -207,6 +207,12 @@ func (m model) viewerRows() []helpRow {
 	if m.kustDiff() {
 		rows = append(rows, helpRow{keyList(k.Apply, 1), "apply the same kustomization"})
 	}
+	if m.secretMode() != "" {
+		rows = append(rows, helpRow{keyList(k.Seal, 1), "seal into a SealedSecret"})
+	}
+	if m.sealPreview() {
+		rows = append(rows, helpRow{keyList(k.SealSave, 1), "save to a file"}, helpRow{keyList(k.CopyAll, 1), "copy to the clipboard"}, helpRow{keyList(k.Apply, 1), "apply to the cluster"})
+	}
 	if m.helmValuesView() {
 		rows = append(rows, helpRow{keyList(k.HelmValues, 1) + " / " + keyList(k.Edit, 1), "edit values, then preview an upgrade"})
 	}
@@ -316,7 +322,7 @@ func (m model) viewSection() []helpSection {
 		rows = append(rows, m.kindRows()...)
 		rows = append(rows, r(k.JumpOwner, "jump to the owner"), r(k.Edit, "edit in vim"), r(k.Delete, "delete"))
 		if kube.IsSecretKind(m.kind) {
-			rows = append(rows, r(k.Decode, "decode the secret"), r(k.CopySecret, "copy to another namespace"))
+			rows = append(rows, r(k.Decode, "decode the secret"), r(k.Seal, "seal into a SealedSecret"), r(k.CopySecret, "copy to another namespace"))
 		}
 		return []helpSection{{"Resources · " + or(m.kind, "list"), append(rows, m.tableRows()...)}}
 	case "rbac":

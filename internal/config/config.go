@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -69,6 +70,8 @@ func DefaultRegistryProxy() RegistryProxy {
 	}
 }
 
+var SealScopes = []string{"strict", "namespace-wide", "cluster-wide"}
+
 type Pulse struct {
 	History time.Duration
 }
@@ -76,6 +79,13 @@ type Pulse struct {
 type Editor struct {
 	Command    string
 	OpenFolder string
+}
+
+type SealedSecrets struct {
+	Cert                string
+	ControllerNamespace string
+	ControllerName      string
+	Scope               string
 }
 
 type Favorite struct {
@@ -189,6 +199,7 @@ type Config struct {
 	Kind          Kind
 	Pulse         Pulse
 	Editor        Editor
+	SealedSecrets SealedSecrets
 	Favorites     []Favorite
 	CommandFavs   []CommandFavorite
 	PortForward   PortForward
@@ -210,6 +221,7 @@ func Default() Config {
 		Kind:          Kind{Binary: "kind", RegistryProxy: DefaultRegistryProxy()},
 		Pulse:         Pulse{History: 2 * time.Hour},
 		Editor:        Editor{Command: "vi", OpenFolder: "code"},
+		SealedSecrets: SealedSecrets{Scope: "strict"},
 		PortForward:   PortForward{AutoRestart: false, RestartBackoff: 1, MaxRestarts: 10, HealthEvery: 5},
 		UI:            UI{Logo: "wordmark", LogoTitleColor: "accent", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "bottom", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true, ContextStrips: true, ContextStripShimmer: true, ErrorTTL: 24 * time.Hour},
 		Mouse:         Mouse{FocusOnClick: true},
@@ -346,6 +358,8 @@ func Parse(data []byte) (Config, []string) {
 			p.pulse(val, &cfg.Pulse)
 		case "editor":
 			p.editor(val, &cfg.Editor)
+		case "sealed_secrets":
+			p.sealedSecrets(val, &cfg.SealedSecrets)
 		case "favorites":
 			cfg.Favorites = p.favorites(val)
 		case "favorite_commands":
@@ -742,6 +756,39 @@ func (p *parser) editor(n *yaml.Node, e *Editor) {
 			}
 		default:
 			p.warn("editor: unknown setting %q (have command, open_folder)", k)
+		}
+	}
+}
+
+func (p *parser) sealedSecrets(n *yaml.Node, s *SealedSecrets) {
+	if n.Tag == "!!null" {
+		return
+	}
+	if n.Kind != yaml.MappingNode {
+		p.warn("sealed_secrets: expected a mapping (line %d, using defaults)", n.Line)
+		return
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i].Value, n.Content[i+1]
+		str, ok := p.str("sealed_secrets."+k, v)
+		if !ok {
+			continue
+		}
+		switch k {
+		case "cert":
+			s.Cert = ExpandHome(str)
+		case "controller_namespace":
+			s.ControllerNamespace = str
+		case "controller_name":
+			s.ControllerName = str
+		case "scope":
+			if !slices.Contains(SealScopes, str) {
+				p.warn("sealed_secrets.scope: %q is not one of %s (using %s)", str, strings.Join(SealScopes, ", "), s.Scope)
+				continue
+			}
+			s.Scope = str
+		default:
+			p.warn("sealed_secrets: unknown setting %q (have cert, controller_namespace, controller_name, scope)", k)
 		}
 	}
 }

@@ -148,6 +148,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case watchMsg:
 		m.applyWatch(msg)
 		return m, nil
+	case sealMsg:
+		return m.applySealMsg(msg)
 	case viewMsg:
 		m.applyView(msg)
 		if msg.what != "" {

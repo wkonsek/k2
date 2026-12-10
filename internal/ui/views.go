@@ -398,7 +398,7 @@ func (m model) legend() string {
 		parts = append(parts, m.kindLegend()...)
 		parts = append(parts, pair(k.JumpOwner.Short(), "owner"), pair(k.Edit.Short(), "edit"), pair(k.Delete.Short(), "delete"))
 		if kube.IsSecretKind(m.kind) {
-			parts = append(parts, pair(k.Decode.Short(), "decode"), pair(k.CopySecret.Short(), "copy to ns"))
+			parts = append(parts, pair(k.Decode.Short(), "decode"), pair(k.Seal.Short(), "seal"), pair(k.CopySecret.Short(), "copy to ns"))
 		}
 		if kube.IsRBACKind(m.kind) {
 			if len(parts) > 1 {
@@ -440,6 +440,9 @@ func (m model) legend() string {
 		if m.kustDiff() {
 			parts = append(parts, pair(k.Apply.Short(), "apply"))
 		}
+		if m.sealPreview() {
+			parts = append(parts, pair(k.SealSave.Short(), "save"), pair(k.CopyAll.Short(), "copy"), pair(k.Apply.Short(), "apply"))
+		}
 		if m.stage == "logs" {
 			parts = append(parts, pair(k.LogMark.Short(), "mark"), pair(k.Previous.Short(), "previous"), pair(k.Log30.Short(), "30m"), pair(k.Log60.Short(), "60m"))
 		}
@@ -448,6 +451,9 @@ func (m model) legend() string {
 		}
 		if m.secretCycles() {
 			parts = append(parts, pair(k.Decode.Short(), m.secretLegend()))
+		}
+		if m.secretMode() != "" {
+			parts = append(parts, pair(k.Seal.Short(), "seal"))
 		}
 		if m.stage == "mlogs" {
 			parts = append(parts, pair(k.LogMark.Short(), "mark"), pair(k.LogFilter.Short(), "filter"))
@@ -486,6 +492,9 @@ func (m model) legend() string {
 			if m.kustDiff() {
 				head = append(head, pair(k.Apply.Short(), "apply"))
 			}
+			if m.sealPreview() {
+				head = append(head, pair(k.SealSave.Short(), "save"), pair(k.CopyAll.Short(), "copy"), pair(k.Apply.Short(), "apply"))
+			}
 			if m.stage == "logs" {
 				head = append(head, pair(k.LogMark.Short(), "mark"), pair(k.Previous.Short(), "previous"), pair(k.Log30.Short(), "30m"), pair(k.Log60.Short(), "60m"))
 			}
@@ -494,6 +503,9 @@ func (m model) legend() string {
 			}
 			if m.secretCycles() {
 				head = append(head, pair(k.Decode.Short(), m.secretLegend()))
+			}
+			if m.secretMode() != "" {
+				head = append(head, pair(k.Seal.Short(), "seal"))
 			}
 			if m.stage == "mlogs" {
 				head = append(head, pair(k.LogMark.Short(), "mark"), pair(k.LogFilter.Short(), "filter"))

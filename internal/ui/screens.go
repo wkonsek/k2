@@ -218,6 +218,9 @@ func (m model) screenKey(key string) (tea.Model, tea.Cmd, bool) {
 	if next, cmd, ok := m.containerKey(key); ok {
 		return next, cmd, true
 	}
+	if next, cmd, ok := m.sealKey(key); ok {
+		return next, cmd, true
+	}
 	switch {
 	case m.stage == "files" && km.KubeconfigRefresh.Has(key):
 		next, cmd := m.kcRefreshKey()

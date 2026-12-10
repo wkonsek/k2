@@ -75,6 +75,7 @@ type viewState struct {
 	secretRef string
 	secretAlt string
 	secretHas bool
+	sealed    *sealPreview
 	watchOn   bool
 	watchBusy bool
 	watchKind string

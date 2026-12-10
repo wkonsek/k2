@@ -772,6 +772,21 @@ name, confirm with `y`. An existing target asks to overwrite. Server
 fields, last-applied and Helm ownership labels / annotations are
 dropped; type, data and the rest stay. Blocked in read-only mode.
 
+`I` on a secret (in the list, or in its decoded and certificate views) seals
+it into a Bitnami SealedSecret and opens the YAML in a preview: `s` saves it
+(default `<name>-sealed.yaml` in the current directory), `Y` copies it, `A`
+applies it after a confirmation. The values are encrypted inside k2 with the
+same hybrid scheme as `kubeseal` (RSA-OAEP over a per-value AES-GCM key, scope
+`strict` unless `sealed_secrets.scope` says `namespace-wide` or
+`cluster-wide`); name, namespace, type, labels and annotations are kept. The
+public certificate is `sealed_secrets.cert` when set (a file from
+`kubeseal --fetch-cert`, so the cluster is never asked), otherwise it is read
+from the controller through the API server's service proxy. k2 finds the
+controller service in any namespace; `sealed_secrets.controller_namespace` and
+`controller_name` pick it when there are several or it has a custom name. The
+status line names the certificate source, and a missing controller or a failed
+fetch says which setting to use.
+
 `y` enters copy mode: only the text at full screen, so the terminal's own
 mouse selection copies cleanly (k2 never captures the mouse). There `v`
 selects lines, `y` copies them, `Y` copies everything (`ui.clipboard`).

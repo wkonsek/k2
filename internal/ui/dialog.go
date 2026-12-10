@@ -247,6 +247,8 @@ func (m model) submitDialog() (tea.Model, tea.Cmd) {
 		return m.submitSetImage()
 	case "secretcopy":
 		return m.submitSecretCopy()
+	case "sealsave":
+		return m.submitSealSave()
 	case "helminstall":
 		return m.submitHelmForm()
 	case "kindcreate":

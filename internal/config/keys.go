@@ -91,6 +91,7 @@ type Keys struct {
 	Label, Annotate                                              Binding
 	CopyName, CopyRef                                            Binding
 	CopySecret                                                   Binding
+	Seal, SealSave                                               Binding
 	SortNext, SortPrev, SortReverse                              Binding
 	Approve                                                      Binding
 	KustomizePath                                                Binding
@@ -194,6 +195,7 @@ func DefaultKeys() Keys {
 		CopyMode: Binding{"y"}, LogMark: Binding{"m"}, CopySelect: Binding{"v"}, CopyYank: Binding{"y"}, CopyAll: Binding{"Y"},
 		Shell: Binding{"s"}, Previous: Binding{"p"}, Log30: Binding{"1"}, Log60: Binding{"2"}, Scale: Binding{"S"}, SetImage: Binding{"i"}, Restart: Binding{"r"}, Trigger: Binding{"t"},
 		Label: Binding{"L"}, Annotate: Binding{"A"}, CopyName: Binding{"w"}, CopyRef: Binding{"W"}, CopySecret: Binding{"T"},
+		Seal: Binding{"I"}, SealSave: Binding{"s"},
 		SortNext: Binding{">"}, SortPrev: Binding{"<"}, SortReverse: Binding{"="}, Approve: Binding{"a"}, KustomizePath: Binding{"p"},
 		OpenFolder: Binding{"."},
 
@@ -279,6 +281,8 @@ var keyFields = []keyField{
 	{"copy_name", func(k *Keys) *Binding { return &k.CopyName }},
 	{"copy_ref", func(k *Keys) *Binding { return &k.CopyRef }},
 	{"copy_secret", func(k *Keys) *Binding { return &k.CopySecret }},
+	{"seal", func(k *Keys) *Binding { return &k.Seal }},
+	{"seal_save", func(k *Keys) *Binding { return &k.SealSave }},
 	{"sort_next", func(k *Keys) *Binding { return &k.SortNext }},
 	{"sort_prev", func(k *Keys) *Binding { return &k.SortPrev }},
 	{"sort_reverse", func(k *Keys) *Binding { return &k.SortReverse }},
@@ -451,7 +455,7 @@ var screenKeys = func() map[string][]string {
 	}
 	return map[string][]string{
 		"tables": with("describe", "port_forward", "delete", "edit", "decode",
-			"shell", "scale", "set_image", "restart", "trigger", "label", "annotate", "copy_name", "copy_ref", "copy_secret",
+			"shell", "scale", "set_image", "restart", "trigger", "label", "annotate", "copy_name", "copy_ref", "copy_secret", "seal",
 			"sort_next", "sort_prev", "sort_reverse", "approve", "xray", "multi_logs", "jump_owner", "all_namespaces", "mark"),
 
 		"xray": with("describe", "yaml", "xray_toggle", "xray_expand_all", "xray_collapse_all", "xray_filter", "multi_logs", "copy_name", "copy_ref", "all_namespaces"),
@@ -472,7 +476,7 @@ var screenKeys = func() map[string][]string {
 		"kustomize": with("kustomize_delete", "apply", "diff", "edit", "scan", "kustomize_path", "open_folder"),
 		"forwards":  with("delete", "delete_all", "pf_restart", "pf_auto"),
 
-		"viewer": with("vim", "previous", "log_30m", "log_60m", "wrap", "copy_mode", "search", "all_namespaces", "watch"),
+		"viewer": with("vim", "previous", "log_30m", "log_60m", "wrap", "copy_mode", "search", "all_namespaces", "watch", "seal", "seal_save"),
 
 		"copy": {"copy_select", "copy_yank", "copy_all", "wrap", "back", "scroll_down", "scroll_up", "page_down", "page_up", "top", "bottom"},
 

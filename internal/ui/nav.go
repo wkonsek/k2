@@ -385,6 +385,7 @@ func (m *model) back() tea.Cmd {
 	case "yaml", "view":
 		m.stage = "res"
 		m.vs.secret = ""
+		m.vs.sealed = nil
 		m.status = or(m.kind, "resources")
 	case "describe":
 		m.stage = or(m.dback, "res")

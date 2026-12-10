@@ -313,6 +313,10 @@ func (m model) colorLine(raw string) string {
 	switch m.stage {
 	case "yaml":
 		return colorYAML(raw)
+	case "view":
+		if m.sealPreview() {
+			return colorYAML(raw)
+		}
 	case "kout":
 		return colorOut(raw, m.ran.mode)
 	case "pulse":
@@ -418,6 +422,12 @@ func (m model) buildVisualFrom(logical []string, innerW int) []vline {
 	case "view":
 		if m.secretMode() == "cert" {
 			colored = colorCert(logical)
+		}
+		if m.sealPreview() {
+			colored = make([]string, len(logical))
+			for i, l := range logical {
+				colored[i] = colorYAML(l)
+			}
 		}
 	case "kout":
 		colored = make([]string, len(logical))

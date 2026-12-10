@@ -295,6 +295,9 @@ func (m model) logsBody(innerW int) string {
 			mark = fmt.Sprintf("%s  %d-%d", m.scrollKeys(), top+1, top+len(shown))
 		}
 		mark += "    " + wrapNote
+		if src := m.sealSource(); src != "" {
+			mark += "    sealed with " + src
+		}
 		if m.stage == "htpl" {
 			back := "esc"
 			if !m.cfg.Keys.Back.Has("esc") {

@@ -59,6 +59,11 @@
 # editor:
 #   command: vi           # e, v, helm/kind values (`nvim -u NONE` is fine). If missing: vim, then nano
 #   open_folder: code     # . in the Kustomize browser runs it on the folder
+# sealed_secrets:         # I on a secret: seal it into a SealedSecret (kubeseal format) and preview it
+#   cert: ""              # local certificate, e.g. ~/sealed-secrets-cert.pem (kubeseal --fetch-cert). Set: the cluster is not asked for it
+#   controller_namespace: ""   # empty: search every namespace for the controller service
+#   controller_name: ""        # empty: sealed-secrets-controller, then sealed-secrets
+#   scope: strict         # strict | namespace-wide | cluster-wide
 # favorites:              # name, context, namespace, kubeconfig, view
 #     - {name: shop dev, context: kind-dev, namespace: shop, view: deploy}
 #     - {context: prod-eu-1, namespace: payments, kubeconfig: ~/.kube/prod, view: pulse}
@@ -144,6 +149,8 @@
 #   copy_name: w
 #   copy_ref: W
 #   copy_secret: T            # secrets: copy the selected secret to another namespace (legend: copy to ns)
+#   seal: I                   # secrets (list and decoded view): seal into a SealedSecret and preview it. In the preview Y copies, A applies
+#   seal_save: s              # SealedSecret preview: save to a file (default <name>-sealed.yaml in the current directory)
 #   sort_next: ">"
 #   sort_prev: "<"
 #   sort_reverse: "="
