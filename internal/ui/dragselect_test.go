@@ -6,6 +6,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"k2/internal/theme"
 )
 
 func sendMouse(t *testing.T, m model, x, y int, btn tea.MouseButton, act tea.MouseAction) model {
@@ -52,7 +54,8 @@ func armDrag(t *testing.T, m model, x0, y0, x1, y1 int) model {
 func assertSelHighlight(t *testing.T, m model, snippet string) string {
 	t.Helper()
 	view := m.View()
-	bg := strings.TrimSuffix(strings.TrimPrefix(sgrBg(th.SelBg), "\x1b["), "m")
+	_, selBg := th.SelectionColors()
+	bg := strings.TrimSuffix(strings.TrimPrefix(sgrBg(selBg), "\x1b["), "m")
 	if !strings.Contains(view, bg) {
 		t.Fatalf("no selection background %q in view", bg)
 	}
@@ -230,4 +233,48 @@ func TestDragSelectShots(t *testing.T) {
 		t.Fatalf("table mid-drag should span both rows: %q", text)
 	}
 	writeKindShot(t, "k2-drag-table.ansi", tab)
+}
+
+func TestDecodedSecretDragHighlightsOnNord(t *testing.T) {
+	trueColor(t)
+	useTheme(theme.Nord())
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	c := &secretCluster{data: map[string]map[string]string{"db": {"password": "hunter2"}}}
+	m := selectSecret(t, openSecrets(t, c), "db")
+	m = pressSettle(t, m, "x")
+	if m.stage != "view" || m.secretMode() != "decoded" {
+		t.Fatalf("stage %q mode %q", m.stage, m.secretMode())
+	}
+	m = resize(t, m, 120, 36)
+	useTheme(theme.Nord())
+	view := m.View()
+	x, y := findViewCell(t, view, "hunter2")
+	m = armDrag(t, m, x, y, x+len("hunter2")-1, y)
+	assertSelHighlight(t, m, "hunter2")
+	var got string
+	old := clipboardRun
+	t.Cleanup(func() { clipboardRun = old })
+	clipboardRun = func(mode, text string) (string, error) { got = text; return "test", nil }
+	m = sendMouse(t, m, x+len("hunter2")-1, y, tea.MouseButtonLeft, tea.MouseActionRelease)
+	if got != "hunter2" {
+		t.Fatalf("copied %q", got)
+	}
+}
+
+func TestYAMLAndLogsDragHighlightOnNord(t *testing.T) {
+	trueColor(t)
+	useTheme(theme.Nord())
+	t.Cleanup(func() { useTheme(theme.Nord()) })
+	c := &secretCluster{data: map[string]map[string]string{"db": {"password": "hunter2"}}}
+	m := selectSecret(t, openSecrets(t, c), "db")
+	m = pressSettle(t, m, "enter")
+	if m.stage != "yaml" {
+		t.Fatalf("stage %q", m.stage)
+	}
+	m = resize(t, m, 120, 36)
+	useTheme(theme.Nord())
+	view := m.View()
+	x, y := findViewCell(t, view, "kind: Secret")
+	m = armDrag(t, m, x, y, x+len("kind: Secret")-1, y)
+	assertSelHighlight(t, m, "kind: Secret")
 }

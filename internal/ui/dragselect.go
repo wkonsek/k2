@@ -34,7 +34,8 @@ func (s dragSel) ordered() (x0, y0, x1, y1 int) {
 }
 
 func dragSelStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(th.SelFg).Background(th.SelBg)
+	fg, bg := th.SelectionColors()
+	return lipgloss.NewStyle().Foreground(fg).Background(bg)
 }
 
 func (m model) contentOrigin(id string) (x, y, w, h int) {
