@@ -9,7 +9,7 @@ import (
 )
 
 func TestLogoTitleColorSetting(t *testing.T) {
-	if Default().UI.LogoTitleColor != "green" {
+	if Default().UI.LogoTitleColor != "accent" {
 		t.Fatalf("default %q", Default().UI.LogoTitleColor)
 	}
 	if c, w := Parse([]byte("ui:\n  logo_title_color: Accent\n")); len(w) != 0 || c.UI.LogoTitleColor != "accent" {
@@ -19,7 +19,7 @@ func TestLogoTitleColorSetting(t *testing.T) {
 		t.Fatalf("context: %q %v", c.UI.LogoTitleColor, w)
 	}
 	c, w := Parse([]byte("ui:\n  logo_title_color: pink\n"))
-	if c.UI.LogoTitleColor != "green" || len(w) != 1 || !strings.Contains(w[0], "ui.logo_title_color") {
+	if c.UI.LogoTitleColor != "accent" || len(w) != 1 || !strings.Contains(w[0], "ui.logo_title_color") {
 		t.Fatalf("pink: %q %v", c.UI.LogoTitleColor, w)
 	}
 }

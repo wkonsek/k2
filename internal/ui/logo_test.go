@@ -584,7 +584,7 @@ func TestLogoContextUsesFocusedStreak(t *testing.T) {
 	}
 }
 
-func TestLogoContextFallsBackToGreen(t *testing.T) {
+func TestLogoContextFallsBackToAccent(t *testing.T) {
 	trueColor(t)
 
 	cfg := testEnv(t)
@@ -593,12 +593,12 @@ func TestLogoContextFallsBackToGreen(t *testing.T) {
 	t.Cleanup(func() { useTheme(theme.Nord()) })
 	m.context = "kind-dev"
 	m.syncTheme()
-	green := sgr(logoBase("green"))
+	accent := sgr(logoBase("accent"))
 	if m.contextStrips() != nil {
 		t.Fatal("single pane should not have strips")
 	}
-	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), green) {
-		t.Fatalf("single pane logo %q want green %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), green)
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), accent) {
+		t.Fatalf("single pane logo %q want accent %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), accent)
 	}
 
 	cfg = testEnv(t)
@@ -610,8 +610,8 @@ func TestLogoContextFallsBackToGreen(t *testing.T) {
 	if m.contextStrips() != nil {
 		t.Fatal("strips still on when disabled")
 	}
-	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), green) {
-		t.Fatalf("disabled strips logo %q want green %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), green)
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), accent) {
+		t.Fatalf("disabled strips logo %q want accent %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), accent)
 	}
 
 	cfg = testEnv(t)
@@ -624,8 +624,8 @@ func TestLogoContextFallsBackToGreen(t *testing.T) {
 	if m.paneStrip(m.focus) == "" {
 		t.Fatal("prod split should still have a streak")
 	}
-	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), green) {
-		t.Fatalf("prod logo %q want green %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), green)
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), accent) {
+		t.Fatalf("prod logo %q want accent %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), accent)
 	}
 
 	cfg = testEnv(t)
@@ -640,8 +640,8 @@ func TestLogoContextFallsBackToGreen(t *testing.T) {
 	if m.goneReason() == "" {
 		t.Fatal("expected unreachable")
 	}
-	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), green) {
-		t.Fatalf("unreachable logo %q want green %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), green)
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), accent) {
+		t.Fatalf("unreachable logo %q want accent %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), accent)
 	}
 }
 

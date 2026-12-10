@@ -370,13 +370,13 @@ func logoBase(color string) lipgloss.Color {
 }
 
 func logoBaseTint(color string, streak lipgloss.Color) lipgloss.Color {
-	if color == "accent" {
-		return th.Accent
+	if color == "green" {
+		return th.OK
 	}
 	if color == "context" && streak != "" {
 		return streak
 	}
-	return th.OK
+	return th.Accent
 }
 
 func logoTitle(color string) lipgloss.Style {

@@ -972,7 +972,7 @@ ui:
   context_strips: true      # a fading ■ streak after the pane title, and the context name in the same color (sidebar too), when the tab has 2+ panes
   context_strip_shimmer: true  # a highlight sweeps the focused pane's streak in a loop
   logo: wordmark             # wordmark (default) | mountain
-  logo_title_color: green   # logo color: green | accent | context
+  logo_title_color: accent  # logo color: green | accent (default) | context
   logo_twinkle: true        # wordmark twinkles, mountain sweeps from the base up to the peak; false keeps it still
   error_ttl: 24h            # drop session errors this old (0 or off disables)
   sidebar_position: bottom  # bottom (default) | top | left | right
@@ -1006,8 +1006,8 @@ ui:
   per line. `ui.logo: wordmark` (default) is the pixel `k2`; `mountain` is a
   tall pixel mountain with `k2` and the tagline under it.
   Where the mountain does not fit, the wordmark is shown. `ui.logo_title_color`
-  is `green` (default), `accent`, or `context`. `context` paints the pixel `k2`
-  with the focused pane's streak color, and falls back to green when streaks are
+  is `green`, `accent` (default), or `context`. `context` paints the pixel `k2`
+  with the focused pane's streak color, and falls back to accent when streaks are
   not shown or the focused context is production or unreachable. With
   `ui.logo_twinkle` (on by default), the wordmark twinkles and the mountain
   sweeps a highlight from the base up to the peak, then pauses and repeats
