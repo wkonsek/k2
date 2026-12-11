@@ -343,7 +343,7 @@ func (s *logStream) ensurePod(t mlogTarget) {
 }
 
 func streamDuring(l load) bool {
-	return !l.active() || l.what == "loading logs" || l.what == "reading logs"
+	return !l.blocks() || l.what == "loading logs" || l.what == "reading logs"
 }
 
 func (m *model) streamWanted() map[string]logWant {

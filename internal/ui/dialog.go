@@ -137,7 +137,11 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return d.onYes(m)
 			}
 			m.status = d.pendMsg
-			return m, m.runAction(d.pendMsg, cmd)
+			spin := m.runAction(d.pendMsg, cmd)
+			if strings.HasPrefix(d.pendMsg, "deleting ") {
+				m.load.bg = true
+			}
+			return m, spin
 		case km.No.Has(key):
 			if d.onBack != nil && confirmBackKey(key) {
 				return d.onBack(m)

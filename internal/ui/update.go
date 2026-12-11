@@ -606,12 +606,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case km.Wrap.Has(key) && m.viewing() && !filtering:
 			m.toggleWrap()
 			return m, nil
-		case km.CopyMode.Has(key) && m.viewing() && !filtering && !m.load.active():
+		case km.CopyMode.Has(key) && m.viewing() && !filtering && !m.load.blocks():
 			return m.enterCopy()
-		case km.LogMark.Has(key) && (m.stage == "logs" || m.stage == "mlogs") && !filtering && !m.load.active():
+		case km.LogMark.Has(key) && (m.stage == "logs" || m.stage == "mlogs") && !filtering && !m.load.blocks():
 			m.toggleLogMark()
 			return m, nil
-		case m.stage == "logs" && !filtering && !m.load.active() && (km.Log30.Has(key) || km.Log60.Has(key)):
+		case m.stage == "logs" && !filtering && !m.load.blocks() && (km.Log30.Has(key) || km.Log60.Has(key)):
 			return m.openLogRange(km.Log60.Has(key))
 		case km.ScrollDown.Has(key):
 			if m.stage == "nav" && !filtering {
@@ -770,7 +770,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.stage != "nav" {
 				return m, m.back()
 			}
-		case km.Yaml.Has(key) && !filtering && !m.load.active():
+		case km.Yaml.Has(key) && !filtering && !m.load.blocks():
 			if m.stage == "rbac" {
 				return m.openRBACYAML()
 			}

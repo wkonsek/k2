@@ -249,7 +249,7 @@ func findVisual(vis []vline, line, sub int) int {
 }
 
 func (m model) logsBody(innerW int) string {
-	if m.load.active() {
+	if m.load.blocks() {
 		return m.loadingBlock(innerW)
 	}
 	if m.stage == "logs" && !m.vs.logPrev && strings.TrimSpace(m.logText) == "" && !m.vs.logErr {

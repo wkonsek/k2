@@ -22,7 +22,10 @@ type load struct {
 	done   int
 	total  int
 	lines  []string
+	bg     bool
 }
+
+func (l load) blocks() bool { return l.active() && !l.bg }
 
 func (l load) active() bool { return l.token != 0 }
 
