@@ -223,7 +223,14 @@ mode, mouse focus and close pane work as in the pod shell. A restart or a
 saved profile opens a fresh shell in the same dir, with the same
 kubeconfig, context and namespace; a pod shell is not restored.
 
-**Kind clusters.** `:kind` (or `E`) shows local kind clusters as full-width stacked
+**Kind clusters.** The kind view (and its cluster logs) is about local clusters on
+the laptop, so it looks local even when the pane's context is production: no red
+border, no ☠, no prod context name, and the title and the sidebar say
+`local · kind`. The pane keeps its kubeconfig and context, so `esc` goes straight
+back to the previous context with its prod styling, and `enter` on a kind cluster
+still switches to that cluster.
+
+`:kind` (or `E`) shows local kind clusters as full-width stacked
 cards in the pulse style: an even tinted rectangle with a tone-colored left
 edge, a blank row between cards, thin digits in equal-width tiles for
 control-plane, worker and pod counts, and thin health bars under those

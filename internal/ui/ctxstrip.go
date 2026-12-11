@@ -126,6 +126,9 @@ func prodShadeClose(c lipgloss.Color, others []lipgloss.Color) bool {
 }
 
 func (m model) paneStrip(i int) lipgloss.Color {
+	if m.paneLocal(i) {
+		return ""
+	}
 	if c, ok := m.contextStrips()[m.paneCtx(i)]; ok {
 		return c
 	}

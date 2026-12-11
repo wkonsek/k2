@@ -11,6 +11,7 @@ import (
 )
 
 type paneTitle struct {
+	local  bool
 	num    int
 	hot    bool
 	config string
@@ -27,8 +28,9 @@ func (m model) title(i int) paneTitle {
 		kc, ctx, id = s.kubeconfig, s.context, s.logID
 	}
 	return paneTitle{
+		local:  m.paneLocal(i),
 		num:    m.tabPos(id) + 1,
-		hot:    m.cfg.IsProd(ctx),
+		hot:    m.cfg.IsProd(ctx) && !m.paneLocal(i),
 		config: shortKubeconfig(kc),
 		ctx:    ctx,
 		view:   m.paneLabel(i),
@@ -61,6 +63,9 @@ func (t paneTitle) render(width int, frame lipgloss.Style) string {
 	}
 	if t.ctx == "" {
 		return frame.Render(clipLine(head+t.view, width))
+	}
+	if t.local {
+		return frame.Render(clipLine(head+"local · kind", width))
 	}
 	ctxStyle := lipgloss.NewStyle().Foreground(th.Accent).Bold(true)
 	if t.muted {

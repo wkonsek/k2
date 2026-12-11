@@ -185,6 +185,9 @@ func pinBottom(top, bottom string, height int) string {
 }
 
 func (m model) ctxLabel() (string, lipgloss.Style) {
+	if m.localView() {
+		return "local · kind", titleStyle
+	}
 	ctx := or(m.context, "no context")
 	style := titleStyle
 	if m.context == "" {

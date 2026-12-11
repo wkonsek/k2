@@ -385,10 +385,28 @@ func (m model) paneLabel(i int) string {
 }
 
 func (m model) dangerous() bool {
-	return m.cfg.IsProd(m.context)
+	return !m.localView() && m.cfg.IsProd(m.context)
+}
+
+func localStage(stage string) bool {
+	return stage == "kind" || stage == "kindlog"
+}
+
+func (m model) localView() bool {
+	return localStage(m.stage)
+}
+
+func (m model) paneLocal(i int) bool {
+	if i != m.focus && i < len(m.panes) {
+		return localStage(m.panes[i].stage)
+	}
+	return m.localView()
 }
 
 func (m model) paneHot(i int) bool {
+	if m.paneLocal(i) {
+		return false
+	}
 	ctx := m.context
 	if i != m.focus && i < len(m.panes) {
 		ctx = m.panes[i].context

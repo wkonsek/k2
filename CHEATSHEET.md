@@ -140,7 +140,7 @@ cuts them with `…`).
 | — | — | owner tree of every object of a kind (`:xray deploy`, `:xray sts db`; deploy, sts, ds, rs, job, cronjob, pod, svc) |
 | — | — | logs of many pods, stern-like (`:logs app=web`, `:logs ^web- --since=10m -c app`; options `--since`, `--tail`, `-c`, `--all=false`) |
 | `H` | `keys.helm` | helm releases (`:helm`, `:helm all` for every namespace; `:helm install` / `:helm upgrade` prefill the install form) |
-| `E` | `keys.kind` | kind clusters (`:kind`, `:kind create [name]`) |
+| `E` | `keys.kind` | kind clusters (`:kind`, `:kind create [name]`). The kind view looks local even from a prod context (no red border, skull or prod context; title and sidebar say `local · kind`), but the pane keeps its context, so going back returns to it |
 | `~` | `keys.term` | local terminal (`:term`); restored on restart |
 | — | — | pulse: cluster health as a tile grid, one namespace or all (`:pulse`) |
 | — | — | pods (`:pods`, `:pod`, `:po`, `:r`); the pods list to start a forward from (`:forward`, `:p`) |
