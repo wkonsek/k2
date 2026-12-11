@@ -5,6 +5,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -234,6 +235,9 @@ func (m model) listOffset() int {
 	off := m.listHeaderRows()
 	if !m.usesList() {
 		return off
+	}
+	if m.content.ShowTitle() || m.content.FilterState() == list.Filtering {
+		return off + 2
 	}
 	v := m.content.View()
 	first := v
