@@ -572,3 +572,64 @@ func TestSealReadOnlyStillSeals(t *testing.T) {
 		t.Fatalf("read-only blocked sealing: status %q", m.status)
 	}
 }
+
+func TestZoomKeepsTheViewLegendAndSwapsFullForSplit(t *testing.T) {
+	c := newSealCluster(t)
+	m := c.open(t)
+	if m.stage != "res" {
+		t.Fatalf("stage %q", m.stage)
+	}
+	m.width = 400
+	split := ansi.Strip(m.legend())
+	for _, want := range []string{"describe", "decode", "I seal", "copy to ns", "Z full", "? help"} {
+		if !strings.Contains(split, want) {
+			t.Fatalf("split legend %q misses %q", split, want)
+		}
+	}
+	m.zoom = true
+	zoomed := ansi.Strip(m.legend())
+	for _, want := range []string{"describe", "decode", "I seal", "copy to ns", "edit", "delete", "/ filter", "Z split", "? help", "Q quit"} {
+		if !strings.Contains(zoomed, want) {
+			t.Errorf("zoom legend %q misses %q", zoomed, want)
+		}
+	}
+	if strings.Contains(zoomed, "Z full") {
+		t.Errorf("zoom legend still offers full: %q", zoomed)
+	}
+}
+
+func TestZoomKeepsThePodListLegend(t *testing.T) {
+	m := newTestModel(t, testEnv(t), nil)
+	m.stage = "workpods"
+	m.width = 400
+	split := ansi.Strip(m.legend())
+	m.zoom = true
+	zoomed := ansi.Strip(m.legend())
+	for _, want := range []string{"describe", "forward", "scale", "shell", "delete", "xray", "Z split"} {
+		if !strings.Contains(zoomed, want) {
+			t.Errorf("zoom legend %q misses %q (split: %q)", zoomed, want, split)
+		}
+	}
+}
+
+func TestZoomLegendKeepsSplitWhenNarrow(t *testing.T) {
+	c := newSealCluster(t)
+	m := c.open(t)
+	m.zoom = true
+	for _, w := range []int{50, 60, 80, 100, 140} {
+		m.width = w
+		leg := ansi.Strip(m.legend())
+		for _, want := range []string{"Z split", "move"} {
+			if !strings.Contains(leg, want) {
+				t.Errorf("width %d: legend %q misses %q", w, leg, want)
+			}
+		}
+		if ansi.StringWidth(leg) > w {
+			t.Errorf("width %d: legend is %d wide", w, ansi.StringWidth(leg))
+		}
+	}
+	m.width = 400
+	if leg := ansi.Strip(m.legend()); !strings.Contains(leg, "? help") || !strings.Contains(leg, "Q quit") {
+		t.Errorf("wide legend %q", leg)
+	}
+}

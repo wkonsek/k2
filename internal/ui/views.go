@@ -482,41 +482,26 @@ func (m model) legend() string {
 		parts = append(parts, pair(tabs, "tabs"))
 	}
 	if m.zoom {
-
-		head := []string{}
-		if m.stage != "nav" {
-			head = append(head, back, cmd)
-		}
-		if m.viewing() {
-			head = append(head, pair(k.CopyMode.Short(), "copy mode"), pair(k.Wrap.Short(), "wrap"), pair(k.Vim.Short(), m.editorTool()))
-			if m.kustDiff() {
-				head = append(head, pair(k.Apply.Short(), "apply"))
-			}
-			if m.sealPreview() {
-				head = append(head, pair(k.SealSave.Short(), "save"), pair(k.CopyAll.Short(), "copy"), pair(k.Apply.Short(), "apply"))
-			}
-			if m.stage == "logs" {
-				head = append(head, pair(k.LogMark.Short(), "mark"), pair(k.Previous.Short(), "previous"), pair(k.Log30.Short(), "30m"), pair(k.Log60.Short(), "60m"))
-			}
-			if watchable(m.stage, m.vs) {
-				head = append(head, pair(k.Watch.Short(), m.watchLegend()))
-			}
-			if m.secretCycles() {
-				head = append(head, pair(k.Decode.Short(), m.secretLegend()))
-			}
-			if m.secretMode() != "" {
-				head = append(head, pair(k.Seal.Short(), "seal"))
-			}
-			if m.stage == "mlogs" {
-				head = append(head, pair(k.LogMark.Short(), "mark"), pair(k.LogFilter.Short(), "filter"))
-			}
-		}
-		head = append(head, pair(k.Fullscreen.Short(), "split"), pair(k.Help.Short(), "help"), pair(k.Quit.Short(), "quit"))
-		return m.legendLine(head)
+		tail := []string{pair(k.Fullscreen.Short(), "split"), pair(k.Help.Short(), "help"), pair(k.Quit.Short(), "quit")}
+		return fitLegendTail(parts, tail, max(1, m.width), m.legendLeftPad())
 	}
 	parts = append(parts, pair(k.Fullscreen.Short(), "full"), pair(k.Help.Short(), "help"))
 	parts = append(parts, pair(k.Quit.Short(), "quit"))
 	return m.legendLine(parts)
+}
+
+func fitLegendTail(parts, tail []string, width, leftPad int) string {
+	inner := max(width-max(leftPad, 0)-stripPad, 1)
+	for keep := len(parts); keep > 0; keep-- {
+		for n := len(tail); n > 0; n-- {
+			all := append([]string{}, parts[:keep]...)
+			all = append(all, tail[:n]...)
+			if ansi.StringWidth(strings.Join(all, "  ")) <= inner {
+				return fitLegend(all, width, leftPad)
+			}
+		}
+	}
+	return fitLegend(tail, width, leftPad)
 }
 
 func (m model) watchLegend() string {
