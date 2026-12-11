@@ -224,6 +224,7 @@ func (m model) openYAMLPath(title, start string, onPick func(model, string) (tea
 	d.where = "yaml file"
 	d.withField(start, "~/secrets/master.yml", "tab completes · yaml/yml · empty clears · ~/ / .. work")
 	d.onPick, d.onBack = onPick, onBack
+	d.local = m.dlg.kindDialog()
 	m.dlg = d
 	return m, nil
 }

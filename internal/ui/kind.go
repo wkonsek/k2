@@ -434,6 +434,7 @@ func (m model) openKindCreate(op kindOp) (tea.Model, tea.Cmd) {
 	}
 	title := "✚ kind create"
 	d := m.newDialog("kindcreate", title, "kind", "", op.name)
+	d.where = ""
 	m.dlgSeq++
 	d.seq = m.dlgSeq
 	m.fillKindForm(d, &op)
@@ -1835,6 +1836,7 @@ func (m model) openKindCharts(name string) (tea.Model, tea.Cmd) {
 		}
 	}
 	d := m.newDialog("kindcharts", kindIconCharts+" charts · "+name, "kind", "", name)
+	d.where = ""
 	m.dlgSeq++
 	d.seq = m.dlgSeq
 	m.fillKindChartsForm(d, &op)

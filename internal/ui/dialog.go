@@ -55,6 +55,11 @@ type dialog struct {
 	scope      string
 	seal       *sealForm
 	sealTarget *sealTarget
+	local      bool
+}
+
+func (d *dialog) kindDialog() bool {
+	return d != nil && (d.local || d.kind == "kind" || d.act == "kindcreate" || d.act == "kindcharts")
 }
 
 func (m model) newDialog(act, title, kind, ns, name string) *dialog {
@@ -411,9 +416,15 @@ func (m model) dialogBox(width int) string {
 	if d.act == "helmresult" {
 		hot = d.danger
 	}
+	if d.kindDialog() {
+		hot = false
+	}
 	title := d.title
 	if hot {
 		title = skull + " " + title
+	}
+	if d.kindDialog() {
+		hot = d.danger
 	}
 	lines := []string{}
 	if d.act == "error" {
