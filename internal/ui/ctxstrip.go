@@ -44,12 +44,85 @@ func (m model) contextStrips() map[string]lipgloss.Color {
 	if len(order) == 0 {
 		return nil
 	}
-	pal := stripColors(len(order))
+	var plain, prod []string
+	for _, ctx := range order {
+		if m.cfg.IsProd(ctx) {
+			prod = append(prod, ctx)
+		} else {
+			plain = append(plain, ctx)
+		}
+	}
 	out := make(map[string]lipgloss.Color, len(order))
-	for i, ctx := range order {
-		out[ctx] = pal[i]
+	for i, c := range stripColors(len(plain)) {
+		out[plain[i]] = c
+	}
+	for i, c := range prodRedShades(len(prod)) {
+		out[prod[i]] = c
 	}
 	return out
+}
+
+func prodRedShades(n int) []lipgloss.Color {
+	if n <= 0 {
+		return nil
+	}
+	out := []lipgloss.Color{th.Danger}
+	h, s, l := rgbToHsl(rgb01(th.Danger))
+	if s < 0.45 {
+		s = 0.6
+	}
+	lo, hi := 0.34, 0.84
+	if th.Light {
+		lo, hi = 0.24, 0.60
+	}
+	type variant struct{ dl, dh, ds float64 }
+	for _, v := range []variant{{0.13, -6, 0}, {-0.13, 5, 0}, {0.24, 8, -0.1}, {-0.24, -9, 0}, {0.07, -12, 0.1}, {-0.07, 11, 0}} {
+		if len(out) == n {
+			break
+		}
+		nl := clamp01(l + v.dl)
+		if nl < lo {
+			nl = lo + (lo - nl)
+		}
+		if nl > hi {
+			nl = hi - (nl - hi)
+		}
+		nl = math.Min(math.Max(nl, lo), hi)
+		c := hslColor(clampRedHue(h+v.dh), clamp01(s+v.ds), nl)
+		if !stripReadable(c, th.Bg) || prodShadeClose(c, out) {
+			continue
+		}
+		out = append(out, c)
+	}
+	for k := 1; len(out) < n; k++ {
+		nl := l + float64(k)*0.05
+		if nl > hi {
+			nl = l - float64(k)*0.05
+		}
+		out = append(out, hslColor(h, s, math.Min(math.Max(nl, lo), hi)))
+	}
+	return out
+}
+
+func clamp01(v float64) float64 {
+	return math.Min(math.Max(v, 0), 1)
+}
+
+func clampRedHue(h float64) float64 {
+	h = math.Mod(h+360, 360)
+	if h > 180 {
+		return math.Max(h, 342)
+	}
+	return math.Min(h, 12)
+}
+
+func prodShadeClose(c lipgloss.Color, others []lipgloss.Color) bool {
+	for _, o := range others {
+		if colorDist(c, o) < 0.16 {
+			return true
+		}
+	}
+	return false
 }
 
 func (m model) paneStrip(i int) lipgloss.Color {

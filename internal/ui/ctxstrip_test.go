@@ -158,8 +158,8 @@ func TestContextStripsProdKeepsSkull(t *testing.T) {
 		t.Fatalf("prod frame is not red: %q", colorBefore(view, "┃"))
 	}
 	c := m.contextStrips()["prod-eu-1"]
-	if c == "" || c == th.Danger || c == th.Accent {
-		t.Fatalf("prod strip color %q clashes or is missing", c)
+	if c != th.Danger {
+		t.Fatalf("prod strip color %q want the danger red %q", c, th.Danger)
 	}
 	if !strings.Contains(view, streakCell(c, 4)) || !hasStreak(view) {
 		t.Fatal("prod pane has no context strip")
@@ -427,11 +427,8 @@ func TestContextNameProdKeepsSkullAndRedFrame(t *testing.T) {
 	}
 	c := m.contextStrips()["prod-eu-1"]
 	top := topOf(view, "prod-eu-1")
-	if c == "" || !sameColor(colorBefore(top, "prod-eu-1"), sgr(c)) {
-		t.Fatalf("prod context name is not the streak color: %q want %q\n%s", colorBefore(top, "prod-eu-1"), sgr(c), ansi.Strip(top))
-	}
-	if sameColor(colorBefore(top, "prod-eu-1"), sgr(th.Danger)) {
-		t.Fatal("prod context name stayed red instead of the streak")
+	if c != th.Danger || !sameColor(colorBefore(top, "prod-eu-1"), sgr(th.Danger)) {
+		t.Fatalf("prod context name is not red: %q want %q\n%s", colorBefore(top, "prod-eu-1"), sgr(th.Danger), ansi.Strip(top))
 	}
 }
 

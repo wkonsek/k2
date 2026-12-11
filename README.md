@@ -266,7 +266,7 @@ Separately, `ui.context_themes` gives a context its own theme. The UI
 re-colors live as you move between panes. When a tab has two or more panes, each pane also gets a short fading streak of ■ (the same mark used in the forwards list) on the top border, just after the title, even if they share a context.
 Panes on the same context share a color; the colors come from the active
 theme's palette (not from each context's own theme) and stay put as you
-move focus. The context name in the title uses the same color, and so does the context name beside the logo in the sidebar. A single pane has no streak. `ui.context_strips` turns this off (`true` by default). A brighter cell sweeps along the focused pane's streak and loops without a pause (`ui.context_strip_shimmer`, on by default).
+move focus. The context name in the title uses the same color, and so does the context name beside the logo in the sidebar. A single pane has no streak. A production pane keeps its streak and title context red, and when a tab has two or more different production contexts, each gets its own shade of red (the first is the theme's danger red), shared by panes on the same context and used for the frame, the streak, the title, the sidebar context and the logo. `ui.context_strips` turns this off (`true` by default). A brighter cell sweeps along the focused pane's streak and loops without a pause (`ui.context_strip_shimmer`, on by default).
 
 ![context themes and the production confirmation](docs/demo/prod-safety.gif)
 
@@ -1047,7 +1047,10 @@ ui:
   context name in the title uses the same color (`ui.context_strips`, on by
   default), and the context name beside the logo in the sidebar follows the
   focused pane. A production or unreachable context keeps its warning color
-  there. A single pane has no streak. Panes on
+  there: a production pane's streak and title context are red too, and
+  when a tab has two or more different production contexts, each gets
+  its own shade of red, used for its frame, streak, title, sidebar
+  context and logo. A single pane has no streak. Panes on
   the same context share a color. The colors come from the active theme,
   so they stay consistent as you move, and they are not the colors of
   each context's own theme. `ui.context_strip_shimmer` (on by default)
@@ -1062,7 +1065,8 @@ ui:
   is `green`, `accent` (default), or `context`. `context` paints the pixel `k2`
   with the focused pane's streak color, and falls back to accent when streaks are
   not shown (one pane, or `ui.context_strips: false`). With streaks shown, a
-  focused production or unreachable context paints it red. With
+  focused production context paints it in that context's red shade, and
+  an unreachable context paints it red. With
   `ui.logo_twinkle` (on by default), the wordmark twinkles and the mountain
   sweeps a highlight from the base up to the peak, then pauses and repeats
   (`ui.logo_twinkle: false` or `ui.animations: false` keeps it still).

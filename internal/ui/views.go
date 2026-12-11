@@ -194,6 +194,9 @@ func (m model) ctxLabel() (string, lipgloss.Style) {
 	if m.dangerous() && m.context != "" {
 		ctx = skull + " " + ctx
 		style = errStyle
+		if c := m.paneStrip(m.focus); c != "" {
+			style = lipgloss.NewStyle().Foreground(c).Bold(true)
+		}
 		warn = true
 	}
 	if m.goneReason() != "" {
@@ -817,12 +820,17 @@ func (m model) paneBlock(i, width, h int) string {
 		foot = m.toastLabel(width - 2)
 	}
 	hot, active := m.paneHot(i), i == m.focus
-	label, badge := m.paneWatchTitle(i, width, borderStyle(active, hot))
+	frame := borderStyle(active, hot)
+	strip := m.paneStrip(i)
+	if hot && strip != "" {
+		frame = lipgloss.NewStyle().Foreground(strip)
+	}
+	label, badge := m.paneWatchTitle(i, width, frame)
 	hi := -1
 	if i == m.focus {
 		hi = m.streakHighlightAt()
 	}
-	return drawBoxWith(m.frameGlyphs(active), body, width, h, active, label, foot, hot, badge, m.paneStrip(i), hi)
+	return drawBoxWith(m.frameGlyphs(active), body, width, h, active, label, foot, hot, badge, strip, hi)
 }
 
 type boxGlyphs struct{ tl, tr, bl, br, h, v string }
@@ -924,6 +932,9 @@ func drawBoxWith(g boxGlyphs, content string, width, height int, active bool, la
 		lines = strings.Split(padBlock(content, textW, innerH), "\n")
 	}
 	st := borderStyle(active, hot)
+	if hot && strip != "" {
+		st = lipgloss.NewStyle().Foreground(strip)
+	}
 	top := boxTopStrip(g, st, innerW, label, right, strip, hi)
 	bot := st.Render(g.bl + strings.Repeat(g.h, innerW) + g.br)
 	if fw := ansi.StringWidth(foot); foot != "" && fw+3 <= innerW {
