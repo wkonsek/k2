@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"strings"
 
 	"k2/internal/config"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type sealTarget struct {
@@ -16,22 +19,48 @@ type sealTarget struct {
 	scope    string
 	targetNS string
 	target   string
+	secret   string
 }
 
 type sealCertOpt struct {
 	cluster bool
+	file    bool
 	context string
 	path    string
 	label   string
 }
 
 type sealForm struct {
-	row     int
-	scopeAt int
-	certAt  int
-	certs   []sealCertOpt
-	ns      textinput.Model
-	name    textinput.Model
+	row          int
+	scopeAt      int
+	certAt       int
+	certs        []sealCertOpt
+	ns           textinput.Model
+	name         textinput.Model
+	secret       textinput.Model
+	secretEdited bool
+	file         textinput.Model
+	probe        sealProbe
+}
+
+const (
+	probeChecking = "checking"
+	probeFound    = "found"
+	probePick     = "pick"
+	probeNoKey    = "nokey"
+)
+
+type sealProbe struct {
+	state string
+	text  string
+	src   kube.SealCertSource
+}
+
+type sealProbeMsg struct {
+	seq   int
+	state string
+	text  string
+	src   kube.SealCertSource
 }
 
 type sealStepMsg struct {
@@ -43,6 +72,7 @@ type sealStepMsg struct {
 	found    []kube.SealController
 	names    []string
 	why      string
+	brief    string
 	pick     bool
 	remember bool
 	fallback bool
@@ -61,6 +91,12 @@ func sealInput(value string) textinput.Model {
 
 func (m model) sealCertOptions() []sealCertOpt {
 	out := []sealCertOpt{{cluster: true, label: "current cluster (newest sealing key)"}}
+	out = append(out, m.sealLocalOptions()...)
+	return append(out, sealCertOpt{file: true, label: "local file"})
+}
+
+func (m model) sealLocalOptions() []sealCertOpt {
+	var out []sealCertOpt
 	for _, c := range m.cfg.SealedSecrets.CertChoices() {
 		label := config.HomePath(c.Path)
 		if c.Context != "" {
@@ -78,7 +114,9 @@ func (m model) openSealForm(ns, name string) (tea.Model, tea.Cmd) {
 		m.status = "select kubeconfig and context first"
 		return m, nil
 	}
-	f := &sealForm{certs: m.sealCertOptions(), ns: sealInput(ns), name: sealInput(name)}
+	f := &sealForm{certs: m.sealCertOptions(), ns: sealInput(ns), name: sealInput(name), secret: sealInput(name), file: sealInput("")}
+	f.file.Placeholder = "~/certs/sealed-secrets.pem"
+	f.probe = sealProbe{state: probeChecking}
 	for i, s := range kube.SealScopes {
 		if s == or(m.cfg.SealedSecrets.Scope, kube.SealClusterWide) {
 			f.scopeAt = i
@@ -87,20 +125,108 @@ func (m model) openSealForm(ns, name string) (tea.Model, tea.Cmd) {
 	f.syncFocus()
 	d := m.newDialog("sealform", "▣ seal secret "+ns+"/"+name, "secret", ns, name)
 	d.seal = f
+	m.dlgSeq++
+	d.seq = m.dlgSeq
 	m.dlg = d
 	m.status = "choose scope, certificate and target"
-	return m, nil
+	return m, m.probeSealCluster(d.seq)
+}
+
+func (f *sealForm) rows() []string {
+	rows := []string{"scope", "cert"}
+	if f.cert().file {
+		rows = append(rows, "file")
+	}
+	return append(rows, "ns", "name", "secret")
+}
+
+func (f *sealForm) at() string {
+	rows := f.rows()
+	if f.row >= len(rows) {
+		f.row = len(rows) - 1
+	}
+	return rows[f.row]
 }
 
 func (f *sealForm) syncFocus() {
 	f.ns.Blur()
 	f.name.Blur()
-	switch f.row {
-	case 2:
+	f.secret.Blur()
+	f.file.Blur()
+	switch f.at() {
+	case "ns":
 		f.ns.Focus()
-	case 3:
+	case "name":
 		f.name.Focus()
+	case "secret":
+		f.secret.Focus()
+	case "file":
+		f.file.Focus()
 	}
+}
+
+func (f *sealForm) clusterLabel() string {
+	switch f.probe.state {
+	case probeFound:
+		return "current cluster (" + f.probe.src.Brief + ")"
+	case probePick:
+		return "current cluster (" + f.probe.text + " — enter to pick namespace)"
+	case probeNoKey:
+		return "current cluster (" + f.probe.text + " — enter to retry)"
+	}
+	return "current cluster (checking…)"
+}
+
+func (f *sealForm) certLabel() string {
+	o := f.cert()
+	if o.cluster {
+		return f.clusterLabel()
+	}
+	return o.label
+}
+
+func (m model) probeSealCluster(seq int) tea.Cmd {
+	k, kc, ctx := m.k, m.kubeconfig, m.context
+	ref := m.cfg.SealedSecrets.ControllerFor(ctx)
+	remembered := m.sealCtl[ctx]
+	return func() tea.Msg {
+		out := sealProbeMsg{seq: seq}
+		step := sealControllerStep(k, kc, ctx, ref, remembered, false)
+		if step.pick {
+			out.state, out.text = probePick, step.brief
+			return out
+		}
+		if step.ctlNS != "" {
+			ctl, err := k.SealControllerIn(kc, ctx, step.ctlNS, step.ctlName)
+			if err != nil {
+				out.state, out.text = probePick, "no controller service in "+step.ctlNS
+				return out
+			}
+			step.ctl = &ctl
+		}
+		src, why := k.ClusterSealCert(kc, ctx, *step.ctl)
+		if src.Kind == "" {
+			out.state, out.text = probeNoKey, "no readable sealing key in "+step.ctl.Namespace
+			return out
+		}
+		if len(why) > 0 {
+			src.Reason = strings.Join(why, "; ")
+		}
+		out.state, out.src = probeFound, src
+		return out
+	}
+}
+
+func (m model) applySealProbe(msg sealProbeMsg) (tea.Model, tea.Cmd) {
+	d := m.dlg
+	if d != nil && d.act == "fpath" && d.parent != nil {
+		d = d.parent
+	}
+	if d == nil || d.act != "sealform" || d.seal == nil || d.seq != msg.seq {
+		return m, nil
+	}
+	d.seal.probe = sealProbe{state: msg.state, text: msg.text, src: msg.src}
+	return m, nil
 }
 
 func (f *sealForm) scope() string { return kube.SealScopes[f.scopeAt] }
@@ -111,39 +237,114 @@ func (m model) sealFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	d := m.dlg
 	f := d.seal
 	key := msg.String()
+	at := f.at()
 	switch {
+	case at == "file" && m.cfg.Keys.Complete.Has(key):
+		m.completeSealFile()
+		return m, nil
+	case at == "file" && key == "ctrl+p":
+		return m.openSealCertPicker()
 	case key == "tab" || key == "down":
-		f.row = (f.row + 1) % 4
+		f.row = (f.row + 1) % len(f.rows())
 		f.syncFocus()
 		return m, nil
 	case key == "shift+tab" || key == "up":
-		f.row = (f.row + 3) % 4
+		f.row = (f.row + len(f.rows()) - 1) % len(f.rows())
 		f.syncFocus()
 		return m, nil
-	case f.row == 0 && (key == "right" || key == "left" || key == " "):
+	case at == "scope" && (key == "right" || key == "left" || key == " "):
 		step := 1
 		if key == "left" {
 			step = 2
 		}
 		f.scopeAt = (f.scopeAt + step) % len(kube.SealScopes)
 		return m, nil
-	case f.row == 1 && (key == "right" || key == "left" || key == " "):
+	case at == "cert" && (key == "right" || key == "left" || key == " "):
 		step := 1
 		if key == "left" {
 			step = len(f.certs) - 1
 		}
 		f.certAt = (f.certAt + step) % len(f.certs)
+		d.msg = ""
 		return m, nil
+	case at == "cert" && key == "ctrl+p" && f.cert().file:
+		return m.openSealCertPicker()
 	}
+	d.cands, d.candBase, d.candAt = nil, "", -1
 	var cmd tea.Cmd
-	switch f.row {
-	case 2:
+	switch at {
+	case "ns":
 		f.ns, cmd = f.ns.Update(msg)
-	case 3:
+	case "name":
 		f.name, cmd = f.name.Update(msg)
+		if !f.secretEdited {
+			f.secret.SetValue(f.name.Value())
+			f.secret.CursorEnd()
+		}
+	case "secret":
+		before := f.secret.Value()
+		f.secret, cmd = f.secret.Update(msg)
+		if f.secret.Value() != before {
+			f.secretEdited = true
+		}
+	case "file":
+		f.file, cmd = f.file.Update(msg)
 	}
 	d.msg = ""
 	return m, cmd
+}
+
+func (m model) completeSealFile() {
+	d := m.dlg
+	f := d.seal
+	d.msg = ""
+	if len(d.cands) > 1 && d.candBase != "" {
+		d.candAt = (d.candAt + 1) % len(d.cands)
+		f.file.SetValue(d.candBase + d.cands[d.candAt])
+		f.file.CursorEnd()
+		return
+	}
+	value, cands := completeExtFile(f.file.Value(), "", certExts)
+	switch {
+	case value == "" && len(cands) == 0:
+		d.msg = "no matching certificate file"
+	case len(cands) > 1:
+		d.cands, d.candAt = cands, -1
+		d.candBase = splitBase(value)
+		f.file.SetValue(value)
+	default:
+		d.cands = nil
+		f.file.SetValue(value)
+	}
+	f.file.CursorEnd()
+}
+
+func (m model) openSealCertPicker() (tea.Model, tea.Cmd) {
+	d := m.dlg
+	f := d.seal
+	back := func(m model) (tea.Model, tea.Cmd) {
+		m.dlg = d
+		d.msg = ""
+		f.focusFile()
+		return m, nil
+	}
+	return m.openCertPath(yamlPickerStart(strings.TrimSpace(f.file.Value())),
+		func(m model, path string) (tea.Model, tea.Cmd) {
+			if path != "" {
+				f.file.SetValue(path)
+				f.file.CursorEnd()
+			}
+			return back(m)
+		}, back)
+}
+
+func (f *sealForm) focusFile() {
+	for i, r := range f.rows() {
+		if r == "file" {
+			f.row = i
+		}
+	}
+	f.syncFocus()
 }
 
 func (m model) submitSealForm() (tea.Model, tea.Cmd) {
@@ -155,13 +356,49 @@ func (m model) submitSealForm() (tea.Model, tea.Cmd) {
 		d.msg = "target namespace and name cannot be empty"
 		return m, nil
 	}
-	t := sealTarget{pane: m.logID, ns: d.ns, name: d.name, scope: f.scope(), targetNS: tns, target: tname}
+	secret := strings.TrimSpace(f.secret.Value())
+	if secret == "" {
+		secret = tname
+	}
+	t := sealTarget{pane: m.logID, ns: d.ns, name: d.name, scope: f.scope(), targetNS: tns, target: tname, secret: secret}
 	cert := f.cert()
+	switch {
+	case cert.file:
+		typed := strings.TrimSpace(f.file.Value())
+		if typed == "" {
+			d.msg = "type a certificate file path, or press ctrl+p to browse"
+			return m, nil
+		}
+		cert.path = expandPath(typed, "")
+		src, err := kube.LocalSealCert(cert.path, config.HomePath(cert.path))
+		if err != nil {
+			d.msg = sealFileErr(err, cert.path)
+			return m, nil
+		}
+		m.dlg = nil
+		return m.askSealConfirm(t, src)
+	case !cert.cluster:
+		src, err := kube.LocalSealCert(cert.path, config.HomePath(cert.path))
+		if err != nil {
+			d.msg = sealFileErr(err, cert.path)
+			return m, nil
+		}
+		m.dlg = nil
+		return m.askSealConfirm(t, src)
+	}
+	probe := f.probe
 	m.dlg = nil
-	if !cert.cluster {
-		return m.useLocalSealCert(t, cert, "")
+	if probe.state == probeFound {
+		return m.askSealConfirm(t, probe.src)
 	}
 	return m.resolveSealCluster(t)
+}
+
+func sealFileErr(err error, path string) string {
+	if os.IsNotExist(err) {
+		return "no such file: " + config.HomePath(path)
+	}
+	return kube.SealShort(err)
 }
 
 func (m model) useLocalSealCert(t sealTarget, opt sealCertOpt, why string) (tea.Model, tea.Cmd) {
@@ -176,46 +413,58 @@ func (m model) useLocalSealCert(t sealTarget, opt sealCertOpt, why string) (tea.
 	return m.askSealConfirm(t, src)
 }
 
+func sealControllerStep(k kube.Client, kc, ctx string, ref config.SealControllerRef, remembered string, withNames bool) sealStepMsg {
+	msg := sealStepMsg{}
+	names := func() {
+		if withNames {
+			msg.names, _ = k.Projects(kc, ctx)
+		}
+	}
+	switch {
+	case ref.Namespace != "":
+		msg.ctlNS, msg.ctlName = ref.Namespace, ref.Name
+	case remembered != "":
+		ns, name, _ := strings.Cut(remembered, "/")
+		ctl, err := k.SealControllerIn(kc, ctx, ns, name)
+		if err != nil {
+			msg.pick, msg.why = true, "the remembered controller namespace "+ns+" has no controller service"
+			msg.brief = "no controller service in " + ns
+			names()
+			return msg
+		}
+		msg.ctl = &ctl
+	default:
+		d := k.DiscoverSealControllers(kc, ctx)
+		switch {
+		case d.Err != nil && d.Forbidden:
+			msg.pick, msg.why, msg.brief = true, "listing services across namespaces is forbidden", "controller lookup forbidden"
+		case d.Err != nil:
+			msg.pick, msg.why, msg.brief = true, "cannot list services across namespaces: "+kube.SealShort(d.Err), "controller lookup failed"
+		case len(d.Found) == 0:
+			msg.pick, msg.why, msg.brief = true, "no sealed-secrets controller service found in "+ctx, "controller not found"
+		case len(d.Found) > 1:
+			msg.pick, msg.why, msg.found, msg.brief = true, "several sealed-secrets controllers found: "+sealList(d.Found), d.Found, "several controllers found"
+		default:
+			ctl := d.Found[0]
+			msg.ctl = &ctl
+		}
+		if msg.pick {
+			names()
+		}
+	}
+	return msg
+}
+
 func (m model) resolveSealCluster(t sealTarget) (tea.Model, tea.Cmd) {
 	k, kc, ctx := m.k, m.kubeconfig, m.context
 	ref := m.cfg.SealedSecrets.ControllerFor(ctx)
 	remembered := m.sealCtl[ctx]
-	local := m.sealCertOptions()[1:]
+	local := m.sealLocalOptions()
 	m.status = "looking for the sealing certificate…"
 	spin := m.startLoad("sealing secret", false)
 	return m, tea.Batch(spin, func() tea.Msg {
-		msg := sealStepMsg{t: t, local: local}
-		switch {
-		case ref.Namespace != "":
-			msg.ctlNS, msg.ctlName = ref.Namespace, ref.Name
-		case remembered != "":
-			ns, name, _ := strings.Cut(remembered, "/")
-			ctl, err := k.SealControllerIn(kc, ctx, ns, name)
-			if err != nil {
-				msg.pick, msg.why = true, "the remembered controller namespace "+ns+" has no controller service"
-				msg.names, _ = k.Projects(kc, ctx)
-				return msg
-			}
-			msg.ctl = &ctl
-		default:
-			d := k.DiscoverSealControllers(kc, ctx)
-			switch {
-			case d.Err != nil && d.Forbidden:
-				msg.pick, msg.why = true, "listing services across namespaces is forbidden"
-			case d.Err != nil:
-				msg.pick, msg.why = true, "cannot list services across namespaces: "+kube.SealShort(d.Err)
-			case len(d.Found) == 0:
-				msg.pick, msg.why = true, "no sealed-secrets controller service found in "+ctx
-			case len(d.Found) > 1:
-				msg.pick, msg.why, msg.found = true, "several sealed-secrets controllers found: "+sealList(d.Found), d.Found
-			default:
-				ctl := d.Found[0]
-				msg.ctl = &ctl
-			}
-			if msg.pick {
-				msg.names, _ = k.Projects(kc, ctx)
-			}
-		}
+		msg := sealControllerStep(k, kc, ctx, ref, remembered, true)
+		msg.t, msg.local = t, local
 		return msg
 	})
 }
@@ -231,6 +480,7 @@ func sealList(ctls []kube.SealController) string {
 func (m model) askSealConfirm(t sealTarget, src kube.SealCertSource) (tea.Model, tea.Cmd) {
 	details := []string{
 		kindDetail("target", t.targetNS+"/"+t.target),
+		kindDetail("secret name", t.secret),
 		kindDetail("scope", t.scope),
 		kindDetail("certificate", src.Line()),
 	}
@@ -254,7 +504,7 @@ func (m model) askSealConfirm(t sealTarget, src kube.SealCertSource) (tea.Model,
 
 func (m model) runSeal(t sealTarget, src kube.SealCertSource) (tea.Model, tea.Cmd) {
 	k, kc, ctx := m.k, m.kubeconfig, m.context
-	cfg := kube.SealConfig{Cert: src, Scope: t.scope, TargetNS: t.targetNS, TargetName: t.target}
+	cfg := kube.SealConfig{Cert: src, Scope: t.scope, TargetNS: t.targetNS, TargetName: t.target, TargetSecretName: t.secret}
 	m.status = "sealing " + t.ns + "/" + t.name + "…"
 	spin := m.startLoad("sealing secret", false)
 	token := m.load.token
@@ -303,7 +553,7 @@ func (m model) fallbackSealCert(t sealTarget, local []sealCertOpt, why string) (
 
 func (m model) fetchClusterSealCert(t sealTarget, ctl kube.SealController) (tea.Model, tea.Cmd) {
 	k, kc, ctx := m.k, m.kubeconfig, m.context
-	local := m.sealCertOptions()[1:]
+	local := m.sealLocalOptions()
 	m.status = "reading the sealing key…"
 	spin := m.startLoad("sealing secret", false)
 	return m, tea.Batch(spin, func() tea.Msg {
@@ -412,7 +662,7 @@ func (m model) submitSealNS() (tea.Model, tea.Cmd) {
 
 func (m model) lookupSealController(t sealTarget, ns, name string, remember bool) (tea.Model, tea.Cmd) {
 	k, kc, ctx := m.k, m.kubeconfig, m.context
-	local := m.sealCertOptions()[1:]
+	local := m.sealLocalOptions()
 	m.status = "looking for the controller in " + ns + "…"
 	spin := m.startLoad("sealing secret", false)
 	return m, tea.Batch(spin, func() tea.Msg {
@@ -439,46 +689,75 @@ func (m *model) rememberSealController(ctl kube.SealController) {
 }
 
 func (m model) sealFormRows(inner int) []string {
-	f := m.dlg.seal
-	labels := []string{"scope", "certificate", "target namespace", "target name"}
-	values := []string{f.scope(), f.cert().label, "", ""}
+	d := m.dlg
+	f := d.seal
+	rows := f.rows()
+	titles := map[string]string{"scope": "scope", "cert": "certificate", "file": "certificate file", "ns": "target namespace", "name": "target name", "secret": "target secret name"}
 	notes := map[string]string{
 		kube.SealStrict:        "only this namespace and name can unseal it",
 		kube.SealNamespaceWide: "any name in this namespace can unseal it",
 		kube.SealClusterWide:   "any namespace and name can unseal it",
 	}
 	nameW := 0
-	for _, l := range labels {
-		nameW = max(nameW, len(l))
+	for _, r := range rows {
+		nameW = max(nameW, len(titles[r]))
 	}
 	var out []string
-	for i, l := range labels {
+	for i, r := range rows {
 		mark, st := "  ", dimStyle
 		if i == f.row {
 			mark, st = "▸ ", keyStyle
 		}
-		label := st.Render(mark + l + strings.Repeat(" ", nameW-len(l)+1))
+		label := st.Render(mark + titles[r] + strings.Repeat(" ", nameW-len(titles[r])+1))
 		var val string
-		switch i {
-		case 0:
-			val = itemStyle.Render(values[i]) + dimStyle.Render("  "+notes[values[i]])
+		switch r {
+		case "scope":
+			val = itemStyle.Render(f.scope()) + dimStyle.Render("  "+notes[f.scope()])
 			if i == f.row {
 				val += dimStyle.Render("  ←→ changes")
 			}
-		case 1:
-			val = itemStyle.Render("‹ " + values[i] + " ›")
-			if i == f.row && len(f.certs) > 1 {
+		case "cert":
+			val = itemStyle.Render("‹ " + f.certLabel() + " ›")
+			if i == f.row {
 				val += dimStyle.Render("  ←→ changes")
 			}
-		case 2:
+		case "file":
+			val = f.file.View()
+			if i == f.row && strings.TrimSpace(f.file.Value()) == "" {
+				val += dimStyle.Render("  ctrl+p browses")
+			}
+		case "ns":
 			val = f.ns.View()
-		case 3:
+		case "name":
 			val = f.name.View()
+		case "secret":
+			val = f.secret.View()
 		}
-		out = append(out, clipLine(label+val, inner))
+		if r == "cert" {
+			out = append(out, wrapRow(label, val, inner)...)
+		} else {
+			out = append(out, clipLine(label+val, inner))
+		}
+		if r == "file" && i == f.row {
+			out = append(out, d.candLines()...)
+		}
 	}
-	if m.dlg.msg != "" {
-		out = append(out, warnStyle.Render(m.dlg.msg))
+	if sec := strings.TrimSpace(f.secret.Value()); sec != "" && sec != strings.TrimSpace(f.name.Value()) {
+		out = append(out, dimStyle.Render("controller names the Secret after target name"))
+	}
+	if d.msg != "" {
+		out = append(out, warnStyle.Render(d.msg))
+	}
+	return out
+}
+
+func wrapRow(label, val string, inner int) []string {
+	lead := lipgloss.Width(label)
+	room := max(inner-lead, 10)
+	parts := strings.Split(ansi.Wordwrap(val, room, ""), "\n")
+	out := []string{label + parts[0]}
+	for _, p := range parts[1:] {
+		out = append(out, strings.Repeat(" ", lead)+p)
 	}
 	return out
 }

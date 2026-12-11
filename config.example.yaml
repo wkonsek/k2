@@ -59,7 +59,7 @@
 # editor:
 #   command: vi           # e, v, helm/kind values (`nvim -u NONE` is fine). If missing: vim, then nano
 #   open_folder: code     # . in the Kustomize browser runs it on the folder
-# sealed_secrets:         # I on a secret: seal it into a SealedSecret (kubeseal format). The dialog picks scope, certificate and target namespace/name
+# sealed_secrets:         # I on a secret: seal it into a SealedSecret (kubeseal format). The dialog picks scope, certificate (current cluster, a configured certificate, or any local file) and target namespace/name/secret name
 #   cert: ""              # local certificate for every context, e.g. ~/secrets/prod-master.crt. Fallback when the cluster certificate can't be read; also selectable in the dialog
 #   certs:                # local certificates per context (the context name is the label shown in the dialog)
 #     staging-eu-1: ~/secrets/staging-master.crt

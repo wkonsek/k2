@@ -776,16 +776,35 @@ dropped; type, data and the rest stay. Blocked in read-only mode.
 the seal dialog: `tab` / `↑↓` move between rows, `←→` change a choice, `enter`
 goes on. Rows: scope (`strict`, `namespace-wide`, `cluster-wide`; the default
 is `sealed_secrets.scope`, `cluster-wide` unless set), certificate, target
-namespace and target name (both start as the secret's own). The values are
-encrypted inside k2 with the same hybrid scheme as `kubeseal` (RSA-OAEP over a
-per-value AES-GCM key). The encryption label uses the target namespace and
-name (strict: `namespace/name`, namespace-wide: `namespace`, cluster-wide:
-empty), and the SealedSecret and its `spec.template` carry the target
-namespace and name, so a secret from a dev cluster can be sealed for prod.
+namespace, target name and target secret name (all start as the secret's own).
+The values are encrypted inside k2 with the same hybrid scheme as `kubeseal`
+(RSA-OAEP over a per-value AES-GCM key). The encryption label uses the target
+namespace and the SealedSecret's name (strict: `namespace/name`,
+namespace-wide: `namespace`, cluster-wide: empty). Target name is the
+SealedSecret's `metadata.name`; target secret name is
+`spec.template.metadata.name`. It follows target name until you edit it
+yourself, and an empty value means the target name. The sealed-secrets
+controller names the unsealed Secret after the SealedSecret, so a different
+secret name is only informative; a note under the rows says so. The SealedSecret
+carries the target namespace, so a secret from a dev cluster can be sealed for
+prod.
 
-The certificate row offers `current cluster` (default) and every local
-certificate from the config, labelled with its context: `sealed_secrets.certs`
-(context → path) and `sealed_secrets.cert` (any context). A local certificate
+The certificate row offers `current cluster` (default), every local
+certificate from the config, labelled with its context (`sealed_secrets.certs`,
+context → path, and `sealed_secrets.cert`, any context), and always `local
+file`, so `←→` works even with an empty config. `local file` adds a
+`certificate file` row: type a path (`~` works, `tab` completes `.crt` / `.pem`
+/ `.cer` files) or press `ctrl+p` for the file picker. The file is read and
+parsed when you press `enter`; a missing or invalid file shows the error in
+the dialog and keeps it open. The moment the dialog opens, k2 probes the
+current cluster in the background and shows the result on the certificate row:
+`current cluster (checking…)`, then `current cluster (kube-system/sealed-secrets-key9x2, 2026-11-12)`
+(newest sealing key and its date, or the controller service and the certificate
+date when the keys can't be read), or `current cluster (controller not found —
+enter to pick namespace)` (also: several controllers, lookup forbidden, no
+readable sealing key). Typing and switching to `local file` never wait for the
+probe, and a local file is used right away. With the cluster selected,
+`enter` reuses the probed certificate. A local certificate
 picked here is used as is. For the cluster, k2 looks for the controller with
 one cluster-wide list of services labelled `app.kubernetes.io/name=sealed-secrets`.
 If that is forbidden, finds nothing, or finds several, a filterable namespace

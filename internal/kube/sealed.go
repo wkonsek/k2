@@ -122,10 +122,10 @@ func ValidSealScope(s string) bool {
 }
 
 func SealSecret(raw []byte, ns string, pub *rsa.PublicKey, scope string, rnd io.Reader) (string, error) {
-	return SealSecretAs(raw, ns, "", "", pub, scope, rnd)
+	return SealSecretAs(raw, ns, "", "", "", pub, scope, rnd)
 }
 
-func SealSecretAs(raw []byte, ns, targetNS, targetName string, pub *rsa.PublicKey, scope string, rnd io.Reader) (string, error) {
+func SealSecretAs(raw []byte, ns, targetNS, targetName, targetSecretName string, pub *rsa.PublicKey, scope string, rnd io.Reader) (string, error) {
 	var sec struct {
 		Kind       string `json:"kind"`
 		Type       string `json:"type"`
@@ -154,6 +154,10 @@ func SealSecretAs(raw []byte, ns, targetNS, targetName string, pub *rsa.PublicKe
 	}
 	if targetName != "" {
 		name = targetName
+	}
+	secretName := name
+	if targetSecretName != "" {
+		secretName = targetSecretName
 	}
 	if name == "" || ns == "" {
 		return "", fmt.Errorf("the secret has no name or namespace")
@@ -203,7 +207,7 @@ func SealSecretAs(raw []byte, ns, targetNS, targetName string, pub *rsa.PublicKe
 	if scopeKey != "" {
 		ann[scopeKey] = "true"
 	}
-	tmplMeta := map[string]any{"name": name, "namespace": ns}
+	tmplMeta := map[string]any{"name": secretName, "namespace": ns}
 	if len(sec.Metadata.Labels) > 0 {
 		tmplMeta["labels"] = sec.Metadata.Labels
 	}
@@ -352,6 +356,7 @@ type SealConfig struct {
 	Cert                 SealCertSource
 	Scope                string
 	TargetNS, TargetName string
+	TargetSecretName     string
 }
 
 type SealResult struct {
@@ -441,6 +446,7 @@ type SealCertSource struct {
 	Kind   string
 	Desc   string
 	Reason string
+	Brief  string
 }
 
 const (
@@ -503,7 +509,11 @@ func (c Client) NewestSealKey(kubeconfig, context, ns string) (SealCertSource, e
 	if !bestAt.IsZero() {
 		desc += " (created " + bestAt.UTC().Format("2006-01-02 15:04 UTC") + ")"
 	}
-	return SealCertSource{PEM: pemBytes, Kind: SealCertKey, Desc: desc}, nil
+	brief := ns + "/" + best.Metadata.Name
+	if !bestAt.IsZero() {
+		brief += ", " + bestAt.UTC().Format("2006-01-02")
+	}
+	return SealCertSource{PEM: pemBytes, Kind: SealCertKey, Desc: desc, Brief: brief}, nil
 }
 
 func (c Client) ClusterSealCert(kubeconfig, context string, ctl SealController) (SealCertSource, []string) {
@@ -526,13 +536,36 @@ func (c Client) ClusterSealCert(kubeconfig, context string, ctl SealController) 
 	if err == nil {
 		_, perr := ParseSealCert(pemBytes)
 		if perr == nil {
-			return SealCertSource{PEM: pemBytes, Kind: SealCertService, Desc: ctl.String()}, why
+			brief := ctl.String() + " /v1/cert.pem"
+			if at, ok := SealCertStart(pemBytes); ok {
+				brief += ", " + at.UTC().Format("2006-01-02")
+			}
+			return SealCertSource{PEM: pemBytes, Kind: SealCertService, Desc: ctl.String(), Brief: brief}, why
 		}
 		why = append(why, "controller /v1/cert.pem: "+perr.Error())
 	} else {
 		why = append(why, "controller /v1/cert.pem: "+shortSealErr(err))
 	}
 	return SealCertSource{}, why
+}
+
+func SealCertStart(pemBytes []byte) (time.Time, bool) {
+	rest := pemBytes
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			return time.Time{}, false
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return time.Time{}, false
+		}
+		return cert.NotBefore, true
+	}
 }
 
 func shortSealErr(err error) string {
@@ -559,7 +592,7 @@ func (c Client) SealSecretFor(kubeconfig, context, ns, name string, cfg SealConf
 	if err != nil {
 		return SealResult{}, fmt.Errorf("%s: %v", cfg.Cert.Line(), err)
 	}
-	doc, err := SealSecretAs(raw, ns, cfg.TargetNS, cfg.TargetName, pub, cfg.Scope, rand.Reader)
+	doc, err := SealSecretAs(raw, ns, cfg.TargetNS, cfg.TargetName, cfg.TargetSecretName, pub, cfg.Scope, rand.Reader)
 	return SealResult{YAML: doc, Source: cfg.Cert.Line()}, err
 }
 

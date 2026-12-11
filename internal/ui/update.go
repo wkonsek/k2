@@ -150,6 +150,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case sealStepMsg:
 		return m.applySealStep(msg)
+	case sealProbeMsg:
+		return m.applySealProbe(msg)
 	case sealCertMsg:
 		return m.applySealCert(msg)
 	case sealMsg:

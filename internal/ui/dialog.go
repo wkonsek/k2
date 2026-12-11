@@ -56,6 +56,9 @@ type dialog struct {
 	seal       *sealForm
 	sealTarget *sealTarget
 	local      bool
+	exts       []string
+	what       string
+	parent     *dialog
 }
 
 func (d *dialog) kindDialog() bool {
@@ -610,9 +613,12 @@ func (m model) dialogBox(width int) string {
 	case d.act == "cmdfavs":
 		lines = append(lines, keyStyle.Render(k.ScrollDown.Short()+"/"+k.ScrollUp.Short())+dimStyle.Render(" move  ")+
 			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" run  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" close"))
+	case d.act == "sealform" && d.seal != nil && d.seal.at() == "file":
+		lines = append(lines, keyStyle.Render(k.Complete.Short())+dimStyle.Render(" complete  ")+keyStyle.Render("ctrl+p")+dimStyle.Render(" browse  ")+
+			keyStyle.Render("↑↓")+dimStyle.Render(" row  ")+keyStyle.Render(k.Submit.Short())+dimStyle.Render(" continue  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" cancel"))
 	case d.act == "sealform":
 		lines = append(lines, keyStyle.Render("tab/↑↓")+dimStyle.Render(" row  ")+keyStyle.Render("←→")+dimStyle.Render(" change  ")+
-			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" next  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" cancel"))
+			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" continue  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" cancel"))
 	case d.act == "sealns":
 		lines = append(lines, dimStyle.Render("type to filter  ")+keyStyle.Render("↑↓")+dimStyle.Render(" move  ")+
 			keyStyle.Render(k.Submit.Short())+dimStyle.Render(" pick  ")+keyStyle.Render(k.Cancel.Short())+dimStyle.Render(" cancel"))

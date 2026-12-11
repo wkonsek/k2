@@ -510,6 +510,62 @@ func TestSealSecretForUsesCertAndTarget(t *testing.T) {
 	}
 }
 
+func TestSealSecretTargetSecretNameIsIndependent(t *testing.T) {
+	priv, certPEM := sealTestKey(t)
+	c := &keyCluster{}
+	src, err := LocalSealCert(writeTemp(t, certPEM), "cert")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc sealedDoc
+	seal := func(cfg SealConfig) string {
+		t.Helper()
+		cfg.Cert = src
+		res, err := c.client().SealSecretFor("/kc", "kind-dev", "shop", "db", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := yaml.Unmarshal([]byte(res.YAML), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return res.YAML
+	}
+	seal(SealConfig{Scope: SealStrict, TargetNS: "payments", TargetName: "db-prod"})
+	if doc.Metadata.Name != "db-prod" || doc.Spec.Template.Metadata.Name != "db-prod" {
+		t.Fatalf("secret name should follow the sealed name: %+v", doc)
+	}
+	seal(SealConfig{Scope: SealStrict, TargetNS: "payments", TargetName: "db-prod", TargetSecretName: "db"})
+	if doc.Metadata.Name != "db-prod" || doc.Spec.Template.Metadata.Name != "db" {
+		t.Fatalf("names not independent: sealed %q template %q", doc.Metadata.Name, doc.Spec.Template.Metadata.Name)
+	}
+	ct, _ := base64.StdEncoding.DecodeString(doc.Spec.EncryptedData["password"])
+	if got, err := controllerDecrypt(priv, ct, []byte("payments/db-prod")); err != nil || string(got) != "hunter2" {
+		t.Fatalf("strict label must use the SealedSecret name: %q %v", got, err)
+	}
+	if _, err := controllerDecrypt(priv, ct, []byte("payments/db")); err == nil {
+		t.Fatal("label must not follow the secret name")
+	}
+	seal(SealConfig{Scope: SealNamespaceWide, TargetNS: "payments", TargetSecretName: "other"})
+	if doc.Metadata.Name != "db" || doc.Spec.Template.Metadata.Name != "other" {
+		t.Fatalf("defaults wrong: sealed %q template %q", doc.Metadata.Name, doc.Spec.Template.Metadata.Name)
+	}
+	ct, _ = base64.StdEncoding.DecodeString(doc.Spec.EncryptedData["password"])
+	if got, err := controllerDecrypt(priv, ct, []byte("payments")); err != nil || string(got) != "hunter2" {
+		t.Fatalf("namespace-wide label: %q %v", got, err)
+	}
+}
+
+func TestSealCertStartAndBrief(t *testing.T) {
+	_, certPEM := sealTestKey(t)
+	at, ok := SealCertStart([]byte(certPEM))
+	if !ok || at.IsZero() {
+		t.Fatalf("no start date: %v %v", at, ok)
+	}
+	if _, ok := SealCertStart([]byte("nope")); ok {
+		t.Fatal("garbage should not parse")
+	}
+}
+
 func writeTemp(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cert.pem")

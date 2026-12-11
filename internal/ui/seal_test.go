@@ -197,8 +197,9 @@ func TestSealWithLocalCertSkipsCluster(t *testing.T) {
 	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
 	next, cmd := m.openResource("secrets")
 	m = selectSecret(t, settle(t, next.(model), cmd), "db")
+	m = pressSettle(t, m, "I")
 	c.calls = nil
-	m = sealThrough(t, m, "tab", "right")
+	m = pressSettle(t, m, "tab", "right", "enter")
 	m = confirmSeal(t, m)
 	if !m.sealPreview() || !strings.Contains(m.status, "certificate "+path) || !strings.Contains(m.status, "namespace-wide") {
 		t.Fatalf("status %q", m.status)

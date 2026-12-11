@@ -160,6 +160,10 @@ func (d *dialog) candLines() []string {
 }
 
 func completeYAMLFile(typed, base string) (value string, cands []string) {
+	return completeExtFile(typed, base, []string{".yaml", ".yml"})
+}
+
+func completeExtFile(typed, base string, exts []string) (value string, cands []string) {
 	dirPart := splitBase(typed)
 	prefix := typed[len(dirPart):]
 	dir := expandPath(dirPart, base)
@@ -183,8 +187,7 @@ func completeYAMLFile(typed, base string) (value string, cands []string) {
 			cands = append(cands, name+"/")
 			continue
 		}
-		ext := strings.ToLower(filepath.Ext(name))
-		if ext == ".yaml" || ext == ".yml" {
+		if hasExt(name, exts) {
 			cands = append(cands, name)
 		}
 	}
@@ -200,6 +203,19 @@ func completeYAMLFile(typed, base string) (value string, cands []string) {
 	}
 	sort.Strings(cands)
 	return dirPart + commonPrefix(plain), cands
+}
+
+func hasExt(name string, exts []string) bool {
+	if len(exts) == 0 {
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	for _, e := range exts {
+		if ext == e {
+			return true
+		}
+	}
+	return false
 }
 
 func yamlPickerStart(current string) string {
@@ -229,6 +245,22 @@ func (m model) openYAMLPath(title, start string, onPick func(model, string) (tea
 	return m, nil
 }
 
+var certExts = []string{".crt", ".pem", ".cer", ".cert"}
+
+func (m model) openCertPath(start string, onPick func(model, string) (tea.Model, tea.Cmd), onBack func(model) (tea.Model, tea.Cmd)) (tea.Model, tea.Cmd) {
+	if start == "" {
+		start = yamlPickerStart("")
+	}
+	parent := m.dlg
+	d := m.newDialog("fpath", "sealing certificate file", "", "", "")
+	d.where = "certificate file"
+	d.withField(start, "~/certs/sealed-secrets.pem", "tab completes · crt/pem/cer · any existing file works · ~/ / .. work")
+	d.onPick, d.onBack = onPick, onBack
+	d.exts, d.what, d.parent = certExts, "certificate", parent
+	m.dlg = d
+	return m, nil
+}
+
 func (m model) fpathKey(msg tea.KeyMsg) (model, bool) {
 	d := m.dlg
 	if !m.cfg.Keys.Complete.Has(msg.String()) {
@@ -246,10 +278,14 @@ func (m model) fpathKey(msg tea.KeyMsg) (model, bool) {
 	if home, err := os.UserHomeDir(); err == nil {
 		base = home
 	}
-	value, cands := completeYAMLFile(d.input.Value(), base)
+	exts := d.exts
+	if d.what == "" {
+		exts = []string{".yaml", ".yml"}
+	}
+	value, cands := completeExtFile(d.input.Value(), base, exts)
 	switch {
 	case value == "" && len(cands) == 0:
-		d.msg = "no matching yaml file"
+		d.msg = "no matching " + d.fileWhat() + " file"
 	case len(cands) > 1:
 		d.cands, d.candAt = cands, -1
 		d.candBase = splitBase(value)
@@ -275,7 +311,7 @@ func (m model) submitFPath() (tea.Model, tea.Cmd) {
 	target := expandPath(typed, "")
 	st, err := os.Stat(target)
 	if err != nil || st.IsDir() {
-		text := "not a yaml file: " + config.HomePath(target)
+		text := "not a " + d.fileWhat() + " file: " + config.HomePath(target)
 		d.msg = text
 		return m, m.notify(toneErr, text)
 	}
@@ -285,4 +321,11 @@ func (m model) submitFPath() (tea.Model, tea.Cmd) {
 	}
 	m.dlg = nil
 	return m, nil
+}
+
+func (d *dialog) fileWhat() string {
+	if d.what == "" {
+		return "yaml"
+	}
+	return d.what
 }
