@@ -624,8 +624,39 @@ func TestLogoContextFallsBackToAccent(t *testing.T) {
 	if m.paneStrip(m.focus) == "" {
 		t.Fatal("prod split should still have a streak")
 	}
+	red := sgr(th.Danger)
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), red) {
+		t.Fatalf("prod logo with streaks %q want red %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), red)
+	}
+	m.focusPane(0)
+	m.syncTheme()
+	if want := m.paneStrip(m.focus); want == "" || !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), sgr(want)) {
+		t.Fatalf("normal pane logo %q want streak %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), sgr(want))
+	}
+
+	cfg = testEnv(t)
+	cfg.UI.LogoTitleColor = "context"
+	cfg.Prod = []string{"prod-eu-1"}
+	m = newTestModel(t, cfg, nil)
+	m.context = "prod-eu-1"
+	m.syncTheme()
+	if !m.dangerous() {
+		t.Fatal("prod context not detected")
+	}
 	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), accent) {
-		t.Fatalf("prod logo %q want accent %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), accent)
+		t.Fatalf("single pane prod logo %q want accent %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), accent)
+	}
+
+	cfg = testEnv(t)
+	cfg.UI.LogoTitleColor = "context"
+	cfg.UI.ContextStrips = false
+	cfg.Prod = []string{"prod-eu-1"}
+	m = newTestModel(t, cfg, nil)
+	m = splitPanes(t, m, []string{"kind-dev", "prod-eu-1"})
+	m.focusPane(1)
+	m.syncTheme()
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), accent) {
+		t.Fatalf("prod logo without strips %q want accent %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), accent)
 	}
 
 	cfg = testEnv(t)
@@ -640,8 +671,8 @@ func TestLogoContextFallsBackToAccent(t *testing.T) {
 	if m.goneReason() == "" {
 		t.Fatal("expected unreachable")
 	}
-	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), accent) {
-		t.Fatalf("unreachable logo %q want accent %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), accent)
+	if !sameColor(logoPixelColor(m.sideStrip(m.width, m.stripH())), sgr(th.Danger)) {
+		t.Fatalf("unreachable logo with streaks %q want red %q", logoPixelColor(m.sideStrip(m.width, m.stripH())), sgr(th.Danger))
 	}
 }
 

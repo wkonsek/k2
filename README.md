@@ -1042,7 +1042,8 @@ ui:
   Where the mountain does not fit, the wordmark is shown. `ui.logo_title_color`
   is `green`, `accent` (default), or `context`. `context` paints the pixel `k2`
   with the focused pane's streak color, and falls back to accent when streaks are
-  not shown or the focused context is production or unreachable. With
+  not shown (one pane, or `ui.context_strips: false`). With streaks shown, a
+  focused production or unreachable context paints it red. With
   `ui.logo_twinkle` (on by default), the wordmark twinkles and the mountain
   sweeps a highlight from the base up to the peak, then pauses and repeats
   (`ui.logo_twinkle: false` or `ui.animations: false` keeps it still).

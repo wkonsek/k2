@@ -391,8 +391,11 @@ func (m model) logoStreakColor() lipgloss.Color {
 	if m.cfg.UI.LogoTitleColor != "context" {
 		return ""
 	}
-	if m.context == "" || m.dangerous() || m.goneReason() != "" {
+	if m.context == "" || len(m.tabIDs()) < 2 || !m.cfg.UI.ContextStrips {
 		return ""
+	}
+	if m.dangerous() || m.goneReason() != "" {
+		return th.Danger
 	}
 	return m.paneStrip(m.focus)
 }
