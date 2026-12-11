@@ -6,12 +6,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"gopkg.in/yaml.v3"
 
 	"k2/internal/config"
+	"k2/internal/kube"
 	"k2/internal/shell"
 )
 
@@ -444,7 +446,7 @@ func TestSealProbeShowsCheckingThenNewestKey(t *testing.T) {
 	}
 	msg := runProbe(t, cmd)
 	m = deliver(t, m, msg)
-	want := "current cluster (kube-system/sealed-secrets-keynew, 2026-11-12)"
+	want := "current cluster (kube-system/sealed-secrets-keynew, 2026-11-12, " + kube.SealAge(time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC), time.Now()) + ", newest)"
 	if got := m.dlg.seal.certLabel(); got != want {
 		t.Fatalf("label %q want %q", got, want)
 	}

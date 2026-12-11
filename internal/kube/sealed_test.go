@@ -574,3 +574,61 @@ func writeTemp(t *testing.T, body string) string {
 	}
 	return path
 }
+
+func TestSealKeysSortedNewestFirst(t *testing.T) {
+	_, certPEM := sealTestKey(t)
+	enc := base64.StdEncoding.EncodeToString([]byte(certPEM))
+	item := func(name, created, data string) string {
+		return `{"metadata":{"name":"` + name + `","namespace":"sealed-secrets","creationTimestamp":"` + created + `"},"data":{` + data + `}}`
+	}
+	kc := &keyCluster{keys: `{"items":[` +
+		item("sealed-secrets-keyb", "2026-02-13T00:00:00Z", `"tls.crt":"`+enc+`"`) + `,` +
+		item("sealed-secrets-keyc", "2025-09-20T00:00:00Z", `"tls.crt":"`+enc+`"`) + `,` +
+		item("sealed-secrets-keya", "2026-08-12T12:35:00Z", `"tls.crt":"`+enc+`"`) + `,` +
+		item("sealed-secrets-keybad", "2026-10-01T00:00:00Z", `"tls.crt":"bm90IGEgY2VydA=="`) + `,` +
+		item("sealed-secrets-keynone", "2026-10-02T00:00:00Z", ``) + `]}`}
+	c := kc.client()
+	keys, err := c.SealKeys("/kc", "kind-dev", "sealed-secrets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gets := 0
+	for _, call := range kc.calls {
+		if strings.HasPrefix(call, "get secrets ") {
+			gets++
+		}
+	}
+	if gets != 1 {
+		t.Fatalf("kubectl calls %d", gets)
+	}
+	want := []string{"sealed-secrets/sealed-secrets-keya", "sealed-secrets/sealed-secrets-keyb", "sealed-secrets/sealed-secrets-keyc"}
+	if len(keys) != len(want) {
+		t.Fatalf("keys %d want %d", len(keys), len(want))
+	}
+	for i, w := range want {
+		if keys[i].Name != w || keys[i].Newest != (i == 0) || keys[i].Kind != SealCertKey {
+			t.Errorf("key %d: %+v want %s", i, keys[i], w)
+		}
+	}
+	if !strings.Contains(keys[0].Desc, "created 2026-08-12 12:35 UTC") {
+		t.Fatalf("desc %q", keys[0].Desc)
+	}
+	newest, err := c.NewestSealKey("/kc", "kind-dev", "sealed-secrets")
+	if err != nil || newest.Name != want[0] {
+		t.Fatalf("newest %+v %v", newest, err)
+	}
+	list, _ := c.ClusterSealCerts("/kc", "kind-dev", SealController{Namespace: "sealed-secrets"})
+	if len(list) != 3 {
+		t.Fatalf("cluster certs %d", len(list))
+	}
+}
+
+func TestSealAgeFormats(t *testing.T) {
+	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	if got := SealAge(now.Add(-300*24*time.Hour), now); got != "300d" {
+		t.Fatalf("age %q", got)
+	}
+	if got := SealAge(now.Add(-90*time.Minute), now); got != "1h" {
+		t.Fatalf("age %q", got)
+	}
+}

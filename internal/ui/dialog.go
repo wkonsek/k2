@@ -165,6 +165,11 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if d.act == "fpath" && d.onBack != nil {
 			return d.onBack(m)
 		}
+		if d.act == "sealns" && d.parent != nil && d.parent.seal != nil {
+			m.dlg = d.parent
+			m.status = "choose scope, certificate and target"
+			return m, nil
+		}
 		if d.act == "secretcopy" && d.dest != "" {
 			m.dlg = m.secretPickDialog(d.ns, d.name, d.pool, d.dest)
 			return m, nil
@@ -416,6 +421,9 @@ func (m model) dialogBox(width int) string {
 	d := m.dlg
 	inner := width - 4
 	hot := m.dangerous()
+	if d.act == "confirm" && d.local {
+		hot = false
+	}
 	if d.act == "helmresult" {
 		hot = d.danger
 	}
@@ -542,6 +550,9 @@ func (m model) dialogBox(width int) string {
 		}
 		lines = append(lines, st.Render(d.ask+"  "+m.yn()))
 		foot := "default no · enter does nothing"
+		if d.act == "confirm" && d.local {
+			foot = "y generates the local preview · n/esc cancels"
+		}
 		if d.onBack != nil {
 			foot += " · esc/q back"
 		}

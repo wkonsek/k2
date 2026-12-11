@@ -224,7 +224,7 @@ func TestSealWithoutControllerStaysOnListAndSuggestsConfig(t *testing.T) {
 	if m.stage != "res" || m.sealPreview() || m.load.active() {
 		t.Fatalf("stage %q preview %v loading %v", m.stage, m.sealPreview(), m.load.active())
 	}
-	if m.dlg == nil || m.dlg.act != "sealns" || !strings.Contains(m.status, "no sealed-secrets controller service found in kind-dev") {
+	if m.dlg == nil || m.dlg.act != "sealns" || !strings.Contains(m.status, "controller not found") {
 		t.Errorf("dlg %v status %q", m.dlg != nil && m.dlg.act == "sealns", m.status)
 	}
 }
@@ -460,7 +460,7 @@ func TestSealUsesNewestKeySecretBeforeServiceProxy(t *testing.T) {
 		t.Fatalf("no confirm: status %q", m.status)
 	}
 	details := strings.Join(m.dlg.details, "\n")
-	if !strings.Contains(details, "sealing key kube-system/sealed-secrets-keynew (created 2026-11-01 00:00 UTC)") {
+	if !strings.Contains(details, "sealing key kube-system/sealed-secrets-keynew (created 2026-11-01 00:00 UTC, ") || !strings.Contains(details, "newest)") {
 		t.Fatalf("confirm details:\n%s", details)
 	}
 	for _, call := range c.calls {
@@ -494,11 +494,22 @@ func TestSealClusterFailsFallsBackToLocalCert(t *testing.T) {
 	c.keys = `{"items":[{"metadata":{"name":"sealed-secrets-key1","namespace":"kube-system","creationTimestamp":"2026-11-01T00:00:00Z"},"data":{}}]}`
 	m.dlg.input.SetValue("kube-system")
 	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || m.dlg.act != "sealform" || m.dlg.seal.probe.state != probeNoKey {
+		t.Fatalf("expected the seal form with the key error: dlg %v status %q", m.dlg != nil, m.status)
+	}
+	if !strings.Contains(m.dlg.seal.certLabel(), "no readable sealing key in kube-system") {
+		t.Fatalf("cert row %q", m.dlg.seal.certLabel())
+	}
+	m = gotoRow(t, m, "cert")
+	for i := 0; i < 4 && m.dlg.seal.cert().cluster; i++ {
+		m = press(t, m, "right")
+	}
+	m = pressSettle(t, m, "enter")
 	if m.dlg == nil || m.dlg.ask == "" {
-		t.Fatalf("no confirm after fallback: dlg %v status %q", m.dlg != nil, m.status)
+		t.Fatalf("no confirm for the local cert: status %q", m.status)
 	}
 	details := strings.Join(m.dlg.details, "\n")
-	if !strings.Contains(details, "local certificate "+path) || !strings.Contains(details, "fallback") {
+	if !strings.Contains(details, "local certificate "+path) {
 		t.Fatalf("confirm details:\n%s", details)
 	}
 	m = pressSettle(t, m, "y")
@@ -554,6 +565,10 @@ func TestSealNamespacePickerRemembersPerContext(t *testing.T) {
 		t.Fatalf("filtered %q", got)
 	}
 	c.services = `{"items":[{"metadata":{"name":"sealed-secrets","namespace":"kube-system"},"spec":{"ports":[{"name":"http","port":8080}]}}]}`
+	m = pressSettle(t, m, "enter")
+	if m.dlg == nil || m.dlg.act != "sealform" {
+		t.Fatalf("namespace pick did not return to the seal form: status %q", m.status)
+	}
 	m = pressSettle(t, m, "enter")
 	if m.dlg == nil || m.dlg.ask == "" {
 		t.Fatalf("no confirm: status %q", m.status)

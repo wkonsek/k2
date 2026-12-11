@@ -805,9 +805,16 @@ file`, so `←→` works even with an empty config. `local file` adds a
 parsed when you press `enter`; a missing or invalid file shows the error in
 the dialog and keeps it open. The moment the dialog opens, k2 probes the
 current cluster in the background and shows the result on the certificate row:
-`current cluster (checking…)`, then `current cluster (kube-system/sealed-secrets-key9x2, 2026-11-12)`
-(newest sealing key and its date, or the controller service and the certificate
-date when the keys can't be read), or `current cluster (controller not found —
+`current cluster (checking…)`, then one option per sealing key found in the
+controller namespace, newest first, for example
+`current cluster (kube-system/sealed-secrets-key9x2, 2026-08-12, 120d, newest)`
+and `current cluster (kube-system/sealed-secrets-keyf4f7b, 2026-02-13, 300d)`.
+Each shows the key, its creation date and its age, and the newest is tagged
+`newest` and selected by default, so an older key can be picked with `←→`
+when only that one is backed up for disaster recovery. The configured
+certificates and `local file` follow. When the key Secrets can't be read, the
+controller service certificate is the single cluster option, with its date and
+age, or `current cluster (controller not found —
 enter to pick namespace)` (also: several controllers, lookup forbidden, no
 readable sealing key). Typing and switching to `local file` never wait for the
 probe, and a local file is used right away. With the cluster selected,
@@ -816,18 +823,27 @@ picked here is used as is. For the cluster, k2 looks for the controller with
 one cluster-wide list of services labelled `app.kubernetes.io/name=sealed-secrets`.
 If that is forbidden, finds nothing, or finds several, a filterable namespace
 picker opens (type to filter, or type a namespace that is not listed); the
-namespace you pick is remembered per context in the k2 state file.
+namespace you pick is remembered per context in the k2 state file. When the
+controller isn't known yet, `enter` on the seal form opens that picker, and
+after you pick a namespace k2 loads its sealing keys and returns to the seal
+form with everything you typed kept, so you can still change the scope,
+certificate or target. If that namespace has no readable key, the form comes
+back with the error on the certificate row, and you can pick another namespace
+or switch to `local file`. `esc` in the picker also returns to the form.
 `sealed_secrets.controllers` (context → namespace or `namespace/service`) and
 `sealed_secrets.controller_namespace` / `controller_name` skip the search. In
 the controller namespace k2 lists the sealing key Secrets (label
-`sealedsecrets.bitnami.com/sealed-secrets-key`), takes the newest by
-`creationTimestamp` and uses only its `tls.crt`. If those can't be read it
+`sealedsecrets.bitnami.com/sealed-secrets-key`), sorts them newest first by
+`creationTimestamp` and uses only their `tls.crt`. If those can't be read it
 tries `/v1/cert.pem` through the API server's service proxy. If that fails
 too, it falls back to the local certificate for this context, then the global
-one. A confirm dialog then shows the target namespace/name, the scope and the
-certificate used (sealing key secret with namespace and creation date,
-`controller ns/name /v1/cert.pem`, or the local file, with the reason when it
-is a fallback). `y` creates the preview: `s` saves it (default
+one. A confirm dialog then asks `generate SealedSecret YAML locally for
+ns/name?` and shows the target namespace/name, the scope and the certificate
+used (sealing key secret with namespace, creation date, age and `newest` for
+the newest key, `controller ns/name /v1/cert.pem`, or the local file, with the
+reason when it is a fallback), plus `local preview only — nothing is applied to
+the cluster or saved to disk`. This step only encrypts locally, so it is not
+styled as a production change even on a prod context. `y` creates the preview: `s` saves it (default
 `<name>-sealed.yaml` in the current directory), `Y` copies it, `A` applies it
 after a confirmation. Sealing does not change the cluster, so read-only mode
 does not block it.

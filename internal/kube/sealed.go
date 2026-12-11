@@ -442,11 +442,14 @@ func (c Client) FetchSealCert(kubeconfig, context string, ctl SealController) ([
 }
 
 type SealCertSource struct {
-	PEM    []byte
-	Kind   string
-	Desc   string
-	Reason string
-	Brief  string
+	PEM     []byte
+	Kind    string
+	Desc    string
+	Reason  string
+	Brief   string
+	Name    string
+	Created time.Time
+	Newest  bool
 }
 
 const (
@@ -475,59 +478,113 @@ type sealKeySecret struct {
 }
 
 func (c Client) NewestSealKey(kubeconfig, context, ns string) (SealCertSource, error) {
+	keys, err := c.SealKeys(kubeconfig, context, ns)
+	if err != nil {
+		return SealCertSource{}, err
+	}
+	return keys[0], nil
+}
+
+type sealKeyEntry struct {
+	src SealCertSource
+	at  time.Time
+}
+
+func (c Client) SealKeys(kubeconfig, context, ns string) ([]SealCertSource, error) {
 	out, err := c.kubectlOut("get", "secrets", "-n", ns, "-l", "sealedsecrets.bitnami.com/sealed-secrets-key", "-o", "json",
 		"--kubeconfig", kubeconfig, "--context", context)
 	if err != nil {
-		return SealCertSource{}, err
+		return nil, err
 	}
 	var list struct {
 		Items []sealKeySecret `json:"items"`
 	}
 	if err := json.Unmarshal(out, &list); err != nil {
-		return SealCertSource{}, fmt.Errorf("cannot read sealing keys")
+		return nil, fmt.Errorf("cannot read sealing keys")
 	}
-	var best *sealKeySecret
-	var bestAt time.Time
+	var entries []sealKeyEntry
 	for i := range list.Items {
 		it := &list.Items[i]
 		if it.Data["tls.crt"] == "" {
 			continue
 		}
-		at, _ := time.Parse(time.RFC3339, it.Metadata.CreationTimestamp)
-		if best == nil || at.After(bestAt) || (at.Equal(bestAt) && it.Metadata.Name > best.Metadata.Name) {
-			best, bestAt = it, at
+		pemBytes, err := base64.StdEncoding.DecodeString(it.Data["tls.crt"])
+		if err != nil {
+			continue
 		}
+		if _, err := ParseSealCert(pemBytes); err != nil {
+			continue
+		}
+		at, _ := time.Parse(time.RFC3339, it.Metadata.CreationTimestamp)
+		entries = append(entries, sealKeyEntry{src: SealCertSource{PEM: pemBytes, Kind: SealCertKey, Name: ns + "/" + it.Metadata.Name, Created: at}, at: at})
 	}
-	if best == nil {
-		return SealCertSource{}, fmt.Errorf("no sealing key secret in namespace %s", ns)
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("no sealing key secret in namespace %s", ns)
 	}
-	pemBytes, err := base64.StdEncoding.DecodeString(best.Data["tls.crt"])
-	if err != nil {
-		return SealCertSource{}, fmt.Errorf("tls.crt of %s is not base64", best.Metadata.Name)
+	sort.SliceStable(entries, func(a, b int) bool {
+		if !entries[a].at.Equal(entries[b].at) {
+			return entries[a].at.After(entries[b].at)
+		}
+		return entries[a].src.Name > entries[b].src.Name
+	})
+	keys := make([]SealCertSource, len(entries))
+	for i, e := range entries {
+		src := e.src
+		src.Newest = i == 0
+		src.Desc = src.Name
+		if !e.at.IsZero() {
+			src.Desc += " (created " + e.at.UTC().Format("2006-01-02 15:04 UTC") + ")"
+		}
+		src.Brief = src.Name
+		if !e.at.IsZero() {
+			src.Brief += ", " + e.at.UTC().Format("2006-01-02")
+		}
+		keys[i] = src
 	}
-	desc := ns + "/" + best.Metadata.Name
-	if !bestAt.IsZero() {
-		desc += " (created " + bestAt.UTC().Format("2006-01-02 15:04 UTC") + ")"
+	return keys, nil
+}
+
+func SealAge(at, now time.Time) string {
+	if at.IsZero() {
+		return ""
 	}
-	brief := ns + "/" + best.Metadata.Name
-	if !bestAt.IsZero() {
-		brief += ", " + bestAt.UTC().Format("2006-01-02")
+	d := now.Sub(at)
+	switch {
+	case d < time.Minute:
+		return "0m"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d/time.Hour))
 	}
-	return SealCertSource{PEM: pemBytes, Kind: SealCertKey, Desc: desc, Brief: brief}, nil
+	return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
+}
+
+func (c Client) ClusterSealCerts(kubeconfig, context string, ctl SealController) ([]SealCertSource, []string) {
+	var why []string
+	keys, err := c.SealKeys(kubeconfig, context, ctl.Namespace)
+	if err == nil {
+		return keys, nil
+	}
+	why = append(why, "sealing key secrets: "+shortSealErr(err))
+	src, rest := c.serviceSealCert(kubeconfig, context, ctl)
+	why = append(why, rest...)
+	if src.Kind == "" {
+		return nil, why
+	}
+	return []SealCertSource{src}, why
 }
 
 func (c Client) ClusterSealCert(kubeconfig, context string, ctl SealController) (SealCertSource, []string) {
-	var why []string
-	src, err := c.NewestSealKey(kubeconfig, context, ctl.Namespace)
-	if err == nil {
-		if _, perr := ParseSealCert(src.PEM); perr == nil {
-			return src, nil
-		} else {
-			why = append(why, "sealing key secret: "+perr.Error())
-		}
-	} else {
-		why = append(why, "sealing key secrets: "+shortSealErr(err))
+	srcs, why := c.ClusterSealCerts(kubeconfig, context, ctl)
+	if len(srcs) == 0 {
+		return SealCertSource{}, why
 	}
+	return srcs[0], why
+}
+
+func (c Client) serviceSealCert(kubeconfig, context string, ctl SealController) (SealCertSource, []string) {
+	var why []string
 	if !ctl.known() {
 		why = append(why, "no controller service in namespace "+ctl.Namespace)
 		return SealCertSource{}, why
@@ -540,7 +597,11 @@ func (c Client) ClusterSealCert(kubeconfig, context string, ctl SealController) 
 			if at, ok := SealCertStart(pemBytes); ok {
 				brief += ", " + at.UTC().Format("2006-01-02")
 			}
-			return SealCertSource{PEM: pemBytes, Kind: SealCertService, Desc: ctl.String(), Brief: brief}, why
+			src := SealCertSource{PEM: pemBytes, Kind: SealCertService, Desc: ctl.String(), Brief: brief}
+			if at, ok := SealCertStart(pemBytes); ok {
+				src.Created = at
+			}
+			return src, why
 		}
 		why = append(why, "controller /v1/cert.pem: "+perr.Error())
 	} else {

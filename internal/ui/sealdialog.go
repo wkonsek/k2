@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"strings"
+	"time"
 
 	"k2/internal/config"
 	"k2/internal/kube"
@@ -25,6 +26,8 @@ type sealTarget struct {
 type sealCertOpt struct {
 	cluster bool
 	file    bool
+	src     kube.SealCertSource
+	hasSrc  bool
 	context string
 	path    string
 	label   string
@@ -41,6 +44,10 @@ type sealForm struct {
 	secretEdited bool
 	file         textinput.Model
 	probe        sealProbe
+	back         *dialog
+	picked       string
+	submitAfter  bool
+	submitTarget sealTarget
 }
 
 const (
@@ -57,10 +64,14 @@ type sealProbe struct {
 }
 
 type sealProbeMsg struct {
-	seq   int
-	state string
-	text  string
-	src   kube.SealCertSource
+	seq    int
+	state  string
+	text   string
+	src    kube.SealCertSource
+	srcs   []kube.SealCertSource
+	ns     string
+	manual bool
+	ctl    kube.SealController
 }
 
 type sealStepMsg struct {
@@ -90,7 +101,17 @@ func sealInput(value string) textinput.Model {
 }
 
 func (m model) sealCertOptions() []sealCertOpt {
-	out := []sealCertOpt{{cluster: true, label: "current cluster (newest sealing key)"}}
+	return m.sealCertOptionsFor(nil)
+}
+
+func (m model) sealCertOptionsFor(srcs []kube.SealCertSource) []sealCertOpt {
+	var out []sealCertOpt
+	if len(srcs) == 0 {
+		out = append(out, sealCertOpt{cluster: true, label: "current cluster (newest sealing key)"})
+	}
+	for _, src := range srcs {
+		out = append(out, sealCertOpt{cluster: true, src: src, hasSrc: true})
+	}
 	out = append(out, m.sealLocalOptions()...)
 	return append(out, sealCertOpt{file: true, label: "local file"})
 }
@@ -165,7 +186,42 @@ func (f *sealForm) syncFocus() {
 	}
 }
 
+func sealSrcBrief(src kube.SealCertSource) string {
+	brief := src.Name
+	if src.Kind == kube.SealCertService {
+		brief = src.Desc + " /v1/cert.pem"
+	}
+	if !src.Created.IsZero() {
+		brief += ", " + src.Created.UTC().Format("2006-01-02") + ", " + kube.SealAge(src.Created, time.Now())
+	}
+	if src.Newest {
+		brief += ", newest"
+	}
+	return brief
+}
+
+func sealSrcLine(src kube.SealCertSource) string {
+	if src.Created.IsZero() {
+		return src.Line()
+	}
+	age := kube.SealAge(src.Created, time.Now())
+	if src.Kind == kube.SealCertService {
+		return src.Line() + " (cert from " + src.Created.UTC().Format("2006-01-02") + ", " + age + " ago)"
+	}
+	if src.Kind != kube.SealCertKey {
+		return src.Line()
+	}
+	line := "sealing key " + src.Name + " (created " + src.Created.UTC().Format("2006-01-02 15:04 UTC") + ", " + age + " ago"
+	if src.Newest {
+		line += ", newest"
+	}
+	return line + ")"
+}
+
 func (f *sealForm) clusterLabel() string {
+	if o := f.cert(); o.cluster && o.hasSrc {
+		return "current cluster (" + sealSrcBrief(o.src) + ")"
+	}
 	switch f.probe.state {
 	case probeFound:
 		return "current cluster (" + f.probe.src.Brief + ")"
@@ -204,15 +260,42 @@ func (m model) probeSealCluster(seq int) tea.Cmd {
 			}
 			step.ctl = &ctl
 		}
-		src, why := k.ClusterSealCert(kc, ctx, *step.ctl)
-		if src.Kind == "" {
+		srcs, why := k.ClusterSealCerts(kc, ctx, *step.ctl)
+		if len(srcs) == 0 {
 			out.state, out.text = probeNoKey, "no readable sealing key in "+step.ctl.Namespace
 			return out
 		}
+		src := srcs[0]
 		if len(why) > 0 {
 			src.Reason = strings.Join(why, "; ")
 		}
-		out.state, out.src = probeFound, src
+		out.state, out.src, out.srcs = probeFound, src, srcs
+		return out
+	}
+}
+
+func (m model) probeSealNamespace(seq int, ns string) tea.Cmd {
+	k, kc, ctx := m.k, m.kubeconfig, m.context
+	return func() tea.Msg {
+		out := sealProbeMsg{seq: seq, ns: ns, manual: true}
+		ctl, err := k.SealControllerIn(kc, ctx, ns, "")
+		if err != nil {
+			ctl = kube.SealController{Namespace: ns}
+		}
+		out.ctl = ctl
+		srcs, why := k.ClusterSealCerts(kc, ctx, ctl)
+		if len(srcs) == 0 {
+			out.state, out.text = probeNoKey, "no readable sealing key in "+ns
+			if err != nil && len(why) > 0 {
+				out.text = kube.SealShort(err)
+			}
+			return out
+		}
+		src := srcs[0]
+		if len(why) > 0 {
+			src.Reason = strings.Join(why, "; ")
+		}
+		out.state, out.src, out.srcs = probeFound, src, srcs
 		return out
 	}
 }
@@ -225,8 +308,48 @@ func (m model) applySealProbe(msg sealProbeMsg) (tea.Model, tea.Cmd) {
 	if d == nil || d.act != "sealform" || d.seal == nil || d.seq != msg.seq {
 		return m, nil
 	}
-	d.seal.probe = sealProbe{state: msg.state, text: msg.text, src: msg.src}
+	f := d.seal
+	f.probe = sealProbe{state: msg.state, text: msg.text, src: msg.src}
+	if f.submitAfter && !msg.manual {
+		f.submitAfter = false
+		if msg.state == probeFound {
+			m.dlg = nil
+			return m.askSealConfirm(f.submitTarget, msg.src)
+		}
+		if msg.state == probePick || msg.state == probeNoKey {
+			return m.openSealNSFromForm(f.submitTarget, f.probe)
+		}
+	}
+	if msg.manual {
+		f.picked = msg.ns
+		if msg.state == probeFound {
+			m.rememberSealController(msg.ctl)
+		}
+	}
+	f.setClusterKeys(m, msg.srcs)
 	return m, nil
+}
+
+func (f *sealForm) setClusterKeys(m model, srcs []kube.SealCertSource) {
+	prev := f.cert()
+	opts := m.sealCertOptionsFor(srcs)
+	f.certs = opts
+	f.certAt = 0
+	if !prev.cluster {
+		for i, o := range opts {
+			if !o.cluster && o.file == prev.file && o.path == prev.path && o.context == prev.context {
+				f.certAt = i
+			}
+		}
+	} else if prev.hasSrc {
+		for i, o := range opts {
+			if o.hasSrc && o.src.Name == prev.src.Name && o.src.Kind == prev.src.Kind {
+				f.certAt = i
+			}
+		}
+	}
+	f.row = min(f.row, len(f.rows())-1)
+	f.syncFocus()
 }
 
 func (f *sealForm) scope() string { return kube.SealScopes[f.scopeAt] }
@@ -387,11 +510,56 @@ func (m model) submitSealForm() (tea.Model, tea.Cmd) {
 		return m.askSealConfirm(t, src)
 	}
 	probe := f.probe
-	m.dlg = nil
-	if probe.state == probeFound {
-		return m.askSealConfirm(t, probe.src)
+	if probe.state == probeFound && !cert.hasSrc && cert.cluster {
+		for _, o := range f.certs {
+			if o.cluster && o.hasSrc {
+				cert = o
+				break
+			}
+		}
 	}
-	return m.resolveSealCluster(t)
+	if cert.hasSrc && probe.state == probeFound {
+		m.dlg = nil
+		return m.askSealConfirm(t, cert.src)
+	}
+	if probe.state == probePick || probe.state == probeNoKey {
+		return m.openSealNSFromForm(t, probe)
+	}
+	f.submitAfter, f.submitTarget = true, t
+	m.status = "looking for the sealing certificate…"
+	return m, m.probeSealCluster(d.seq)
+}
+
+func (m model) openSealNSFromForm(t sealTarget, probe sealProbe) (tea.Model, tea.Cmd) {
+	form := m.dlg
+	why := probe.text
+	if why == "" {
+		why = "controller namespace unknown"
+	}
+	k, kc, ctx := m.k, m.kubeconfig, m.context
+	m.status = why
+	return m, func() tea.Msg {
+		names, _ := k.Projects(kc, ctx)
+		return sealFormNSMsg{form: form, t: t, why: why, names: names}
+	}
+}
+
+type sealFormNSMsg struct {
+	form  *dialog
+	t     sealTarget
+	why   string
+	names []string
+}
+
+func (m model) applySealFormNS(msg sealFormNSMsg) (tea.Model, tea.Cmd) {
+	if m.dlg != msg.form {
+		return m, nil
+	}
+	d := m.sealNSDialog(sealStepMsg{t: msg.t, why: msg.why, names: msg.names})
+	d.parent = msg.form
+	msg.form.seal.back = msg.form
+	m.dlg = d
+	return m, nil
 }
 
 func sealFileErr(err error, path string) string {
@@ -482,7 +650,8 @@ func (m model) askSealConfirm(t sealTarget, src kube.SealCertSource) (tea.Model,
 		kindDetail("target", t.targetNS+"/"+t.target),
 		kindDetail("secret name", t.secret),
 		kindDetail("scope", t.scope),
-		kindDetail("certificate", src.Line()),
+		kindDetail("certificate", sealSrcLine(src)),
+		"local preview only — nothing is applied to the cluster or saved to disk",
 	}
 	if t.targetNS != t.ns || t.target != t.name {
 		details = append(details, kindDetail("source", t.ns+"/"+t.name+" in "+m.context))
@@ -492,13 +661,16 @@ func (m model) askSealConfirm(t sealTarget, src kube.SealCertSource) (tea.Model,
 	}
 	next := m.ask(askSpec{
 		title:    "▣ seal secret",
-		question: "create SealedSecret " + t.targetNS + "/" + t.target + "?",
+		question: "generate SealedSecret YAML locally for " + t.targetNS + "/" + t.target + "?",
 		kind:     "sealedsecret", ns: t.targetNS, name: t.target,
 		details: details,
 		onYes: func(m model) (tea.Model, tea.Cmd) {
 			return m.runSeal(t, src)
 		},
 	})
+	if next.dlg != nil {
+		next.dlg.local = true
+	}
 	return next, nil
 }
 
@@ -651,6 +823,23 @@ func (m model) submitSealNS() (tea.Model, tea.Cmd) {
 	if pick == "" {
 		d.msg = "pick or type a namespace"
 		return m, nil
+	}
+	if d.parent != nil && d.parent.seal != nil {
+		form := d.parent
+		m.dlg = form
+		f := form.seal
+		f.probe = sealProbe{state: probeChecking}
+		f.setClusterKeys(m, nil)
+		for i, r := range f.rows() {
+			if r == "cert" {
+				f.row = i
+			}
+		}
+		f.syncFocus()
+		m.dlgSeq++
+		form.seq = m.dlgSeq
+		m.status = "looking for sealing keys in " + pick + "…"
+		return m, m.probeSealNamespace(form.seq, pick)
 	}
 	t := sealTarget{}
 	if d.sealTarget != nil {
