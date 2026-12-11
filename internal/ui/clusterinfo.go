@@ -154,6 +154,9 @@ func (m model) infoBlock(inner int) string {
 	}
 	row("k2", itemStyle.Render(or(m.version, "dev")))
 	row("kubectl", value(fitVersion(ci.v.Client, inner-infoPad)))
+	if m.localView() {
+		return b.String()
+	}
 	if m.context != "" {
 		if ci.done && ci.v.Server == "" {
 			if ci.v.Reachable {

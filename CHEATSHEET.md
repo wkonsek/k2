@@ -115,7 +115,7 @@ and the tab bar stays above the panes. On the right it lines up with the
 right edge and the keys come after the names.
 `ui.logo` picks the logo at the top: `wordmark` (default, the pixel `k2`)
 or `mountain` (a tall pixel mountain over `k2`).
-`ui.logo_title_color` is `green`, `accent` (default), or `context`. `context` paints the pixel `k2` with the focused pane's streak color, and falls back to accent when streaks are not shown (one pane, or `ui.context_strips: false`). With streaks shown, a focused production context paints it in that context's red shade (production panes also get a red streak and red title context; different production contexts in one tab get different red shades), and an unreachable context paints it red.
+`ui.logo_title_color` is `green`, `accent`, or `context` (default). `context` paints the pixel `k2` with the focused pane's streak color, and falls back to accent when streaks are not shown (one pane, or `ui.context_strips: false`). With streaks shown, a focused production context paints it in that context's red shade (production panes also get a red streak and red title context; different production contexts in one tab get different red shades), and an unreachable context paints it red.
 `ui.logo_twinkle` (on by default) twinkles the wordmark and sweeps a highlight up the mountain from the base to the peak; `false` keeps it still.
 Forwards too long for it scroll sideways (`ui.forward_scroll: false`
 cuts them with `…`).
@@ -131,7 +131,7 @@ cuts them with `…`).
 | `b` | `keys.favorites` | favorites picker: pinned context + namespace (+ view) (`:fav`, `:favorites`); every screen, not in text inputs |
 | `B` | `keys.cmd_favorites` | favorite commands popup (`:cmds`, `:commands`): saved `:` commands such as `logs app=web -c main`, run with one key; every screen, not in text inputs |
 | `ctrl+s` | `keys.cmd_save` | in the `:` line: save the typed command as a favorite without running it (`:cmds add <command>` does the same) |
-| `ctrl+t` | `keys.theme` | popup of themes for the current context (`:theme`), previewed as you move, `esc` restores; the choice is written to `ui.context_themes`. Not `ctrl+shift+t`: the terminal takes that chord, and k2 does not receive ctrl+shift+letter |
+| `ctrl+t` | `keys.theme` | popup of themes for the current context (`:theme`), previewed as you move, `esc` restores; the choice is written to `ui.context_themes` (in `local · kind` it edits the default `theme` instead). Not `ctrl+shift+t`: the terminal takes that chord, and k2 does not receive ctrl+shift+letter |
 | `ctrl+l` | `keys.login` | paste a new token for the current context (`:login`); it replaces that user's `token` in the kubeconfig, or the `tokenFile` when the token lives in a file. In the kubeconfig picker it is the same login for the highlighted file and its current context |
 | `ctrl+p` | `keys.profile` | save the open panes as a profile (`:profile save name`). `k2 --profile name` or `:profile name` restores them. Files live in `~/.k2/profiles/` |
 | — | — | update k2 from the shell: `k2 --update` (or `k2 -U`) runs the repo's install.sh (`.deb` or `.rpm`, needs bash and curl or wget; `K2_VERSION=<tag>` picks a release); it never starts the UI |

@@ -226,10 +226,14 @@ func (m model) identityBlock(inner int) string {
 		}
 		line(strings.Repeat(" ", pad) + ctxStyle.Render(part))
 	}
-	if m.kubeconfig != "" {
+	if m.kubeconfig != "" && !m.localView() {
 		for _, part := range wrapText(config.HomePath(m.kubeconfig), inner) {
 			line(dimStyle.Render(part))
 		}
+	}
+	if m.localView() {
+		line("")
+		return b.String()
 	}
 	if why := m.goneReason(); why != "" {
 		line(errStyle.Render(why))

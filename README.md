@@ -228,7 +228,9 @@ the laptop, so it looks local even when the pane's context is production: no red
 border, no ☠, no prod context name, and the title and the sidebar say
 `local · kind`. The pane keeps its kubeconfig and context, so `esc` goes straight
 back to the previous context with its prod styling, and `enter` on a kind cluster
-still switches to that cluster.
+still switches to that cluster. The sidebar leaves out that context's namespace,
+kubeconfig path, server version and token bar, and the view uses the default
+theme instead of a `ui.context_themes` override.
 
 `:kind` (or `E`) shows local kind clusters as full-width stacked
 cards in the pulse style: an even tinted rectangle with a tone-colored left
@@ -998,7 +1000,9 @@ The theme follows the focused pane and switches without a restart.
 `ctrl+t` (`keys.theme`, also `:theme`) opens the list of themes, previews
 each one as you move, and writes the choice into `ui.context_themes` for
 the focused pane's context, so it sticks. A specific context is placed
-ahead of globs. `ctrl+shift+t` is not the binding: terminals use it for a
+ahead of globs. In the `local · kind` view (`kind` / `kindlog`) the popup
+edits the default theme instead and writes the top-level `theme` in the
+config. ahead of globs. `ctrl+shift+t` is not the binding: terminals use it for a
 new tab, and k2 does not see ctrl+shift+letter. One window has one
 palette, so all panes show the focused pane's theme. An unknown theme
 name or an entry without a context or kubeconfig is ignored with a
@@ -1048,7 +1052,7 @@ ui:
   context_strips: true      # a fading ■ streak after the pane title, and the context name in the same color (sidebar too), when the tab has 2+ panes
   context_strip_shimmer: true  # a highlight sweeps the focused pane's streak in a loop
   logo: wordmark             # wordmark (default) | mountain
-  logo_title_color: accent  # logo color: green | accent (default) | context
+  logo_title_color: context # logo color: green | accent | context (default)
   logo_twinkle: true        # wordmark twinkles, mountain sweeps from the base up to the peak; false keeps it still
   error_ttl: 24h            # drop session errors this old (0 or off disables)
   sidebar_position: bottom  # bottom (default) | top | left | right
@@ -1085,7 +1089,7 @@ ui:
   per line. `ui.logo: wordmark` (default) is the pixel `k2`; `mountain` is a
   tall pixel mountain with `k2` and the tagline under it.
   Where the mountain does not fit, the wordmark is shown. `ui.logo_title_color`
-  is `green`, `accent` (default), or `context`. `context` paints the pixel `k2`
+  is `green`, `accent`, or `context` (default). `context` paints the pixel `k2`
   with the focused pane's streak color, and falls back to accent when streaks are
   not shown (one pane, or `ui.context_strips: false`). With streaks shown, a
   focused production context paints it in that context's red shade, and

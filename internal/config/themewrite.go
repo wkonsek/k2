@@ -259,3 +259,71 @@ func writeFile(path string, data []byte) error {
 	}
 	return os.Rename(name, path)
 }
+
+func WriteDefaultTheme(path, themeName, background string) error {
+	themeName = strings.ToLower(strings.TrimSpace(themeName))
+	if !knownTheme(themeName) {
+		return fmt.Errorf("unknown theme %q", themeName)
+	}
+	if background != "" && !contains(BackgroundModes, background) {
+		return fmt.Errorf("unknown background %q", background)
+	}
+	if path == "" {
+		path = FilePath()
+	}
+	data, readErr := os.ReadFile(path)
+	if readErr != nil && !os.IsNotExist(readErr) {
+		return readErr
+	}
+	doc, empty, err := loadDoc(data)
+	if err != nil {
+		return err
+	}
+	if empty && len(bytes.TrimSpace(data)) > 0 {
+		data = append(data, '\n')
+		if !bytes.HasSuffix(data, []byte("\n\n")) {
+			data = append(data, '\n')
+		}
+		data = append(data, []byte("theme: "+themeName+"\n")...)
+		if background != "" {
+			data = append(data, []byte("\nui:\n  background: "+background+"\n")...)
+		}
+		return writeFile(path, data)
+	}
+	root := doc.Content[0]
+	setScalar := func(n *yaml.Node, key, value string) {
+		if i := mapIndex(n, key); i >= 0 && n.Content[i+1].Kind == yaml.ScalarNode {
+			n.Content[i+1].Value, n.Content[i+1].Tag, n.Content[i+1].Style = value, "!!str", 0
+			return
+		} else if i >= 0 {
+			n.Content[i+1] = &yaml.Node{Kind: yaml.ScalarNode, Value: value}
+			return
+		}
+		n.Content = append(n.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Value: key},
+			&yaml.Node{Kind: yaml.ScalarNode, Value: value},
+		)
+	}
+	setScalar(root, "theme", themeName)
+	if background != "" {
+		ui := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		if i := mapIndex(root, "ui"); i >= 0 && root.Content[i+1].Kind == yaml.MappingNode {
+			ui = root.Content[i+1]
+		} else if i >= 0 {
+			root.Content[i+1] = ui
+		} else {
+			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "ui"}, ui)
+		}
+		setScalar(ui, "background", background)
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(doc); err != nil {
+		return err
+	}
+	if err := enc.Close(); err != nil {
+		return err
+	}
+	return writeFile(path, buf.Bytes())
+}

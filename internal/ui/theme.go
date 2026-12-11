@@ -10,7 +10,7 @@ import (
 )
 
 func (m model) openTheme() (tea.Model, tea.Cmd) {
-	if strings.TrimSpace(m.context) == "" {
+	if strings.TrimSpace(m.context) == "" && !m.localView() {
 		m.status = "select a context first"
 		return m, m.notify(toneWarn, m.status)
 	}
@@ -26,6 +26,11 @@ func (m model) openTheme() (tea.Model, tea.Cmd) {
 	}
 	d.where = where
 	d.details = []string{"saved to ui.context_themes"}
+	if m.localView() {
+		cur = m.cfg.Theme
+		d.where = "default"
+		d.details = []string{"saved to ui.theme"}
+	}
 	for _, name := range names {
 		d.options = append(d.options, name)
 		if name == cur {
@@ -74,8 +79,16 @@ func (m model) applyThemePick(name, bg string) (tea.Model, tea.Cmd) {
 		m.status = "cancelled"
 		return m, nil
 	}
-	next, err := config.WriteThemeChoice(config.FilePath(), m.cfg.ContextThemes, m.context, m.kubeconfig, name, bg)
-	m.cfg.ContextThemes = next
+	local := m.localView()
+	var err error
+	if local {
+		err = config.WriteDefaultTheme(config.FilePath(), name, bg)
+		m.cfg.Theme = strings.ToLower(name)
+	} else {
+		var next []config.ContextTheme
+		next, err = config.WriteThemeChoice(config.FilePath(), m.cfg.ContextThemes, m.context, m.kubeconfig, name, bg)
+		m.cfg.ContextThemes = next
+	}
 	if bg != "" {
 		m.cfg.UI.Background, m.cfg.UI.BackgroundSet = bg, true
 	}
@@ -86,6 +99,9 @@ func (m model) applyThemePick(name, bg string) (tea.Model, tea.Cmd) {
 	}
 	m.status = "theme " + name
 	note := "theme " + name + " · " + m.context
+	if local {
+		note = "theme " + name + " · default"
+	}
 	if bg != "" {
 		note += " · background " + bg
 	}

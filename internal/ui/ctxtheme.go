@@ -11,6 +11,9 @@ func (m *model) syncTheme() {
 		return
 	}
 	name := m.cfg.ThemeFor(m.kubeconfig, m.context)
+	if m.localView() {
+		name = m.cfg.Theme
+	}
 	if name == m.themeName {
 		m.paintBg = m.cfg.UI.PaintBackground(th.Light)
 		return

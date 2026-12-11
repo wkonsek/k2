@@ -180,9 +180,12 @@ func (m model) stripMiddle(w, rows int) []string {
 		where = errStyle.Render(why) + dimStyle.Render(" · "+m.goneHint())
 	}
 	head := m.contextHealthDot() + " " + style.Render(ctx) + dimStyle.Render(" · ") + where
+	if m.localView() {
+		head = m.contextHealthDot() + " " + style.Render(ctx)
+	}
 	ident := []string{head}
 	menu := m.stripMenu(w)
-	if m.kubeconfig != "" && len(menu)+2 <= rows {
+	if m.kubeconfig != "" && !m.localView() && len(menu)+2 <= rows {
 		ident = append(ident, dimStyle.Render(config.HomePath(m.kubeconfig)))
 	}
 	lines := append(ident, menu...)
