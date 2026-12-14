@@ -151,6 +151,9 @@ func (m model) textDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 			return m, nil
 		}
 		text := strings.TrimSpace(m.selText())
+		if raw, ok := m.selLogText(); ok {
+			text = strings.TrimSpace(raw)
+		}
 		m.sel = dragSel{}
 		if text == "" {
 			return m, nil
@@ -409,4 +412,38 @@ func runeWidth(r rune) int {
 		return 1
 	}
 	return w
+}
+
+func (m model) selLogText() (string, bool) {
+	if m.sel.pane != m.logID || (m.stage != "logs" && m.stage != "mlogs") || (m.ed != nil && m.ed.live()) {
+		return "", false
+	}
+	w := m.viewerWidth()
+	lines := m.visualLines(w)
+	top := m.shownTop(lines, m.textRows())
+	logical := m.textLines()
+	_, y0, _, y1 := m.sel.ordered()
+	first, last := -1, -1
+	for y := y0; y <= y1; y++ {
+		i := top + y - 1
+		if y < 1 || i < 0 || i >= len(lines) {
+			continue
+		}
+		n := lines[i].num
+		for j := i; n < 0 && n != logMarkNum && j > 0; j-- {
+			n = lines[j-1].num
+		}
+		if n < 0 || n >= len(logical) {
+			continue
+		}
+		if first < 0 {
+			first = n
+		}
+		last = n
+	}
+	if first < 0 {
+		return "", true
+	}
+	text, _ := m.copyText(first, last)
+	return text, true
 }

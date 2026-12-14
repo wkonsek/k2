@@ -894,7 +894,7 @@ the program except `ctrl+arrows` and the prefix (`Z` or `ctrl+a z` zooms,
 (editor, pod shell, or `~` term) has turned on mouse reporting, drag,
 click and wheel go to it — vim with `mouse=a` selects text like it does
 in a normal terminal. Otherwise a drag still copies the pane interior
-(no frames or neighbouring panes) into the clipboard and the primary selection (`mouse.shell_select`), `ctrl+v` or right-click pastes the clipboard, and middle-click pastes the primary selection. Paste sends the clipboard as it is, without an extra Enter at the end. Dragging past the top or bottom
+(no frames or neighbouring panes) into the clipboard and the primary selection (`mouse.shell_select`), `ctrl+v` or right-click pastes the clipboard, and middle-click pastes the primary selection. Paste sends the clipboard as it is, without an extra Enter at the end. In the logs (one pod or multi-pod) a drag copies the full original log lines: no line numbers, no cut-off `…`, no colors. Multi-pod lines keep the `pod/container` prefix. Copy mode (`y`) already copies the lines that way. Dragging past the top or bottom
 scrolls a few lines at a time while you hold the button there (moving the
 mouse alone does not scroll), and so does the mouse wheel, so a longer log
 can be copied. The editor
