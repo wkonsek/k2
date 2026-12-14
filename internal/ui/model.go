@@ -271,6 +271,7 @@ type model struct {
 	logText            string
 	logBusy            bool
 	streams            *logStreams
+	keep               *shellKeep
 	logSince           time.Time
 	logAt              int
 	logStick           bool
@@ -587,6 +588,7 @@ func initialModel(opts Options) model {
 	m := model{
 		goneSeen:    goneSeen,
 		streams:     newLogStreams(),
+		keep:        &shellKeep{},
 		nav:         nav,
 		content:     content,
 		portInput:   ti,

@@ -34,6 +34,7 @@ func newTestModel(t *testing.T, cfg config.Config, f *shell.Fake, warnings ...st
 	t.Cleanup(func() { primaryRun = oldPrimary })
 	m := initialModel(Options{Runner: f, Config: &cfg, Warnings: warnings})
 	t.Cleanup(m.streams.stopAll)
+	t.Cleanup(m.keep.killAll)
 	m.width, m.height = 120, 40
 	return m
 }

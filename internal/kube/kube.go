@@ -50,6 +50,22 @@ func (c Client) Pods(kubeconfig, context, namespace string) ([]string, error) {
 	return splitNonEmpty(string(out)), nil
 }
 
+func (c Client) PodUID(kubeconfig, context, namespace, pod string) (string, error) {
+	out, err := shell.Combined(c.Run, "kubectl", "get", "pod", pod, "-n", namespace,
+		"-o", "jsonpath={.metadata.uid}", "--kubeconfig", kubeconfig, "--context", context)
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		if text == "" {
+			text = err.Error()
+		}
+		return "", fmt.Errorf("%s", text)
+	}
+	if text == "" {
+		return "", fmt.Errorf("no uid for pod %s", pod)
+	}
+	return text, nil
+}
+
 func (c Client) NamespaceOf(kubeconfig, context string) string {
 	if kubeconfig == "" || context == "" {
 		return ""

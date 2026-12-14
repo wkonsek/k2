@@ -242,14 +242,28 @@ func (m model) openShell(ns, pod, container string) (tea.Model, tea.Cmd) {
 		m.status = "select kubeconfig and context first"
 		return m, nil
 	}
+	if key, k := m.shellKept(ns, pod, container); k != nil {
+		m.status = "checking the pod…"
+		return m, m.probeShell(key, ns, pod, container)
+	}
+	return m.startShell(ns, pod, container)
+}
+
+func (m model) startShell(ns, pod, container string) (tea.Model, tea.Cmd) {
 	label := "shell " + pod
 	if container != "" {
 		label += ":" + container
 	}
 	args := shellArgs(m.kubeconfig, m.context, ns, pod, container)
-	return m.runEditor("shell", label, pod, "",
+	next, cmd := m.runEditor("shell", label, pod, "",
 		func() *exec.Cmd { return exec.Command("kubectl", args...) },
 		func(err error) tea.Msg { return shellDoneMsg{err: err} })
+	nm, ok := next.(model)
+	if !ok || !nm.keepShells() || nm.ed == nil || nm.ed.kind != "shell" || nm.ed.t == nil || nm.ed.keepKey != "" {
+		return next, cmd
+	}
+	nm.ed.keepKey = shellKeepKey(nm.logID, nm.kubeconfig, nm.context, ns, pod, container)
+	return nm, tea.Batch(cmd, nm.fetchShellUID(nm.ed.t, ns, pod))
 }
 
 func (m model) drill(stage, kind, sel, title string) (tea.Model, tea.Cmd) {

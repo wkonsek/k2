@@ -349,6 +349,14 @@ func (m model) legendLine(parts []string) string {
 	return fitLegend(parts, max(1, m.width), m.legendLeftPad())
 }
 
+func (m model) zoomLegendKey() string {
+	k := m.cfg.Keys
+	if m.ed.kind == "shell" && !m.cfg.UI.ShellBareZoom {
+		return k.Prefix.Short() + " " + k.Fullscreen.Short()
+	}
+	return k.Fullscreen.Short()
+}
+
 func (m model) legend() string {
 	k := m.cfg.Keys
 	if m.prefixOn {
@@ -362,10 +370,13 @@ func (m model) legend() string {
 		parts := []string{
 			keyStyle.Render(m.ed.tool()) + " " + dimStyle.Render("· "+p+" k2"),
 			pair("^←→↑↓", "panes"),
-			pair(k.Fullscreen.Short(), "full"),
+			pair(m.zoomLegendKey(), "full"),
 			pair(k.ClosePane.PaneShort(k.Prefix), "close"),
 			pair(p+" "+k.Quit.Label(), "quit"),
 			pair(p+" "+p, "literal"),
+		}
+		if m.ed.kind == "shell" {
+			parts = append(parts[:2], append([]string{pair(k.ViewBack.Short(), "leave")}, parts[2:]...)...)
 		}
 		return m.legendLine(parts)
 	}

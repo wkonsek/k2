@@ -31,6 +31,8 @@ type editor struct {
 	mx, my   int
 	dragN    int
 	ticking  bool
+	keepKey  string
+	uid      string
 	done     bool
 	code     int
 	screen   string
@@ -102,7 +104,7 @@ func (m model) runEditor(kind, label, name, cleanup string, mk func() *exec.Cmd,
 	m.prefixOn = false
 	m.status = m.ed.tool() + " · " + m.cfg.Keys.Prefix.Label() + " then a k2 key"
 	if kind == "shell" {
-		m.status = "shell · pgup scrolls · " + m.cfg.Keys.Prefix.Label() + " y copies"
+		m.status = "shell · " + m.shellHint()
 	}
 	return m, tea.Batch(t.Next(), m.mouseForShells())
 }
@@ -256,6 +258,9 @@ func shellLeaveStatus(msg paneterm.ExitMsg) (string, bool) {
 	if line := shellExecError(text); line != "" {
 		return "shell: " + line, true
 	}
+	if msg.Code != 0 {
+		return fmt.Sprintf("shell closed (exit %d)", msg.Code), false
+	}
 	return "shell closed", false
 }
 
@@ -408,7 +413,7 @@ func (m model) editorKey(msg tea.KeyMsg) (model, bool) {
 		}
 		return m, true
 	}
-	if m.paneMoveKey(key) || km.Fullscreen.Has(key) {
+	if m.paneMoveKey(key) || (km.Fullscreen.Has(key) && !m.typedInShell(msg)) {
 		return m, false
 	}
 	if m.shellScrollKey(key) {
@@ -424,6 +429,13 @@ func (m model) editorKey(msg tea.KeyMsg) (model, bool) {
 	m.ed.mark = false
 	m.ed.t.Key(msg)
 	return m, true
+}
+
+func (m model) typedInShell(msg tea.KeyMsg) bool {
+	if m.ed == nil || m.ed.kind != "shell" || m.cfg.UI.ShellBareZoom {
+		return false
+	}
+	return msg.Type == tea.KeyRunes && !msg.Alt
 }
 
 func (m model) shellScrollKey(key string) bool {
@@ -472,7 +484,7 @@ func (m model) noteShellScroll(n int) {
 	}
 	m.ed.mark = false
 	if n == 0 {
-		m.status = "shell · pgup scrolls · " + m.cfg.Keys.Prefix.Label() + " y copies"
+		m.status = "shell · " + m.shellHint()
 		return
 	}
 	m.status = "scrollback · " + m.cfg.Keys.ScrollUp.Short() + "/" + m.cfg.Keys.ScrollDown.Short() + " line · pgup/pgdown page · esc live"
@@ -747,6 +759,7 @@ func (m model) paneEditor(id string) *editor {
 }
 
 func (m *model) killEditors() {
+	m.keep.killAll()
 	if m.ed.live() {
 		m.ed.t.Kill()
 	}

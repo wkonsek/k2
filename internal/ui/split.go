@@ -130,6 +130,7 @@ func (m *model) closePane() {
 	if m.ed.live() {
 		m.ed.t.Kill()
 	}
+	m.keep.killPane(m.logID)
 	m.dropVis(m.logID)
 	m.commit()
 	t.root = t.root.Remove(m.logID)

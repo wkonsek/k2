@@ -18,14 +18,14 @@ Press the prefix twice to send a literal `ctrl+a` to vim / the shell.
 | Key | Config | What it does |
 |---|---|---|
 | `ctrl+a` | `keys.prefix` | prefix for the pane and tab keys (also in vim / shell); twice = literal (formerly `keys.editor_prefix`) |
-| `Z`, `ctrl+a z` | `keys.fullscreen`, `keys.zoom` | zoom the focused pane / back to the split |
+| `Z`, `ctrl+a z` | `keys.fullscreen`, `keys.zoom` | zoom the focused pane / back to the split. In a shell pane `Z` is typed into the shell; use `ctrl+a Z` (or `ui.shell_bare_zoom: true`) |
 | `!` | `keys.last_error` | the last error in full, in a popup scoped to this context (plus global errors): `j/k` scroll, `enter` opens it as a log, `a` opens every error this session (all contexts), `[` `]` step through them, `c` clears this context and global errors, `y` copies, `esc` closes (also `ctrl+a !`) |
 | `?` | `keys.help` | help popup for the current view: navigation first, then the keys of this screen (Kustomize, forwards, logs …); `j/k` `pgup/pgdown` scroll, `?`, `esc` or `q` close. In text inputs `?` is typed as usual; in vim / shell `ctrl+a ?` |
 | `R` | `keys.readonly` | toggle read-only for this session: browse, filter, describe, YAML, logs and context/namespace still work; apply, delete, edit (cluster and local Kustomize / folder open), shell, scale, restart, kubectl submit and other changes are blocked. Lock icon + READ-ONLY beside the logo. Running editors, shells and port-forwards are not killed |
 | `Q`, `ctrl+c` | `keys.quit` | quit k2 (exports the focused pane's kubeconfig). `:q` or `:quit` does the same |
 | `:` | `keys.command` | open the command line |
 | `q`, `esc` | `keys.back` | back one screen (the previous `:` view or drill, or home), or clear a filter. With rows selected, the first press clears them (`cleared N selections`); another press does the usual back or filter clear |
-| `ctrl+q` | `keys.view_back` | always the previous view, including screens where `q` has another meaning (in Kustomize, `q` goes up a folder). Closes a local or pod shell. Not forwarded into vim, so an unsaved edit is not abandoned |
+| `ctrl+q` | `keys.view_back` | always the previous view, including screens where `q` has another meaning (in Kustomize, `q` goes up a folder). Closes the `~` term; leaves a pod shell running (see the pods table). Not forwarded into vim, so an unsaved edit is not abandoned |
 | `H` | `keys.helm` | helm releases (`:helm`); uses the pane's namespace, or all namespaces when the namespace is all. Not while typing in a filter, the `:` line, a form, vim or the shell |
 | `E` | `keys.kind` | open kind clusters (the home shortcut is unset by default; bind `keys.home` if you want one) |
 | `~` | `keys.term` | local shell in k2's working dir (`:term`); `KUBECONFIG` points at the pane's kubeconfig and context. Works with split, zoom, copy mode and close pane. Restored on restart and in a saved profile (fresh shell, same dir and context); pod shells are not |
@@ -208,6 +208,7 @@ On roles, clusterroles, rolebindings and clusterrolebindings, `enter` opens a ru
 | `F` | `keys.port_forward` | port-forward. `ctrl+f` still works; the pods legend shows `F` |
 | `S` | `keys.scale` | scale the deployment or statefulset that owns this pod |
 | `s` | `keys.shell` | shell in the pod, inside the pane (bash, else sh) |
+| `ctrl+q` | `keys.view_back` | leave the pod shell; it keeps running and `s` on the same pod and container resumes it (`ui.shell_keep`; `ui.shell_keep_max` caps how many). It stops with the pod, pane, tab or k2 |
 | `ctrl+v` | `keys.shell_paste` | in the pod shell or `~` term: paste the clipboard (not in full-screen programs). `[]` turns it off so the shell gets ctrl+v |
 | `ctrl+d` | `keys.delete` | delete the pod (asks in a red popup), also with other panes or tabs open |
 | `O` | `keys.jump_owner` | jump to the controller owner (a pod's ReplicaSet walks up to its Deployment; a Job to its CronJob; StatefulSet, DaemonSet and Job owners too). Opens that list with the owner selected; esc goes back. A toast if there is no owner |

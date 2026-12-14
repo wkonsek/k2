@@ -116,7 +116,7 @@ func TestShellScrollback(t *testing.T) {
 	if h.m.ed.scroll != 0 || !strings.Contains(ansi.Strip(h.m.View()), "line-80") {
 		t.Fatalf("esc did not return: scroll %d\n%s", h.m.ed.scroll, ansi.Strip(h.m.View()))
 	}
-	h.keys("Z")
+	h.keys("ctrl+a", "Z")
 	full := ansi.Strip(h.m.View())
 	if strings.Contains(full, "╭") || strings.Contains(full, "│") {
 		t.Fatalf("fullscreen shell still has a frame:\n%s", full)

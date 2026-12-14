@@ -332,3 +332,27 @@ func TestSelectedKeepsWrappedLongLine(t *testing.T) {
 		t.Fatalf("wrapped selection %q", got)
 	}
 }
+
+func TestOnlyOneNextWaits(t *testing.T) {
+	term, err := Start("p1", exec.Command("sh", "-c", `sleep 0.6; printf x; sleep 0.3`), 20, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := make(chan tea.Msg, 1)
+	go func() { first <- term.Next()() }()
+	time.Sleep(100 * time.Millisecond)
+	if msg := term.Next()(); msg != nil {
+		t.Fatalf("a second waiter got %T", msg)
+	}
+	select {
+	case msg := <-first:
+		if _, ok := msg.(OutputMsg); !ok {
+			t.Fatalf("first waiter got %T", msg)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("first waiter never returned")
+	}
+	if msg := term.Next()(); msg == nil {
+		t.Fatal("no waiter after the first returned")
+	}
+}

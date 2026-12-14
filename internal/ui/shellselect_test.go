@@ -11,6 +11,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"k2/internal/paneterm"
 )
 
 func startSelectShell(t *testing.T, tweak func(*model)) *edHarness {
@@ -541,5 +543,95 @@ func TestTableDragBelowPaneDoesNotScrollOnMotion(t *testing.T) {
 	}
 	if !m.sel.drag {
 		t.Fatal("drag lost")
+	}
+}
+
+func TestTypingNeverLeavesTheShell(t *testing.T) {
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+	h := startScriptShell(t, nil, "stty raw -echo; echo >"+ready+"; cat >"+out)
+	waitFile(t, ready)
+	stage := h.m.stage
+	var want strings.Builder
+	for r := ' '; r <= '~'; r++ {
+		kt := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}
+		if r == ' ' {
+			kt = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
+		}
+		h.send(kt)
+		want.WriteRune(r)
+	}
+	for ty := tea.KeyCtrlB; ty <= tea.KeyCtrlZ; ty++ {
+		if ty == tea.KeyCtrlQ || ty == tea.KeyCtrlV {
+			continue
+		}
+		h.send(tea.KeyMsg{Type: ty})
+		want.WriteByte(byte(ty))
+	}
+	h.send(tea.KeyMsg{Type: tea.KeyEsc})
+	h.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	want.WriteString("\x1bq")
+	h.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}, Alt: true})
+	want.WriteString("\x1bx")
+	deadline := time.Now().Add(3 * time.Second)
+	var got []byte
+	for time.Now().Before(deadline) {
+		got, _ = os.ReadFile(out)
+		if len(got) >= want.Len() {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if string(got) != want.String() {
+		t.Fatalf("shell received %q\nwant %q", got, want.String())
+	}
+	if !h.m.ed.live() || h.m.zoom || h.m.quitting || h.m.stage != stage {
+		t.Fatalf("typing changed the screen: live %v zoom %v quit %v stage %s", h.m.ed.live(), h.m.zoom, h.m.quitting, h.m.stage)
+	}
+}
+
+func TestBareZoomKeyCanComeBack(t *testing.T) {
+	dir := t.TempDir()
+	ready := filepath.Join(dir, "ready")
+	h := startScriptShell(t, func(m *model) { m.cfg.UI.ShellBareZoom = true }, "stty raw -echo; echo >"+ready+"; cat >/dev/null")
+	waitFile(t, ready)
+	h.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Z'}})
+	if !h.m.zoom {
+		t.Fatal("ui.shell_bare_zoom did not bring back Z")
+	}
+}
+
+func TestPrefixZoomWorksInShell(t *testing.T) {
+	dir := t.TempDir()
+	ready := filepath.Join(dir, "ready")
+	h := startScriptShell(t, nil, "stty raw -echo; echo >"+ready+"; cat >/dev/null")
+	waitFile(t, ready)
+	h.send(key(t, "ctrl+a"))
+	h.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Z'}})
+	if !h.m.zoom || !h.m.ed.live() {
+		t.Fatalf("ctrl+a Z did not zoom: zoom %v live %v", h.m.zoom, h.m.ed.live())
+	}
+}
+
+func TestShellLegendNamesTheLeaveKey(t *testing.T) {
+	dir := t.TempDir()
+	ready := filepath.Join(dir, "ready")
+	h := startScriptShell(t, nil, "stty raw -echo; echo >"+ready+"; cat >/dev/null")
+	waitFile(t, ready)
+	legend := ansi.Strip(h.m.legend())
+	if !strings.Contains(legend, "^q leave") || !strings.Contains(legend, "^a Z full") {
+		t.Fatalf("legend %q", legend)
+	}
+	if !strings.Contains(h.m.status, "leaves") && !strings.Contains(h.m.status, "closes") {
+		t.Fatalf("status %q", h.m.status)
+	}
+}
+
+func TestShellExitCodeIsShown(t *testing.T) {
+	if s, alert := shellLeaveStatus(paneterm.ExitMsg{Code: 137}); s != "shell closed (exit 137)" || alert {
+		t.Fatalf("%q %v", s, alert)
+	}
+	if s, alert := shellLeaveStatus(paneterm.ExitMsg{}); s != "shell closed" || alert {
+		t.Fatalf("%q %v", s, alert)
 	}
 }

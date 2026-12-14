@@ -626,7 +626,7 @@ func TestInlineShell(t *testing.T) {
 			continue
 		}
 		h.pump(func() bool { return h.m.ed == nil }, "shell exit 3")
-		if h.m.status != "shell closed" || h.m.stage != "workpods" {
+		if h.m.status != "shell closed (exit 3)" || h.m.stage != "workpods" {
 			t.Fatalf("after exit 3: %q %s ed=%v", h.m.status, h.m.stage, h.m.ed != nil)
 		}
 	}

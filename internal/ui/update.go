@@ -336,6 +336,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.setKustCount(msg), nil
 	case clipDoneMsg:
 		return m.applyClip(msg)
+	case shellUIDMsg:
+		return m.applyShellUID(msg), nil
+	case shellProbeMsg:
+		return m.applyShellProbe(msg)
+	case shellKeptEndedMsg:
+		m.keep.forget(msg.t)
+		return m, nil
 	case termPasteMsg:
 		return m.applyTermPaste(msg)
 	case prefixTimeoutMsg:
@@ -424,6 +431,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.startPrefix()
 		}
 
+		if m.ed != nil && !afterPrefix && m.ed.kind == "shell" && km.ViewBack.Has(key) && m.canDetachShell() {
+			return m.detachShell()
+		}
 		if m.ed != nil && !afterPrefix && m.shellPasteKey(key) {
 			if m.ed.scroll > 0 {
 				m.noteShellScroll(0)

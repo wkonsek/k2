@@ -36,6 +36,7 @@ type Term struct {
 	closed  bool
 	stopped atomic.Bool
 	mouse   atomic.Uint32
+	waiting atomic.Bool
 }
 
 type OutputMsg struct{ T *Term }
@@ -130,6 +131,10 @@ func (t *Term) shutdown() {
 
 func (t *Term) Next() tea.Cmd {
 	return func() tea.Msg {
+		if !t.waiting.CompareAndSwap(false, true) {
+			return nil
+		}
+		defer t.waiting.Store(false)
 		select {
 		case <-t.done:
 			return t.exitMsg()
@@ -150,6 +155,8 @@ func (t *Term) exitMsg() tea.Msg {
 	defer t.mu.Unlock()
 	return ExitMsg{T: t, Code: t.code, Err: t.err}
 }
+
+func (t *Term) Done() <-chan struct{} { return t.done }
 
 func (t *Term) Exited() bool {
 	select {
