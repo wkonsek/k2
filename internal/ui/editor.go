@@ -30,6 +30,7 @@ type editor struct {
 	bx, by   int
 	mx, my   int
 	dragN    int
+	ticking  bool
 	done     bool
 	code     int
 	screen   string
@@ -545,6 +546,8 @@ func (m model) shellDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 		}
 		m.ed.drag = true
 		m.ed.mark = true
+		m.ed.dragN++
+		m.ed.ticking = false
 		m.ed.mx, m.ed.my = msg.X, msg.Y
 		row := m.ed.t.DocRow(m.ed.scroll, y)
 		m.ed.ax, m.ed.ay, m.ed.bx, m.ed.by = x, row, x, row
@@ -556,12 +559,13 @@ func (m model) shellDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 		}
 		m.ed.mx, m.ed.my = msg.X, msg.Y
 		m.noteShellScroll(m.ed.scroll + delta)
-		return m, m.shellDragPoint(msg.X, msg.Y)
+		return m, m.shellDragPoint(msg.X, msg.Y, false)
 	case m.ed.drag && msg.Action == tea.MouseActionMotion:
 		m.ed.mx, m.ed.my = msg.X, msg.Y
-		return m, m.shellDragPoint(msg.X, msg.Y)
+		return m, m.shellDragPoint(msg.X, msg.Y, false)
 	case m.ed.drag && msg.Action == tea.MouseActionRelease:
 		m.ed.dragN++
+		m.ed.ticking = false
 		x, y, _, _ := m.shellClamp(msg.X, msg.Y)
 		m.ed.bx, m.ed.by = x, m.ed.t.DocRow(m.ed.scroll, y)
 		m.ed.drag = false
@@ -570,46 +574,61 @@ func (m model) shellDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 			return m, nil
 		}
 		text := strings.TrimSpace(m.ed.t.Selected(m.ed.ax, m.ed.ay, m.ed.bx, m.ed.by))
-		if text == "" {
+		target := m.cfg.Mouse.ShellSelect
+		if text == "" || target == "off" {
 			m.ed.mark = false
 			return m, nil
 		}
-		return m, m.copyCmdAs(text, "selection")
+		return m, m.copySelectionTo(text, selectionLabel(target), target)
 	default:
 		return m, nil
 	}
+}
+
+func selectionLabel(target string) string {
+	switch target {
+	case "primary":
+		return "selection to primary"
+	case "both":
+		return "selection to primary and clipboard"
+	}
+	return "selection"
 }
 
 func (m model) shellDragTick(msg shellDragTickMsg) (model, tea.Cmd) {
 	if m.ed == nil || !m.ed.drag || msg.n != m.ed.dragN {
 		return m, nil
 	}
-	return m, m.shellDragPoint(m.ed.mx, m.ed.my)
+	return m, m.shellDragPoint(m.ed.mx, m.ed.my, true)
 }
 
-func (m model) shellDragPoint(px, py int) tea.Cmd {
+func (m model) shellDragPoint(px, py int, tick bool) tea.Cmd {
 	if m.ed == nil || !m.ed.drag {
 		return nil
 	}
 	x, y, edge, past := m.shellClamp(px, py)
-	if edge != 0 {
-		lines := 1 + past/3
-		if lines > 4 {
-			lines = 4
-		}
+	if edge != 0 && tick {
 		before := m.ed.scroll
-		m.noteShellScroll(m.ed.scroll - edge*lines)
+		m.noteShellScroll(m.ed.scroll - edge*dragLines(past))
 		if m.ed.scroll == before {
 			edge = 0
 		}
 	}
 	m.ed.bx, m.ed.by = x, m.ed.t.DocRow(m.ed.scroll, y)
 	if edge == 0 {
+		m.ed.ticking = false
 		return nil
 	}
-	m.ed.dragN++
+	if !tick && m.ed.ticking {
+		return nil
+	}
+	m.ed.ticking = true
 	n := m.ed.dragN
 	return tea.Tick(shellDragTick, func(time.Time) tea.Msg { return shellDragTickMsg{n: n} })
+}
+
+func dragLines(past int) int {
+	return min(1+past/8, 3)
 }
 
 func (m model) shellCell(px, py int) (x, y int, ok bool) {

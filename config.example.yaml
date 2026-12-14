@@ -82,6 +82,7 @@
 #   health_every: 5       # seconds, 0..300, 0 means off
 # mouse:
 #   focus_on_click: true   # click a pane to focus it; that click does not also run a row action
+#   shell_select: clipboard   # drag in the pod shell copies to: clipboard | primary (middle-click) | both | off. Shift+drag stays the terminal's own
 # ui:
 #   background: transparent   # transparent | theme
 #   context_themes:           # first match wins. context and kubeconfig are globs, * matches /
@@ -145,6 +146,7 @@
 #   decode: x                 # secrets: decode; in the viewer x cycles encoded, decoded and certificates
 #   delete: ctrl+d            # also kubeconfig picker: delete the highlighted file (not ~/.kube/config or a file used by an open pane)
 #   shell: s
+#   shell_paste: ctrl+v       # pod shell and ~ term: paste the clipboard. [] sends ctrl+v to the shell instead
 #   scale: S
 #   set_image: i
 #   restart: r

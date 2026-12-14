@@ -18,6 +18,7 @@ type dragSel struct {
 	bx, by    int
 	mx, my    int
 	n         int
+	ticking   bool
 	header    int
 	listStart int
 }
@@ -125,6 +126,7 @@ func (m model) textDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 			by:   y,
 			mx:   msg.X,
 			my:   msg.Y,
+			n:    int(time.Now().UnixNano()),
 		}
 		return m, nil
 	case m.sel.drag && (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown):
@@ -137,7 +139,7 @@ func (m model) textDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 		return m, nil
 	case m.sel.drag && msg.Action == tea.MouseActionMotion:
 		m.sel.mx, m.sel.my = msg.X, msg.Y
-		cmd := m.textDragPoint(msg.X, msg.Y)
+		cmd := m.textDragPoint(msg.X, msg.Y, false)
 		return m, cmd
 	case m.sel.drag && msg.Action == tea.MouseActionRelease:
 		x, y, _, _ := m.contentClamp(m.sel.pane, msg.X, msg.Y)
@@ -164,23 +166,23 @@ func (m model) contentCell(id string, px, py int) (x, y int, ok bool) {
 	return x, y, edge == 0 && m.contentInside(id, px, py)
 }
 
-func (m *model) textDragPoint(px, py int) tea.Cmd {
+func (m *model) textDragPoint(px, py int, tick bool) tea.Cmd {
 	if !m.sel.drag {
 		return nil
 	}
 	x, y, edge, past := m.contentClamp(m.sel.pane, px, py)
-	if edge != 0 {
-		lines := 1 + past/3
-		if lines > 4 {
-			lines = 4
-		}
-		m.shiftSel(m.scrollContent(edge * lines))
+	if edge != 0 && tick {
+		m.shiftSel(m.scrollContent(edge * dragLines(past)))
 	}
 	m.sel.bx, m.sel.by = x, y
 	if edge == 0 {
+		m.sel.ticking = false
 		return nil
 	}
-	m.sel.n++
+	if !tick && m.sel.ticking {
+		return nil
+	}
+	m.sel.ticking = true
 	n := m.sel.n
 	return tea.Tick(shellDragTick, func(time.Time) tea.Msg { return textDragTickMsg{n: n} })
 }
@@ -191,7 +193,7 @@ func (m model) textDragTick(msg textDragTickMsg) (model, tea.Cmd) {
 	if !m.sel.drag || msg.n != m.sel.n {
 		return m, nil
 	}
-	cmd := m.textDragPoint(m.sel.mx, m.sel.my)
+	cmd := m.textDragPoint(m.sel.mx, m.sel.my, true)
 	return m, cmd
 }
 

@@ -902,3 +902,35 @@ func TestUIBorders(t *testing.T) {
 		t.Fatalf("bad value %+v warnings %v", c.UI.Borders, w)
 	}
 }
+
+func TestMouseShellSelect(t *testing.T) {
+	c, w := Parse([]byte(""))
+	if len(w) != 0 || c.Mouse.ShellSelect != "clipboard" {
+		t.Fatalf("default %+v warnings %v", c.Mouse, w)
+	}
+	for _, v := range ShellSelectModes {
+		c, w = Parse([]byte("mouse:\n  shell_select: " + strings.ToUpper(v) + "\n"))
+		if len(w) != 0 || c.Mouse.ShellSelect != v {
+			t.Fatalf("%s: %+v warnings %v", v, c.Mouse, w)
+		}
+	}
+	c, w = Parse([]byte("mouse:\n  shell_select: middle\n"))
+	if len(w) != 1 || c.Mouse.ShellSelect != "clipboard" || !c.Mouse.FocusOnClick {
+		t.Fatalf("bad value %+v warnings %v", c.Mouse, w)
+	}
+}
+
+func TestShellPasteKey(t *testing.T) {
+	c, w := Parse([]byte(""))
+	if len(w) != 0 || !reflect.DeepEqual(c.Keys.ShellPaste, Binding{"ctrl+v"}) {
+		t.Fatalf("default %v warnings %v", c.Keys.ShellPaste, w)
+	}
+	c, w = Parse([]byte("keys: {shell_paste: []}"))
+	if len(w) != 0 || len(c.Keys.ShellPaste) != 0 {
+		t.Fatalf("off %v warnings %v", c.Keys.ShellPaste, w)
+	}
+	c, w = Parse([]byte("keys: {shell_paste: [alt+p]}"))
+	if len(w) != 0 || !reflect.DeepEqual(c.Keys.ShellPaste, Binding{"alt+p"}) {
+		t.Fatalf("custom %v warnings %v", c.Keys.ShellPaste, w)
+	}
+}

@@ -29,6 +29,9 @@ func newTestModel(t *testing.T, cfg config.Config, f *shell.Fake, warnings ...st
 	if f == nil {
 		f = &shell.Fake{Handler: func(shell.Request) shell.Result { return shell.Fail(1, "no cluster in tests") }}
 	}
+	oldPrimary := primaryRun
+	primaryRun = func(string, string) (string, error) { return "test", nil }
+	t.Cleanup(func() { primaryRun = oldPrimary })
 	m := initialModel(Options{Runner: f, Config: &cfg, Warnings: warnings})
 	t.Cleanup(m.streams.stopAll)
 	m.width, m.height = 120, 40

@@ -297,3 +297,38 @@ func TestPastePlain(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestSelectedTrimsAndSpansLines(t *testing.T) {
+	term, err := Start("p1", exec.Command("sh", "-c", `printf 'alpha   \r\nbeta gamma\r\n\r\ndelta'; sleep 0.3`), 20, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitExit(t, term)
+	cases := []struct {
+		x0, y0, x1, y1 int
+		want           string
+	}{
+		{0, 0, 4, 0, "alpha"},
+		{2, 0, 19, 0, "pha"},
+		{0, 0, 3, 1, "alpha\nbeta"},
+		{5, 1, 5, 3, "gamma\n\ndelta"},
+		{4, 3, 0, 0, "alpha\nbeta gamma\n\ndelta"},
+		{0, 2, 19, 2, ""},
+	}
+	for _, c := range cases {
+		if got := term.Selected(c.x0, c.y0, c.x1, c.y1); got != c.want {
+			t.Errorf("Selected(%d,%d,%d,%d) = %q, want %q", c.x0, c.y0, c.x1, c.y1, got, c.want)
+		}
+	}
+}
+
+func TestSelectedKeepsWrappedLongLine(t *testing.T) {
+	term, err := Start("p1", exec.Command("sh", "-c", `printf '0123456789ABCDEFGHIJKLMNO\r\n'; sleep 0.3`), 10, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitExit(t, term)
+	if got := term.Selected(0, 0, 4, 2); got != "0123456789\nABCDEFGHIJ\nKLMNO" {
+		t.Fatalf("wrapped selection %q", got)
+	}
+}

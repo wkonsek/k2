@@ -424,6 +424,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.startPrefix()
 		}
 
+		if m.ed != nil && !afterPrefix && m.shellPasteKey(key) {
+			if m.ed.scroll > 0 {
+				m.noteShellScroll(0)
+			}
+			m.ed.mark = false
+			return m, m.pasteToTerm("clipboard")
+		}
 		if m.ed != nil && !afterPrefix {
 			next, ok := m.editorKey(msg)
 			if ok {

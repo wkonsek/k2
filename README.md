@@ -346,7 +346,7 @@ what they mean in tmux. k2 also has `h` (split down), `v` (split right),
 - `ctrl+arrows` or the prefix plus arrows move to the nearest pane; more
   arrows within 1 s keep moving.
 - `ctrl+a o` cycles panes, `ctrl+a ;` jumps back, `ctrl+a z` or `Z` zooms.
-- A click on a pane focuses it (`mouse.focus_on_click`, on by default). Mouse reporting is on from start and after an external editor or shell, so clicks reach k2. That click does not also act on a row. Drag across text in a pane (tables, describe, YAML, logs, kustomize, pulse, the pod shell) highlights only the pane interior and copies on release (`ui.clipboard`); a click without a drag still focuses or, in a list, selects the row. The existing yank / copy-mode keys are unchanged.
+- A click on a pane focuses it (`mouse.focus_on_click`, on by default). Mouse reporting is on from start and after an external editor or shell, so clicks reach k2. That click does not also act on a row. Drag across text in a pane (tables, describe, YAML, logs, kustomize, pulse, the pod shell) highlights only the pane interior and copies on release (`ui.clipboard`); a click without a drag still focuses or, in a list, selects the row. In the pod shell (and `~` term) the drag copies to the clipboard, or to the primary selection for middle-click paste: `mouse.shell_select` is `clipboard` (default), `primary`, `both` or `off`. `ctrl+v` there pastes the clipboard (`keys.shell_paste`; set it to `[]` to send ctrl+v to the shell again, and full-screen programs like vim always get it). Shift+drag and ctrl+shift+v still use the terminal itself. Copying tries the tool for your session first (`wl-copy`, `xclip`, `xsel`), then the others, then OSC 52, and the status line names any tool that failed. Inside tmux, OSC 52 needs `set -g allow-passthrough on` (tmux 3.3+) or `set -g set-clipboard on`. The existing yank / copy-mode keys are unchanged.
 - Pane frames use `ui.borders`: `square` (the default) is `┌┐└┘`, `rounded` is the previous look. `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's full frame weight for both styles: thick is `┏┓┗┛━┃`, double is `╔╗╚╝═║`. The left and right sidebar use the same corners, without the active weight. The top or bottom header is borderless: accent key chips, dim labels, and a health hexagon on the context, with a short margin on both sides.
 - `]` / `[` switch tabs on their own (inside inputs and vim use
   `ctrl+a n` / `ctrl+a p`).
@@ -880,8 +880,10 @@ the program except `ctrl+arrows` and the prefix (`Z` or `ctrl+a z` zooms,
 (editor, pod shell, or `~` term) has turned on mouse reporting, drag,
 click and wheel go to it — vim with `mouse=a` selects text like it does
 in a normal terminal. Otherwise a drag still copies the pane interior
-(no frames or neighbouring panes), right-click pastes the clipboard, and middle-click pastes the primary selection. Dragging past the top or bottom, or
-the mouse wheel, scrolls so a longer log can be copied. The editor
+(no frames or neighbouring panes) into the clipboard (`mouse.shell_select`), `ctrl+v` or right-click pastes the clipboard, and middle-click pastes the primary selection. Dragging past the top or bottom
+scrolls a few lines at a time while you hold the button there (moving the
+mouse alone does not scroll), and so does the mouse wheel, so a longer log
+can be copied. The editor
 follows splits and resizes. When the pane is zoomed (`Z`) or is the only
 pane, it uses the whole terminal with no k2 frames. Cluster edit opens a
 pretty-printed YAML buffer in the editor and applies the object only

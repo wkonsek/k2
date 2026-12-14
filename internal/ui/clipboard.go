@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -18,15 +19,16 @@ import (
 const clipTimeout = 3 * time.Second
 
 type clipTool struct {
-	name string
-	args []string
-	env  string
+	name    string
+	args    []string
+	primary []string
+	env     string
 }
 
 var clipTools = []clipTool{
-	{name: "wl-copy", args: nil, env: "WAYLAND_DISPLAY"},
-	{name: "xclip", args: []string{"-selection", "clipboard"}, env: "DISPLAY"},
-	{name: "xsel", args: []string{"--clipboard", "--input"}, env: "DISPLAY"},
+	{name: "wl-copy", args: nil, primary: []string{"--primary"}, env: "WAYLAND_DISPLAY"},
+	{name: "xclip", args: []string{"-selection", "clipboard"}, primary: []string{"-selection", "primary"}, env: "DISPLAY"},
+	{name: "xsel", args: []string{"--clipboard", "--input"}, primary: []string{"--primary", "--input"}, env: "DISPLAY"},
 }
 
 const methodOSC52 = "osc52"
@@ -44,12 +46,27 @@ func realClipEnv() clipEnv {
 }
 
 func copyToClipboard(env clipEnv, mode, text string) (string, error) {
+	return copyTo(env, mode, text, false)
+}
+
+func copyToPrimary(env clipEnv, mode, text string) (string, error) {
+	return copyTo(env, mode, text, true)
+}
+
+func (t clipTool) argv(primary bool) []string {
+	if primary {
+		return t.primary
+	}
+	return t.args
+}
+
+func copyTo(env clipEnv, mode, text string, primary bool) (string, error) {
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	if mode == "" {
 		mode = "auto"
 	}
 	if mode == methodOSC52 {
-		return methodOSC52, sendOSC52(env, text)
+		return methodOSC52, sendOSC52(env, text, primary)
 	}
 
 	for _, t := range clipTools {
@@ -60,7 +77,7 @@ func copyToClipboard(env clipEnv, mode, text string) (string, error) {
 		if err != nil {
 			return t.name, fmt.Errorf("%s is not installed (ui.clipboard: %s)", t.name, mode)
 		}
-		if err := env.run(path, t.args, text); err != nil {
+		if err := env.run(path, t.argv(primary), text); err != nil {
 			return t.name, fmt.Errorf("%s: %w", t.name, err)
 		}
 		return t.name, nil
@@ -71,31 +88,50 @@ func copyToClipboard(env clipEnv, mode, text string) (string, error) {
 	}
 
 	var errs []string
-	for _, t := range clipTools {
-		if env.getenv(t.env) == "" {
-			continue
-		}
+	for _, t := range orderedTools(env) {
 		path, err := env.lookPath(t.name)
 		if err != nil {
 			continue
 		}
-		if err := env.run(path, t.args, text); err != nil {
+		if err := env.run(path, t.argv(primary), text); err != nil {
 			errs = append(errs, t.name+": "+err.Error())
 			continue
 		}
 		return t.name, nil
 	}
-	if err := sendOSC52(env, text); err != nil {
+	if err := sendOSC52(env, text, primary); err != nil {
 		if len(errs) > 0 {
 			return methodOSC52, fmt.Errorf("%s; OSC 52: %w", strings.Join(errs, "; "), err)
 		}
 		return methodOSC52, err
 	}
+	if len(errs) > 0 {
+		return methodOSC52, &fallbackError{tools: strings.Join(errs, "; ")}
+	}
 	return methodOSC52, nil
 }
 
-func sendOSC52(env clipEnv, text string) error {
+type fallbackError struct{ tools string }
+
+func (e *fallbackError) Error() string { return e.tools }
+
+func orderedTools(env clipEnv) []clipTool {
+	var first, rest []clipTool
+	for _, t := range clipTools {
+		if env.getenv(t.env) != "" {
+			first = append(first, t)
+		} else {
+			rest = append(rest, t)
+		}
+	}
+	return append(first, rest...)
+}
+
+func sendOSC52(env clipEnv, text string, primary bool) error {
 	seq := osc52(text)
+	if primary {
+		seq = osc52Target("p", text)
+	}
 	if env.getenv("TMUX") != "" {
 		seq = tmuxPassthrough(seq)
 	}
@@ -103,7 +139,11 @@ func sendOSC52(env clipEnv, text string) error {
 }
 
 func osc52(text string) string {
-	return "\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + "\a"
+	return osc52Target("c", text)
+}
+
+func osc52Target(target, text string) string {
+	return "\x1b]52;" + target + ";" + base64.StdEncoding.EncodeToString([]byte(text)) + "\a"
 }
 
 func tmuxPassthrough(seq string) string {
@@ -121,6 +161,7 @@ func runClipTool(path string, args []string, stdin string) error {
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Stdout = nil
 	cmd.Stderr = errFile
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -155,6 +196,21 @@ var pasteTools = []pasteTool{
 	{copyName: "wl-copy", paste: "wl-paste", clipArgs: nil, primArgs: []string{"--primary"}, env: "WAYLAND_DISPLAY"},
 	{copyName: "xclip", paste: "xclip", clipArgs: []string{"-selection", "clipboard", "-out"}, primArgs: []string{"-selection", "primary", "-out"}, env: "DISPLAY"},
 	{copyName: "xsel", paste: "xsel", clipArgs: []string{"--clipboard", "--output"}, primArgs: []string{"--primary", "--output"}, env: "DISPLAY"},
+}
+
+func orderedPasteTools(env clipEnv, mode string) []pasteTool {
+	if mode != "auto" {
+		return pasteTools
+	}
+	var first, rest []pasteTool
+	for _, t := range pasteTools {
+		if env.getenv(t.env) != "" {
+			first = append(first, t)
+		} else {
+			rest = append(rest, t)
+		}
+	}
+	return append(first, rest...)
 }
 
 func readClipTool(path string, args []string) (string, error) {
@@ -222,11 +278,8 @@ func readPasteTools(env clipEnv, mode, sel string) (text, method string, err err
 func readPasteSel(env clipEnv, mode, sel string) (string, string, error) {
 	var last string
 	var errs []string
-	for _, t := range pasteTools {
+	for _, t := range orderedPasteTools(env, mode) {
 		if mode != "auto" && t.copyName != mode {
-			continue
-		}
-		if mode == "auto" && env.getenv(t.env) == "" {
 			continue
 		}
 		path, err := env.lookPath(t.paste)
@@ -282,6 +335,16 @@ func (m model) pasteToTerm(sel string) tea.Cmd {
 		text, method, err := readClipboard(mode, sel)
 		return termPasteMsg{t: term, text: text, method: method, sel: sel, err: err}
 	}
+}
+
+func (m model) shellPasteKey(key string) bool {
+	if m.ed == nil || !m.ed.live() || m.ed.done || m.ed.kind != "shell" || m.ed.t == nil || m.ed.t.AltScreen() {
+		return false
+	}
+	if m.paneMoveKey(key) || m.cfg.Keys.Fullscreen.Has(key) || m.cfg.Keys.ViewBack.Has(key) {
+		return false
+	}
+	return m.cfg.Keys.ShellPaste.Has(key)
 }
 
 func (m model) applyTermPaste(msg termPasteMsg) (model, tea.Cmd) {
@@ -348,7 +411,40 @@ type clipDoneMsg struct {
 	err    error
 }
 
+var primaryRun = func(mode, text string) (string, error) {
+	return copyToPrimary(realClipEnv(), mode, text)
+}
+
 func (m model) copyCmd(text string) tea.Cmd { return m.copyCmdAs(text, text) }
+
+func (m model) copySelectionTo(text, label, target string) tea.Cmd {
+	mode := m.cfg.UI.Clipboard
+	return func() tea.Msg {
+		var methods []string
+		var errs []error
+		if target == "clipboard" || target == "both" {
+			if method, err := clipboardRun(mode, text); err != nil {
+				errs = append(errs, err)
+			} else {
+				methods = append(methods, method)
+			}
+		}
+		if target == "primary" || target == "both" {
+			if method, err := primaryRun(mode, text); err != nil {
+				errs = append(errs, err)
+			} else {
+				methods = append(methods, method)
+			}
+		}
+		if len(methods) == 0 {
+			if len(errs) == 0 {
+				return nil
+			}
+			return clipDoneMsg{text: label, method: methodOSC52, err: errs[0]}
+		}
+		return clipDoneMsg{text: label, method: methods[0]}
+	}
+}
 
 func (m model) copyCmdAs(text, label string) tea.Cmd {
 	mode := m.cfg.UI.Clipboard
@@ -359,7 +455,11 @@ func (m model) copyCmdAs(text, label string) tea.Cmd {
 }
 
 func (m model) applyClip(msg clipDoneMsg) (model, tea.Cmd) {
+	var fb *fallbackError
 	switch {
+	case errors.As(msg.err, &fb):
+		m.status = "copied " + msg.text + " via OSC 52 after " + fb.tools + " (terminal must support OSC 52)"
+		return m, m.notify(toneWarn, "copied "+msg.text+" via OSC 52 after "+fb.tools)
 	case msg.err != nil:
 		m.status = "copy failed: " + m.errLineGlobal(msg.err)
 		return m, m.notify(toneErr, m.status)

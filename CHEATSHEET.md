@@ -79,7 +79,7 @@ description. Keys and behavior are unchanged.
 
 After `ctrl+a` plus an arrow, more arrows within 1 s keep moving (tmux
 style, each press renews the window); any other key ends it and works as
-usual. The sidebar is never focused. A click on a pane focuses it (`mouse.focus_on_click`, default on). Mouse reporting is on from start and after an external editor or shell. The click that changes focus does not also run a row action. Drag across text in any pane (tables, describe, YAML, logs, kustomize, pulse, the pod shell) to highlight the pane interior and copy it on release; a click without a drag still focuses or selects the row in a list. Yank and copy mode are unchanged.
+usual. The sidebar is never focused. A click on a pane focuses it (`mouse.focus_on_click`, default on). Mouse reporting is on from start and after an external editor or shell. The click that changes focus does not also run a row action. Drag across text in any pane (tables, describe, YAML, logs, kustomize, pulse, the pod shell) to highlight the pane interior and copy it on release (in the pod shell `mouse.shell_select` picks `clipboard`, the default, `primary` for middle-click paste, `both` or `off`); a click without a drag still focuses or selects the row in a list. Yank and copy mode are unchanged.
 
 Pane frames follow `ui.borders` (`square` by default, `┌┐└┘`; `rounded` is the previous look). `ui.active_border` (`thick` by default, or `normal` or `double`) sets the focused pane's full frame weight for both styles: thick is `┏┓┗┛━┃`, double is `╔╗╚╝═║`. The left and right sidebar use the same corners, without the active weight. When the current tab has two or more panes, a short fading streak of ■ (the forwards-list mark) after the title on the top of each pane's frame marks the context (`ui.context_strips`, on by default), even if they share a context: the same context shares a color, taken from the active theme's palette, and the context name in the title uses that color. The context name beside the logo in the sidebar uses the focused pane's streak color too, except a production or unreachable context keeps its warning color. A single pane has no streak. `ui.context_strip_shimmer` (on by default) runs a highlight along the focused pane's streak, looping without a pause.
 
@@ -208,6 +208,7 @@ On roles, clusterroles, rolebindings and clusterrolebindings, `enter` opens a ru
 | `F` | `keys.port_forward` | port-forward. `ctrl+f` still works; the pods legend shows `F` |
 | `S` | `keys.scale` | scale the deployment or statefulset that owns this pod |
 | `s` | `keys.shell` | shell in the pod, inside the pane (bash, else sh) |
+| `ctrl+v` | `keys.shell_paste` | in the pod shell or `~` term: paste the clipboard (not in full-screen programs). `[]` turns it off so the shell gets ctrl+v |
 | `ctrl+d` | `keys.delete` | delete the pod (asks in a red popup), also with other panes or tabs open |
 | `O` | `keys.jump_owner` | jump to the controller owner (a pod's ReplicaSet walks up to its Deployment; a Job to its CronJob; StatefulSet, DaemonSet and Job owners too). Opens that list with the owner selected; esc goes back. A toast if there is no owner |
 | `u` | `keys.sanitize` | delete finished or evicted pods (Succeeded, Failed, Evicted, Completed, ContainerStatusUnknown, …) in the current namespace or all namespaces, honoring the filter. Red confirm lists the count and names; blocked in read-only. Progress and the result show in the status line |
@@ -672,7 +673,7 @@ the jump keys.
 
 The editor stays in the pane when the screen is split. `editor.command` picks it (`vi` by default; `nvim -u NONE` is fine). If that binary is missing, k2 tries `vim`, then `nano`, and says so on the status line. When the pane is zoomed (`Z`) or is the only pane, it uses the full terminal with no k2 frames. `ui.editor_inline: false` always opens it as a fullscreen process.
 
-If the program in the pane (editor, pod shell, or `~` term) has turned on mouse reporting, drag, click and wheel go to it — vim with `mouse=a` selects text like it does in a normal terminal. Otherwise a drag still copies the pane interior (no frames), right-click pastes the clipboard, and middle-click pastes the primary selection. Dragging past the top or bottom (or the mouse wheel) scrolls and keeps that selection.
+If the program in the pane (editor, pod shell, or `~` term) has turned on mouse reporting, drag, click and wheel go to it — vim with `mouse=a` selects text like it does in a normal terminal. Otherwise a drag still copies the pane interior (no frames) to the clipboard (`mouse.shell_select`), `ctrl+v` or right-click pastes the clipboard, and middle-click pastes the primary selection. Dragging past the top or bottom (or the mouse wheel) scrolls and keeps that selection.
 
 
 | Key | Config | What it does |

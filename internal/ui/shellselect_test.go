@@ -2,9 +2,12 @@ package ui
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -147,9 +150,15 @@ func TestShellDragPastEdgeScrollsSelection(t *testing.T) {
 		t.Fatal("press did not start a drag")
 	}
 	anchor := h.m.ed.ay
-	h.send(tea.MouseMsg{X: ox, Y: oy - 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
-	if h.m.ed.scroll == 0 {
-		t.Fatal("drag past the top did not scroll")
+	for i := 0; i < 60; i++ {
+		h.send(tea.MouseMsg{X: ox, Y: oy - 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	}
+	if h.m.ed.scroll != 0 {
+		t.Fatalf("mouse motion alone scrolled to %d", h.m.ed.scroll)
+	}
+	h.send(shellDragTickMsg{n: h.m.ed.dragN})
+	if h.m.ed.scroll < 1 || h.m.ed.scroll > 3 {
+		t.Fatalf("one tick scrolled %d lines", h.m.ed.scroll)
 	}
 	for i := 0; i < 40; i++ {
 		if h.m.ed.scroll >= 70 {
@@ -193,5 +202,344 @@ func TestShellWheelDuringDragScrollsSelection(t *testing.T) {
 	h.pump(func() bool { return strings.HasPrefix(h.m.status, "copied") }, "copy")
 	if !strings.Contains(got, "line-80") || !strings.Contains(got, "line-50") {
 		t.Fatalf("wheel drag copied:\n%s", got)
+	}
+}
+
+func drainMsgs(h *edHarness) {
+	deadline := time.After(150 * time.Millisecond)
+	for {
+		select {
+		case msg := <-h.msgs:
+			h.send(msg)
+		case <-deadline:
+			return
+		}
+	}
+}
+
+func dragSelect(t *testing.T, h *edHarness, x0, y0, x1, y1 int) {
+	t.Helper()
+	h.m.status = ""
+	h.send(tea.MouseMsg{X: x0, Y: y0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	h.send(tea.MouseMsg{X: x1, Y: y1, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	h.send(tea.MouseMsg{X: x1, Y: y1, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+}
+
+func TestShellSelectTargets(t *testing.T) {
+	for _, tc := range []struct {
+		target             string
+		wantClip, wantPrim bool
+		wantStatus         string
+	}{
+		{"both", true, true, "copied selection to primary and clipboard"},
+		{"primary", false, true, "copied selection to primary"},
+		{"clipboard", true, false, "copied selection (test)"},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			h := startSelectShell(t, func(m *model) { m.cfg.Mouse.ShellSelect = tc.target })
+			var clip, prim []string
+			oldC, oldP := clipboardRun, primaryRun
+			t.Cleanup(func() { clipboardRun, primaryRun = oldC, oldP })
+			clipboardRun = func(mode, text string) (string, error) { clip = append(clip, text); return "test", nil }
+			primaryRun = func(mode, text string) (string, error) { prim = append(prim, text); return "test", nil }
+			x, y := findViewCell(t, h.m.View(), "HELLO-SEL")
+			dragSelect(t, h, x, y, x+8, y)
+			h.pump(func() bool { return strings.HasPrefix(h.m.status, "copied") }, "copy")
+			if tc.wantClip != (len(clip) == 1 && clip[0] == "HELLO-SEL") || (!tc.wantClip && len(clip) != 0) {
+				t.Fatalf("clipboard calls %q", clip)
+			}
+			if tc.wantPrim != (len(prim) == 1 && prim[0] == "HELLO-SEL") || (!tc.wantPrim && len(prim) != 0) {
+				t.Fatalf("primary calls %q", prim)
+			}
+			if !strings.HasPrefix(h.m.status, tc.wantStatus) {
+				t.Fatalf("status %q", h.m.status)
+			}
+		})
+	}
+}
+
+func TestShellSelectOffDoesNotCopy(t *testing.T) {
+	h := startSelectShell(t, func(m *model) { m.cfg.Mouse.ShellSelect = "off" })
+	calls := 0
+	oldC, oldP := clipboardRun, primaryRun
+	t.Cleanup(func() { clipboardRun, primaryRun = oldC, oldP })
+	clipboardRun = func(string, string) (string, error) { calls++; return "test", nil }
+	primaryRun = func(string, string) (string, error) { calls++; return "test", nil }
+	x, y := findViewCell(t, h.m.View(), "HELLO-SEL")
+	dragSelect(t, h, x, y, x+8, y)
+	drainMsgs(h)
+	if calls != 0 || h.m.ed.drag || h.m.ed.mark || strings.HasPrefix(h.m.status, "copied") {
+		t.Fatalf("off still copied: calls %d drag %v mark %v status %q", calls, h.m.ed.drag, h.m.ed.mark, h.m.status)
+	}
+}
+
+func TestShellSelectClickWithoutDragDoesNotCopy(t *testing.T) {
+	h := startSelectShell(t, nil)
+	calls := 0
+	oldC, oldP := clipboardRun, primaryRun
+	t.Cleanup(func() { clipboardRun, primaryRun = oldC, oldP })
+	clipboardRun = func(string, string) (string, error) { calls++; return "test", nil }
+	primaryRun = func(string, string) (string, error) { calls++; return "test", nil }
+	x, y := findViewCell(t, h.m.View(), "HELLO-SEL")
+	h.send(tea.MouseMsg{X: x + 2, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	h.send(tea.MouseMsg{X: x + 2, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	drainMsgs(h)
+	if calls != 0 || h.m.ed.drag || h.m.ed.mark {
+		t.Fatalf("click copied: calls %d drag %v mark %v", calls, h.m.ed.drag, h.m.ed.mark)
+	}
+}
+
+func TestShellSelectMiddleClickStillPastesPrimary(t *testing.T) {
+	h := startSelectShell(t, nil)
+	old := readClipboard
+	t.Cleanup(func() { readClipboard = old })
+	var sel string
+	readClipboard = func(mode, s string) (string, string, error) { sel = s; return "x", "wl-paste", nil }
+	ox, oy, _, _ := h.m.termOrigin()
+	_, cmd := h.m.handleMouse(tea.MouseMsg{X: ox + 1, Y: oy + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonMiddle})
+	if cmd == nil {
+		t.Fatal("middle-click did not paste")
+	}
+	_ = cmd()
+	if sel != "primary" {
+		t.Fatalf("pasted from %q", sel)
+	}
+}
+
+func TestShellSelectLeavesMouseAppsAlone(t *testing.T) {
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+	script := "stty raw -echo; printf '\\033[?1000h\\033[?1002h\\033[?1006h'; echo >" + ready + "; dd bs=1 count=18 2>/dev/null >" + out
+	m := newTestModel(t, testEnv(t), nil)
+	h := newEdHarness(t, m)
+	next, cmd := h.m.runEditor("shell", "shell pod", "pod", "", func() *exec.Cmd { return exec.Command("sh", "-c", script) }, nil)
+	h.m = next.(model)
+	h.run(cmd)
+	if !h.m.ed.live() {
+		t.Fatalf("no shell: %s", h.m.status)
+	}
+	h.pump(func() bool {
+		_, err := os.Stat(ready)
+		return err == nil && h.m.ed.t.MouseOn()
+	}, "mouse mode")
+	calls := 0
+	oldC, oldP := clipboardRun, primaryRun
+	t.Cleanup(func() { clipboardRun, primaryRun = oldC, oldP })
+	clipboardRun = func(string, string) (string, error) { calls++; return "test", nil }
+	primaryRun = func(string, string) (string, error) { calls++; return "test", nil }
+	ox, oy, _, _ := h.m.termOrigin()
+	h.send(tea.MouseMsg{X: ox + 1, Y: oy + 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	h.send(tea.MouseMsg{X: ox + 6, Y: oy + 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	h.pump(func() bool { return !h.m.ed.live() || h.m.ed.t.Exited() }, "program to read the mouse")
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "\x1b[<0;2;2M\x1b[<0;7;2m" {
+		t.Fatalf("forwarded %q", got)
+	}
+	if calls != 0 {
+		t.Fatalf("selection ran under a mouse app: calls %d", calls)
+	}
+}
+
+func startScriptShell(t *testing.T, tweak func(*model), script string) *edHarness {
+	t.Helper()
+	m := newTestModel(t, testEnv(t), nil)
+	if tweak != nil {
+		tweak(&m)
+	}
+	h := newEdHarness(t, m)
+	next, cmd := h.m.runEditor("shell", "shell pod", "pod", "", func() *exec.Cmd { return exec.Command("sh", "-c", script) }, nil)
+	h.m = next.(model)
+	h.run(cmd)
+	if !h.m.ed.live() {
+		t.Fatalf("no shell: %s", h.m.status)
+	}
+	return h
+}
+
+func waitFile(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("%s never appeared", path)
+}
+
+func stubClipboardRead(t *testing.T, text string) *[]string {
+	t.Helper()
+	var sels []string
+	old := readClipboard
+	t.Cleanup(func() { readClipboard = old })
+	readClipboard = func(mode, sel string) (string, string, error) {
+		sels = append(sels, sel)
+		return text, "wl-paste", nil
+	}
+	return &sels
+}
+
+func TestCtrlVPastesClipboardIntoShell(t *testing.T) {
+	for _, tc := range []struct {
+		name, prelude, want string
+		count               int
+	}{
+		{"plain", "", "line one\nline two", 17},
+		{"bracketed", `printf '\033[?2004h';`, "\x1b[200~line one\nline two\x1b[201~", 17 + 12},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+			script := "stty raw -echo; " + tc.prelude + " echo >" + ready + "; dd bs=1 count=" + strconv.Itoa(tc.count) + " 2>/dev/null >" + out
+			h := startScriptShell(t, nil, script)
+			waitFile(t, ready)
+			sels := stubClipboardRead(t, "line one\nline two")
+			h.send(key(t, "ctrl+v"))
+			h.pump(func() bool { return !h.m.ed.live() || h.m.ed.t.Exited() }, "shell to read the paste")
+			got, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.want {
+				t.Fatalf("shell got %q, want %q", got, tc.want)
+			}
+			if len(*sels) != 1 || (*sels)[0] != "clipboard" {
+				t.Fatalf("read selections %q", *sels)
+			}
+		})
+	}
+}
+
+func TestCtrlVReachesShellWhenPasteKeyIsOff(t *testing.T) {
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+	script := "stty raw -echo; echo >" + ready + "; dd bs=1 count=1 2>/dev/null >" + out
+	h := startScriptShell(t, func(m *model) { m.cfg.Keys.ShellPaste = nil }, script)
+	waitFile(t, ready)
+	sels := stubClipboardRead(t, "nope")
+	h.send(key(t, "ctrl+v"))
+	h.pump(func() bool { return !h.m.ed.live() || h.m.ed.t.Exited() }, "shell to read ctrl+v")
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "\x16" || len(*sels) != 0 {
+		t.Fatalf("shell got %q, clipboard reads %q", got, *sels)
+	}
+}
+
+func TestShellPasteKeyIsConfigurable(t *testing.T) {
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+	script := "stty raw -echo; echo >" + ready + "; dd bs=1 count=2 2>/dev/null >" + out
+	h := startScriptShell(t, func(m *model) { m.cfg.Keys.ShellPaste = []string{"alt+p"} }, script)
+	waitFile(t, ready)
+	stubClipboardRead(t, "hi")
+	h.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}, Alt: true})
+	h.pump(func() bool { return !h.m.ed.live() || h.m.ed.t.Exited() }, "shell to read the paste")
+	got, _ := os.ReadFile(out)
+	if string(got) != "hi" {
+		t.Fatalf("shell got %q", got)
+	}
+}
+
+func TestCtrlVInFullScreenAppIsLeftAlone(t *testing.T) {
+	dir := t.TempDir()
+	out, ready := filepath.Join(dir, "in"), filepath.Join(dir, "ready")
+	script := "stty raw -echo; printf '\\033[?1049h'; echo >" + ready + "; dd bs=1 count=1 2>/dev/null >" + out
+	h := startScriptShell(t, nil, script)
+	waitFile(t, ready)
+	h.pump(func() bool { return h.m.ed.t.AltScreen() }, "alt screen")
+	sels := stubClipboardRead(t, "nope")
+	h.send(key(t, "ctrl+v"))
+	h.pump(func() bool { return !h.m.ed.live() || h.m.ed.t.Exited() }, "program to read ctrl+v")
+	got, _ := os.ReadFile(out)
+	if string(got) != "\x16" || len(*sels) != 0 {
+		t.Fatalf("program got %q, clipboard reads %q", got, *sels)
+	}
+}
+
+func TestShellSelectDefaultsToClipboard(t *testing.T) {
+	h := startSelectShell(t, nil)
+	var clip, prim []string
+	oldC, oldP := clipboardRun, primaryRun
+	t.Cleanup(func() { clipboardRun, primaryRun = oldC, oldP })
+	clipboardRun = func(mode, text string) (string, error) { clip = append(clip, text); return "test", nil }
+	primaryRun = func(mode, text string) (string, error) { prim = append(prim, text); return "test", nil }
+	x, y := findViewCell(t, h.m.View(), "HELLO-SEL")
+	dragSelect(t, h, x, y, x+8, y)
+	h.pump(func() bool { return strings.HasPrefix(h.m.status, "copied") }, "copy")
+	if len(clip) != 1 || clip[0] != "HELLO-SEL" || len(prim) != 0 {
+		t.Fatalf("clipboard %q primary %q", clip, prim)
+	}
+}
+
+func TestShellDragBelowPaneDoesNotJump(t *testing.T) {
+	h := startLogShell(t)
+	ox, oy, _, ph := h.m.shellOrigin()
+	h.send(tea.MouseMsg{X: ox, Y: oy, Button: tea.MouseButtonWheelUp})
+	h.send(tea.MouseMsg{X: ox, Y: oy, Button: tea.MouseButtonWheelUp})
+	h.send(tea.MouseMsg{X: ox, Y: oy, Button: tea.MouseButtonWheelUp})
+	if h.m.ed.scroll == 0 {
+		t.Fatal("wheel did not scroll back")
+	}
+	start := h.m.ed.scroll
+	h.send(tea.MouseMsg{X: ox + 2, Y: oy + 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	anchor := h.m.ed.ay
+	for i := 0; i < 80; i++ {
+		h.send(tea.MouseMsg{X: ox + 2, Y: oy + ph + 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	}
+	if h.m.ed.scroll != start {
+		t.Fatalf("motion below the pane moved the view from %d to %d", start, h.m.ed.scroll)
+	}
+	if !h.m.ed.drag || !h.m.ed.mark || h.m.ed.ay != anchor {
+		t.Fatalf("drag lost: drag %v mark %v anchor %d->%d", h.m.ed.drag, h.m.ed.mark, anchor, h.m.ed.ay)
+	}
+	if want := h.m.ed.t.DocRow(h.m.ed.scroll, ph-1); h.m.ed.by != want {
+		t.Fatalf("end row %d, want last visible row %d", h.m.ed.by, want)
+	}
+	before := h.m.ed.scroll
+	h.send(shellDragTickMsg{n: h.m.ed.dragN})
+	if d := before - h.m.ed.scroll; d < 1 || d > 3 {
+		t.Fatalf("one tick moved %d lines", d)
+	}
+	if !h.m.ed.mark || !h.m.ed.drag {
+		t.Fatal("highlight dropped while auto-scrolling")
+	}
+	var got string
+	old := clipboardRun
+	t.Cleanup(func() { clipboardRun = old })
+	clipboardRun = func(mode, text string) (string, error) { got = text; return "test", nil }
+	h.send(tea.MouseMsg{X: ox + 2, Y: oy + ph + 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	h.pump(func() bool { return strings.HasPrefix(h.m.status, "copied") }, "copy")
+	if n := strings.Count(got, "\n") + 1; n > ph+4 {
+		t.Fatalf("copied %d lines after a drag of about %d rows:\n%s", n, ph, got)
+	}
+}
+
+func TestTableDragBelowPaneDoesNotScrollOnMotion(t *testing.T) {
+	f := describeCluster()
+	m := newTestModel(t, testEnv(t), f)
+	m.kubeconfig, m.context, m.namespace = "/kc", "kind-dev", "shop"
+	n, c := m.openPods()
+	m = settle(t, n.(model), c)
+	m = resize(t, m, 140, 40)
+	x, y := findViewCell(t, m.View(), "web-1")
+	next, _ := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = next.(model)
+	idx := m.listPageStart() + m.content.Index()
+	for i := 0; i < 80; i++ {
+		next, _ = m.Update(tea.MouseMsg{X: x, Y: m.height + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+		m = next.(model)
+	}
+	if got := m.listPageStart() + m.content.Index(); got != idx {
+		t.Fatalf("motion alone moved the cursor from %d to %d", idx, got)
+	}
+	if !m.sel.drag {
+		t.Fatal("drag lost")
 	}
 }

@@ -81,6 +81,7 @@ type Keys struct {
 	LogMark                                                      Binding
 	CopySelect, CopyYank, CopyAll                                Binding
 	Shell                                                        Binding
+	ShellPaste                                                   Binding
 	Previous                                                     Binding
 	Log30                                                        Binding
 	Log60                                                        Binding
@@ -193,7 +194,7 @@ func DefaultKeys() Keys {
 		Delete: Binding{"ctrl+d"}, KustomizeDelete: Binding{"ctrl+d"}, Apply: Binding{"A"}, Diff: Binding{"D"},
 		DeleteAll: Binding{"D"}, PfRestart: Binding{"r"}, PfAuto: Binding{"a"}, Scan: Binding{"s"}, Vim: Binding{"v"}, Wrap: Binding{"w"},
 		CopyMode: Binding{"y"}, LogMark: Binding{"m"}, CopySelect: Binding{"v"}, CopyYank: Binding{"y"}, CopyAll: Binding{"Y"},
-		Shell: Binding{"s"}, Previous: Binding{"p"}, Log30: Binding{"1"}, Log60: Binding{"2"}, Scale: Binding{"S"}, SetImage: Binding{"i"}, Restart: Binding{"r"}, Trigger: Binding{"t"},
+		Shell: Binding{"s"}, ShellPaste: Binding{"ctrl+v"}, Previous: Binding{"p"}, Log30: Binding{"1"}, Log60: Binding{"2"}, Scale: Binding{"S"}, SetImage: Binding{"i"}, Restart: Binding{"r"}, Trigger: Binding{"t"},
 		Label: Binding{"L"}, Annotate: Binding{"A"}, CopyName: Binding{"w"}, CopyRef: Binding{"W"}, CopySecret: Binding{"T"},
 		Seal: Binding{"I"}, SealSave: Binding{"s"},
 		SortNext: Binding{">"}, SortPrev: Binding{"<"}, SortReverse: Binding{"="}, Approve: Binding{"a"}, KustomizePath: Binding{"p"},
@@ -269,6 +270,7 @@ var keyFields = []keyField{
 	{"copy_yank", func(k *Keys) *Binding { return &k.CopyYank }},
 	{"copy_all", func(k *Keys) *Binding { return &k.CopyAll }},
 	{"shell", func(k *Keys) *Binding { return &k.Shell }},
+	{"shell_paste", func(k *Keys) *Binding { return &k.ShellPaste }},
 	{"previous", func(k *Keys) *Binding { return &k.Previous }},
 	{"log_30m", func(k *Keys) *Binding { return &k.Log30 }},
 	{"log_60m", func(k *Keys) *Binding { return &k.Log60 }},
@@ -431,7 +433,7 @@ func ValidPrefix(key string) string {
 	return key + " is needed by the screens"
 }
 
-var optionalKeys = map[string]bool{"prev_pane": true, "home": true}
+var optionalKeys = map[string]bool{"prev_pane": true, "home": true, "shell_paste": true}
 
 var OldPaneKeys = map[string]Binding{
 	"split_right": {"ctrl+v"}, "split_down": {"ctrl+n"}, "next_pane": {"O"}, "prev_pane": nil,
@@ -523,7 +525,7 @@ var formSharedKeys = map[string]bool{
 
 func conflict(k *Keys, name, key string, after bool) string {
 	for _, f := range keyFields {
-		if f.name == name {
+		if f.name == name || name == "shell_paste" || f.name == "shell_paste" {
 			continue
 		}
 		direct, afterKeys := uses(k, f.name)
