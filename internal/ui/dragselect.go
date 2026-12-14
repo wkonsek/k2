@@ -354,17 +354,26 @@ func (m model) paintSel(body string, w, h int) string {
 	lines := strings.Split(padBlock(body, w, h), "\n")
 	x0, y0, x1, y1 := m.sel.ordered()
 	st := dragSelStyle()
+	logRows, logFrom := m.logSelRows(w)
 	for y := range lines {
 		if y < y0 || y > y1 {
 			continue
 		}
 		plain := padPlain(ansi.Strip(lines[y]), w)
 		start, end := 0, visWidth(plain)
-		if y == y0 {
-			start = x0
-		}
-		if y == y1 {
-			end = x1 + 1
+		if logRows != nil {
+			if !logRows[y] {
+				continue
+			}
+			start = logFrom
+			end = len(strings.TrimRight(plain, " "))
+		} else {
+			if y == y0 {
+				start = x0
+			}
+			if y == y1 {
+				end = x1 + 1
+			}
 		}
 		left := visSlice(plain, 0, start)
 		mid := visSlice(plain, start, end)
@@ -412,6 +421,27 @@ func runeWidth(r rune) int {
 		return 1
 	}
 	return w
+}
+
+func (m model) logSelView() bool {
+	return m.sel.pane == m.logID && (m.stage == "logs" || m.stage == "mlogs") && m.ed == nil
+}
+
+func (m model) logSelRows(w int) (map[int]bool, int) {
+	if !m.logSelView() {
+		return nil, 0
+	}
+	lines := m.visualLines(w)
+	top := m.shownTop(lines, m.textRows())
+	_, y0, _, y1 := m.sel.ordered()
+	rows := map[int]bool{}
+	for y := y0; y <= y1; y++ {
+		i := top + y - 1
+		if y >= 1 && i >= 0 && i < len(lines) && lines[i].num != logMarkNum {
+			rows[y] = true
+		}
+	}
+	return rows, logGutter(m.logicalLines(w)) + 1
 }
 
 func (m model) selLogText() (string, bool) {
