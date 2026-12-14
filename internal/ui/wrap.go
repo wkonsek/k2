@@ -462,12 +462,20 @@ func (m model) buildVisualFrom(logical []string, innerW int) []vline {
 		if !m.wrapsLine(raw) {
 			if m.stage == "mlogs" {
 				line = m.colorMlog(raw)
+				if h := m.highlightLogMatches(raw); h != raw {
+					line = h
+				}
 			}
 			out = append(out, vline{text: line, num: i})
 			continue
 		}
-		parts := wrapLine(line, width)
 		if m.stage == "mlogs" {
+			if h := m.highlightLogMatches(raw); h != raw {
+				line = h
+			}
+		}
+		parts := wrapLine(line, width)
+		if m.stage == "mlogs" && line == raw {
 			m.paintMlogRow(raw, parts)
 		}
 		for j, row := range parts {

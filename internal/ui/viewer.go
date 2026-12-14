@@ -741,7 +741,7 @@ func (m *model) toggleMlogMark() {
 			idx = v.bufferIndex(vis[end].num)
 		}
 	}
-	if idx < 0 {
+	if idx == -1 {
 		m.status = "nothing to mark"
 		return
 	}
@@ -891,6 +891,12 @@ func (m *model) flushPending() {
 		next.lines = append(v.lines[:len(v.lines):len(v.lines)], v.pend...)
 		next.pend, next.fresh = nil, 0
 		if over := ringDropN(len(next.lines), m.cfg.Logs.MultiMaxLines); over > 0 {
+			if limit := m.cfg.Logs.MultiMaxLines; next.filter != "" {
+				next.held = append(append([]kube.LogLine(nil), v.held...), matchingLines(next.lines[:over], &next)...)
+				if extra := len(next.held) - limit; extra > 0 {
+					next.held = next.held[extra:]
+				}
+			}
 			next.lines = next.lines[over:]
 			next.dropped += over
 			next.marks = shiftMarks(next.marks, over)

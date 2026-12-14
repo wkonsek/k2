@@ -162,6 +162,10 @@ type UI struct {
 	ShellKeepMax  int
 	ShellBareZoom bool
 
+	LogHighlight bool
+
+	LogBackClearsFilter bool
+
 	ErrorTTL time.Duration
 
 	Background string
@@ -237,7 +241,7 @@ func Default() Config {
 		Editor:        Editor{Command: "vi", OpenFolder: "code"},
 		SealedSecrets: SealedSecrets{Scope: "cluster-wide"},
 		PortForward:   PortForward{AutoRestart: false, RestartBackoff: 1, MaxRestarts: 10, HealthEvery: 5},
-		UI:            UI{Logo: "wordmark", LogoTitleColor: "context", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "bottom", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true, ShellKeep: true, ShellKeepMax: 6, ContextStrips: true, ContextStripShimmer: true, ErrorTTL: 24 * time.Hour},
+		UI:            UI{Logo: "wordmark", LogoTitleColor: "context", LogoTwinkle: true, SidebarWidth: 28, SidebarNarrowWidth: 22, SidebarPosition: "bottom", RefreshEvery: 3, WatchEvery: 2, ForwardDockRows: 12, Animations: true, Toasts: true, ToastSeconds: 3, Tabbar: "auto", EditorInline: true, ActiveBorder: "thick", Borders: "square", Background: "transparent", ClusterInfo: true, PodMetrics: true, MetricsEvery: 15, MetricsBars: true, MetricsWarn: 70, MetricsCrit: 90, TokenBar: true, TokenWarn: 25, TokenCrit: 10, KubeconfigPane: true, KubeconfigLive: true, KubeconfigTTL: 60, Clipboard: "auto", Wrap: false, CopyModeHint: true, ForwardScroll: true, ShellKeep: true, ShellKeepMax: 6, LogHighlight: true, LogBackClearsFilter: true, ContextStrips: true, ContextStripShimmer: true, ErrorTTL: 24 * time.Hour},
 		Mouse:         Mouse{FocusOnClick: true, ShellSelect: "clipboard"},
 		Keys:          DefaultKeys(),
 	}
@@ -1003,7 +1007,7 @@ func (p *parser) uiSection(n *yaml.Node, ui *UI, themes *[]ContextTheme) {
 		"watch_every":          &ui.WatchEvery,
 		"forward_dock_rows":    &ui.ForwardDockRows,
 	}
-	bools := map[string]*bool{"animations": &ui.Animations, "toasts": &ui.Toasts, "editor_inline": &ui.EditorInline, "dim_inactive": &ui.DimInactive, "context_strips": &ui.ContextStrips, "context_strip_shimmer": &ui.ContextStripShimmer, "cluster_info": &ui.ClusterInfo, "pod_metrics": &ui.PodMetrics, "wrap": &ui.Wrap, "metrics_bars": &ui.MetricsBars, "copy_mode_hint": &ui.CopyModeHint, "token_bar": &ui.TokenBar, "kubeconfig_pane": &ui.KubeconfigPane, "kubeconfig_live": &ui.KubeconfigLive, "forward_scroll": &ui.ForwardScroll, "logo_twinkle": &ui.LogoTwinkle, "shell_keep": &ui.ShellKeep, "shell_bare_zoom": &ui.ShellBareZoom}
+	bools := map[string]*bool{"animations": &ui.Animations, "toasts": &ui.Toasts, "editor_inline": &ui.EditorInline, "dim_inactive": &ui.DimInactive, "context_strips": &ui.ContextStrips, "context_strip_shimmer": &ui.ContextStripShimmer, "cluster_info": &ui.ClusterInfo, "pod_metrics": &ui.PodMetrics, "wrap": &ui.Wrap, "metrics_bars": &ui.MetricsBars, "copy_mode_hint": &ui.CopyModeHint, "token_bar": &ui.TokenBar, "kubeconfig_pane": &ui.KubeconfigPane, "kubeconfig_live": &ui.KubeconfigLive, "forward_scroll": &ui.ForwardScroll, "logo_twinkle": &ui.LogoTwinkle, "shell_keep": &ui.ShellKeep, "shell_bare_zoom": &ui.ShellBareZoom, "log_highlight": &ui.LogHighlight, "log_back_clears_filter": &ui.LogBackClearsFilter}
 	def := ui.MetricsWarn
 	defCrit := ui.MetricsCrit
 	defer func() {
@@ -1116,7 +1120,7 @@ func (p *parser) uiSection(n *yaml.Node, ui *UI, themes *[]ContextTheme) {
 		case bools[k] != nil:
 			p.boolean("ui."+k, v, bools[k])
 		default:
-			names := append(sortedKeys(ints), "active_border", "animations", "background", "borders", "clipboard", "cluster_info", "context_strip_shimmer", "context_strips", "context_themes", "copy_mode_hint", "dim_inactive", "editor_inline", "error_ttl", "kubeconfig_live", "kubeconfig_pane", "kubeconfig_ttl", "logo", "logo_title_color", "logo_twinkle", "metrics_bars", "metrics_crit", "metrics_every", "metrics_warn", "pod_metrics", "sidebar_position", "tabbar", "toast_seconds", "toasts", "token_bar", "token_crit", "token_warn", "wrap", "forward_scroll", "shell_keep", "shell_keep_max", "shell_bare_zoom")
+			names := append(sortedKeys(ints), "active_border", "animations", "background", "borders", "clipboard", "cluster_info", "context_strip_shimmer", "context_strips", "context_themes", "copy_mode_hint", "dim_inactive", "editor_inline", "error_ttl", "kubeconfig_live", "kubeconfig_pane", "kubeconfig_ttl", "logo", "logo_title_color", "logo_twinkle", "metrics_bars", "metrics_crit", "metrics_every", "metrics_warn", "pod_metrics", "sidebar_position", "tabbar", "toast_seconds", "toasts", "token_bar", "token_crit", "token_warn", "wrap", "forward_scroll", "shell_keep", "shell_keep_max", "shell_bare_zoom", "log_highlight", "log_back_clears_filter")
 			sort.Strings(names)
 			p.warn("ui: unknown setting %q (have %s)", k, strings.Join(names, ", "))
 		}

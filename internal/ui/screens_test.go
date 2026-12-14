@@ -335,6 +335,10 @@ func TestMultiLogsFromDeployment(t *testing.T) {
 	m = pressSettle(t, m, "esc")
 
 	m = pressSettle(t, m, "esc")
+	if m.stage != "mlogs" || m.vs.ml == nil || m.vs.ml.filter != "" || !strings.Contains(m.logText, "hello") {
+		t.Fatalf("first esc should clear the filter: %s %q", m.stage, m.logText)
+	}
+	m = pressSettle(t, m, "esc")
 	if m.stage != "res" || m.vs.ml != nil {
 		t.Fatalf("back %s", m.stage)
 	}

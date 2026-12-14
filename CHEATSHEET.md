@@ -507,13 +507,16 @@ A text viewer (all viewer keys work: `w` wrap, `y` copy mode, `v` vim, `G`
 follow). Every line starts with its colored `pod/container`; new pods are
 picked up every `logs.multi_every` seconds; each pod is streamed, not polled;
 the newest
-`logs.multi_max_lines` lines are kept. Closing k2 and opening it again
+`logs.multi_max_lines` lines are kept. The pane title shows the source: `M`
+on marked pods adds the first pod name and `+N`, `:logs` shows the typed
+command (`logs · :logs kafka -c kafka`). Closing k2 and opening it again
 returns to this view and follows the same query from scratch, as a pod
 log does. Back from a restored view goes home.
 
 | Key | Config | What it does |
 |---|---|---|
-| `/` | `keys.log_filter` | show only lines containing a text (a regex when it is one); empty shows all |
+| `/` | `keys.log_filter` | show only lines containing a text (a regex when it is one); empty shows all. The matched text is highlighted (`ui.log_highlight`), and matches are kept when old lines are dropped |
+| `q`, `esc` | `keys.back` | with a filter on: clear it and stay; again: leave (`ui.log_back_clears_filter`, default on) |
 | `0` | `keys.all_namespaces` | follow the pods in all namespaces (lines prefixed `namespace/pod/container`) / back |
 
 ## Favorites picker (`b`, `:fav`)

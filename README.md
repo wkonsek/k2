@@ -203,7 +203,12 @@ a one-line summary per root; roots in trouble start open.
 stern-style. Lines are prefixed with a colored `pod/container`.
 `:logs app=web --since=10m -c app` takes a label selector or a pod-name
 pattern (not `kind name`). New pods show up as they appear. `m` draws a
-rule after the current line.
+rule after the current line. The pane title names the source: `M` on
+marked pods shows the first name and `+N`, `:logs` shows the typed command.
+With a filter (`/`) the matched text is highlighted (`ui.log_highlight`),
+and matching lines stay on screen when older lines are dropped from the
+buffer. `q` or `esc` first clears the filter and stays in the logs; press it
+again to leave (`ui.log_back_clears_filter: false` leaves at once).
 
 ![logs of all pods of a deployment](docs/demo/multi-logs.gif)
 

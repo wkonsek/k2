@@ -16,6 +16,7 @@ import (
 type mlogView struct {
 	q       kube.LogQuery
 	title   string
+	source  string
 	from    string
 	lines   []kube.LogLine
 	cur     kube.LogCursor
@@ -23,6 +24,7 @@ type mlogView struct {
 	filter  string
 	re      *regexp.Regexp
 	dropped int
+	held    []kube.LogLine
 	marks   []int
 	pend    []kube.LogLine
 	fresh   int
@@ -226,6 +228,12 @@ func (m *model) applyMlog(msg mlogMsg) tea.Cmd {
 			over = 0
 		}
 		if over > 0 {
+			if limit > 0 && next.filter != "" {
+				next.held = append(append([]kube.LogLine(nil), v.held...), matchingLines(next.lines[:over], &next)...)
+				if extra := len(next.held) - limit; extra > 0 {
+					next.held = next.held[extra:]
+				}
+			}
 			next.lines = next.lines[over:]
 			next.dropped += over
 			kept := make([]int, 0, len(v.marks))
@@ -267,8 +275,31 @@ func sourceColor(src string) color {
 	return mlogPalette[h.Sum32()%uint32(len(mlogPalette))]
 }
 
+func matchingLines(lines []kube.LogLine, v *mlogView) []kube.LogLine {
+	var out []kube.LogLine
+	for _, l := range lines {
+		if v.matches(l.Source() + " " + l.Text) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func (v *mlogView) heldShown() []kube.LogLine {
+	if v == nil || v.filter == "" || len(v.held) == 0 {
+		return nil
+	}
+	return matchingLines(v.held, v)
+}
+
+func (v *mlogView) shownHeld() int { return len(v.heldShown()) }
+
 func (v *mlogView) render() string {
 	var b strings.Builder
+	for _, l := range v.heldShown() {
+		b.WriteString(l.Source() + " " + l.Text)
+		b.WriteByte('\n')
+	}
 	for _, l := range v.lines {
 		line := l.Source() + " " + l.Text
 		if v.filter != "" && !v.matches(line) {
@@ -293,12 +324,18 @@ func (v *mlogView) renderedMarks() []int {
 	}
 	want := map[int]bool{}
 	for _, n := range v.marks {
-		if n >= 0 && n < len(v.lines) {
+		if n != -1 {
 			want[n] = true
 		}
 	}
 	var out []int
 	shown := 0
+	for i := range v.heldShown() {
+		if want[heldMark(i)] {
+			out = append(out, shown)
+		}
+		shown++
+	}
 	for i, l := range v.lines {
 		if v.filter != "" && !v.matches(l.Source()+" "+l.Text) {
 			continue
@@ -311,8 +348,13 @@ func (v *mlogView) renderedMarks() []int {
 	return out
 }
 
+func heldMark(i int) int { return -2 - i }
+
 func (v *mlogView) lastShown() int {
 	last := -1
+	if n := v.shownHeld(); n > 0 {
+		last = heldMark(n - 1)
+	}
 	for i, l := range v.lines {
 		if v.filter != "" && !v.matches(l.Source()+" "+l.Text) {
 			continue
@@ -324,6 +366,12 @@ func (v *mlogView) lastShown() int {
 
 func (v *mlogView) bufferIndex(rendered int) int {
 	shown := 0
+	for i := range v.heldShown() {
+		if shown == rendered {
+			return heldMark(i)
+		}
+		shown++
+	}
 	for i, l := range v.lines {
 		if v.filter != "" && !v.matches(l.Source()+" "+l.Text) {
 			continue
@@ -471,7 +519,14 @@ func (m model) multiLogsSelected() (tea.Model, tea.Cmd) {
 			if len(names) > 1 {
 				title = fmt.Sprintf("%d pods", len(names))
 			}
-			return m.openMultiLogs(q, title, m.stage)
+			next, cmd := m.openMultiLogs(q, title, m.stage)
+			if nm, ok := next.(model); ok && nm.stage == "mlogs" && nm.vs.ml != nil && nm.vs.ml.title == title {
+				v := *nm.vs.ml
+				v.source = markedSource(names)
+				nm.vs.ml = &v
+				next = nm
+			}
+			return next, cmd
 		}
 	}
 	kind, ns, name, ok := m.selectedRef()
@@ -597,14 +652,29 @@ func (m model) runLogsCommand(args string) (tea.Model, tea.Cmd) {
 		m.status = "logs: " + err.Error()
 		return m, m.notify(toneWarn, "logs: "+err.Error())
 	}
-	return m.openMultiLogs(q, q.String(), m.stage)
+	title := q.String()
+	if a := strings.TrimSpace(args); a != "" {
+		title = ":logs " + a
+	}
+	return m.openMultiLogs(q, title, m.stage)
+}
+
+func markedSource(names []string) string {
+	if len(names) <= 1 {
+		return ""
+	}
+	return fmt.Sprintf("%s +%d", names[0], len(names)-1)
 }
 
 func (m model) mlogTitle() string {
 	if m.vs.ml == nil {
 		return "logs"
 	}
-	return "logs · " + m.vs.ml.title
+	title := m.vs.ml.title
+	if src := m.vs.ml.source; src != "" && src != title {
+		title += " · " + src
+	}
+	return "logs · " + title
 }
 
 func (m *model) followTargets(msg mlogMsg, v *mlogView) tea.Cmd {

@@ -454,6 +454,14 @@ func (m model) leaveView(force bool) (tea.Model, tea.Cmd) {
 		m.status = "filter cleared"
 		return m, nil
 	}
+	if m.cfg.UI.LogBackClearsFilter && m.stage == "mlogs" && m.vs.ml != nil && m.vs.ml.filter != "" {
+		next := *m.vs.ml
+		next.filter, next.re = "", nil
+		m.vs.ml = &next
+		m.logText = next.render()
+		m.status = "filter cleared"
+		return m, nil
+	}
 	if m.listFiltering() || m.stage != "nav" && m.content.FilterState() == list.FilterApplied {
 		m.content.ResetFilter()
 		m.status = "filter cleared"
