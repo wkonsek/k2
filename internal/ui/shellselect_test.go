@@ -465,7 +465,7 @@ func TestCtrlVInFullScreenAppIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestShellSelectDefaultsToClipboard(t *testing.T) {
+func TestShellSelectDefaultsToBoth(t *testing.T) {
 	h := startSelectShell(t, nil)
 	var clip, prim []string
 	oldC, oldP := clipboardRun, primaryRun
@@ -475,7 +475,7 @@ func TestShellSelectDefaultsToClipboard(t *testing.T) {
 	x, y := findViewCell(t, h.m.View(), "HELLO-SEL")
 	dragSelect(t, h, x, y, x+8, y)
 	h.pump(func() bool { return strings.HasPrefix(h.m.status, "copied") }, "copy")
-	if len(clip) != 1 || clip[0] != "HELLO-SEL" || len(prim) != 0 {
+	if len(clip) != 1 || clip[0] != "HELLO-SEL" || len(prim) != 1 || prim[0] != "HELLO-SEL" {
 		t.Fatalf("clipboard %q primary %q", clip, prim)
 	}
 }

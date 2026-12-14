@@ -193,7 +193,7 @@ type pasteTool struct {
 }
 
 var pasteTools = []pasteTool{
-	{copyName: "wl-copy", paste: "wl-paste", clipArgs: nil, primArgs: []string{"--primary"}, env: "WAYLAND_DISPLAY"},
+	{copyName: "wl-copy", paste: "wl-paste", clipArgs: []string{"--no-newline"}, primArgs: []string{"--primary", "--no-newline"}, env: "WAYLAND_DISPLAY"},
 	{copyName: "xclip", paste: "xclip", clipArgs: []string{"-selection", "clipboard", "-out"}, primArgs: []string{"-selection", "primary", "-out"}, env: "DISPLAY"},
 	{copyName: "xsel", paste: "xsel", clipArgs: []string{"--clipboard", "--output"}, primArgs: []string{"--primary", "--output"}, env: "DISPLAY"},
 }
