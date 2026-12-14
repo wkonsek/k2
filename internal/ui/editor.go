@@ -30,6 +30,8 @@ type editor struct {
 	bx, by   int
 	mx, my   int
 	dragN    int
+	clicks   int
+	moved    bool
 	ticking  bool
 	keepKey  string
 	uid      string
@@ -556,8 +558,24 @@ func (m model) shellDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 		if !ok {
 			return m, nil
 		}
+		count := m.shellClickCount(msg)
+		m.clicks = clickTrack{at: time.Now(), x: msg.X, y: msg.Y, count: count}
+		m.ed.clicks = count
+		m.ed.moved = false
 		m.ed.drag = true
 		m.ed.mark = true
+		if count > 1 {
+			row := m.ed.t.DocRow(m.ed.scroll, y)
+			if count == 2 {
+				if a, b, ok := wordSpan(m.shellRow(row), x); ok {
+					m.ed.ax, m.ed.ay, m.ed.bx, m.ed.by = a, row, b, row
+					return m, nil
+				}
+			} else {
+				m.ed.ax, m.ed.ay, m.ed.bx, m.ed.by = 0, row, m.shellWidth()-1, row
+				return m, nil
+			}
+		}
 		m.ed.dragN++
 		m.ed.ticking = false
 		m.ed.mx, m.ed.my = msg.X, msg.Y
@@ -573,15 +591,18 @@ func (m model) shellDrag(msg tea.MouseMsg) (model, tea.Cmd) {
 		m.noteShellScroll(m.ed.scroll + delta)
 		return m, m.shellDragPoint(msg.X, msg.Y, false)
 	case m.ed.drag && msg.Action == tea.MouseActionMotion:
+		m.ed.moved = true
 		m.ed.mx, m.ed.my = msg.X, msg.Y
 		return m, m.shellDragPoint(msg.X, msg.Y, false)
 	case m.ed.drag && msg.Action == tea.MouseActionRelease:
 		m.ed.dragN++
 		m.ed.ticking = false
-		x, y, _, _ := m.shellClamp(msg.X, msg.Y)
-		m.ed.bx, m.ed.by = x, m.ed.t.DocRow(m.ed.scroll, y)
+		if m.ed.clicks < 2 || m.ed.moved {
+			x, y, _, _ := m.shellClamp(msg.X, msg.Y)
+			m.ed.bx, m.ed.by = x, m.ed.t.DocRow(m.ed.scroll, y)
+		}
 		m.ed.drag = false
-		if m.ed.ax == m.ed.bx && m.ed.ay == m.ed.by {
+		if m.ed.clicks < 2 && m.ed.ax == m.ed.bx && m.ed.ay == m.ed.by {
 			m.ed.mark = false
 			return m, nil
 		}

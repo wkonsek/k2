@@ -480,6 +480,12 @@ func (t *Term) Selected(x0, y0, x1, y1 int) string {
 	return strings.Join(rows, "\n")
 }
 
+func (t *Term) Row(row int) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.rowString(row, t.emu.ScrollbackLen(), t.w)
+}
+
 func (t *Term) DocRow(up, y int) int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
