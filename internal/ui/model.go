@@ -421,6 +421,7 @@ type model struct {
 	kindProxyUse       map[string]kube.KindProxyUse
 	kindProxyUseBusy   bool
 	helmRepo           *helmRepoIndex
+	mouseIn mouseLeak
 	clicks  clickTrack
 }
 

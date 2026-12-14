@@ -15,6 +15,11 @@ import (
 )
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	filtered, cmd0, handled := m.filterMouseLeak(msg)
+	if handled {
+		return filtered, cmd0
+	}
+	m = filtered.(model)
 	next, cmd := m.update(msg)
 	if mm, ok := next.(model); ok {
 		mm.syncTheme()
