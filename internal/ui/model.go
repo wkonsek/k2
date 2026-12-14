@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -67,6 +68,10 @@ type viewState struct {
 	logPend      string
 	logErr       bool
 	logNew       int
+	logFilter    string
+	logRe        *regexp.Regexp
+	logHeld      []string
+	logHeldMarks []bool
 
 	kpos map[string]kmark
 

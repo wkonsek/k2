@@ -462,6 +462,14 @@ func (m model) leaveView(force bool) (tea.Model, tea.Cmd) {
 		m.status = "filter cleared"
 		return m, nil
 	}
+	if m.cfg.UI.LogBackClearsFilter && m.logFilterOn() {
+		m.vs.logFilter, m.vs.logRe = "", nil
+		m.clearHeldLog()
+		m.vs.logMarks = dropHeldMarks(m.vs.logMarks)
+		m.dropVis(m.logID)
+		m.status = "filter cleared"
+		return m, nil
+	}
 	if m.listFiltering() || m.stage != "nav" && m.content.FilterState() == list.FilterApplied {
 		m.content.ResetFilter()
 		m.status = "filter cleared"

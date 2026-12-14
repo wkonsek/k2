@@ -210,6 +210,13 @@ and matching lines stay on screen when older lines are dropped from the
 buffer. `q` or `esc` first clears the filter and stays in the logs; press it
 again to leave (`ui.log_back_clears_filter: false` leaves at once).
 
+**Logs of one pod.** `/` now filters the same way as multi-pod logs: other
+lines are hidden, matches are highlighted, and the view keeps following, so
+new matching lines show up at the bottom. Matches stay on screen when older
+lines are dropped. `q` or `esc` clears the filter first. Before, `/` jumped
+to the next match and paused the tail, which looked like the logs stopped.
+Set `ui.logs_slash: search` to get that back.
+
 ![logs of all pods of a deployment](docs/demo/multi-logs.gif)
 
 **Helm releases.** `:helm` lists releases, decoded from Helm's secrets (no

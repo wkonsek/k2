@@ -263,6 +263,8 @@ func (m model) submitDialog() (tea.Model, tea.Cmd) {
 		return m.submitRenameTab()
 	case "logfilter":
 		return m.submitLogFilter()
+	case "logfilter1":
+		return m.submitSingleLogFilter()
 	case "xrayfilter":
 		return m.submitXrayFilter()
 	case "search":

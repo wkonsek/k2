@@ -285,6 +285,9 @@ func (m model) screenKey(key string) (tea.Model, tea.Cmd, bool) {
 			next, cmd := m.askHelmApply()
 			return next, cmd, true
 		}
+	case m.singleLogSlashIsFilter() && km.Search.Has(key):
+		next, cmd := m.openSingleLogFilter()
+		return next, cmd, true
 	case m.viewing() && m.stage != "mlogs" && km.Search.Has(key):
 		next, cmd := m.openSearch()
 		return next, cmd, true

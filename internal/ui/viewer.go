@@ -80,6 +80,13 @@ func (m model) textLines() []string {
 	if m.copy != nil && m.shellYank != nil {
 		return m.shellYank
 	}
+	if m.logFilterOn() && strings.TrimSpace(m.logText) != "" {
+		lines := m.filteredLogLines()
+		if len(lines) == 0 {
+			return []string{"no line matches the filter " + m.vs.logFilter}
+		}
+		return lines
+	}
 	text := strings.TrimRight(m.logText, "\n")
 	if text == "" {
 		if m.stage == "logs" {
@@ -325,7 +332,11 @@ func (m model) logsBody(innerW int) string {
 	if m.vs.logPrev {
 		mode = "previous"
 	}
-	b.WriteString(padPlain(dimStyle.Render(fmt.Sprintf("%s  %s    %s    %s    %s copy mode    %s mark    %s %s    %s previous    %s 30m    %s 60m", mode, lineSpan(shown, logical), m.scrollKeys(), wrapNote, m.cfg.Keys.CopyMode.Short(), m.cfg.Keys.LogMark.Short(), m.cfg.Keys.Vim.Short(), m.editorTool(), m.cfg.Keys.Previous.Short(), m.cfg.Keys.Log30.Short(), m.cfg.Keys.Log60.Short())), innerW) + "\n")
+	filterNote := ""
+	if m.logFilterOn() {
+		filterNote = "    " + m.cfg.Keys.Search.Short() + m.vs.logFilter
+	}
+	b.WriteString(padPlain(dimStyle.Render(fmt.Sprintf("%s  %s    %s    %s"+filterNote+"    %s copy mode    %s mark    %s %s    %s previous    %s 30m    %s 60m", mode, lineSpan(shown, logical), m.scrollKeys(), wrapNote, m.cfg.Keys.CopyMode.Short(), m.cfg.Keys.LogMark.Short(), m.cfg.Keys.Vim.Short(), m.editorTool(), m.cfg.Keys.Previous.Short(), m.cfg.Keys.Log30.Short(), m.cfg.Keys.Log60.Short())), innerW) + "\n")
 	gutter := logGutter(logical)
 	room := logRoom(innerW, logical)
 	for _, l := range shown {
@@ -446,15 +457,17 @@ func (m *model) applyLogs(msg logsMsg) {
 			if dropped > 0 {
 				trimmed = dropHeadLines(merged, dropped)
 			}
+			m.holdLogMatches(vs, merged, dropped)
 			*text = trimmed
 			more := joinLogs(pending, msg.text)
 			if dropped > 0 && marks != nil {
-				*marks = shiftMarks(*marks, dropped)
+				*marks = holdMarks(*marks, dropped, vs.logFilter)
 			}
 			m.patchLogVis(id, trimmed, dropped, more)
 		} else if msg.text != "" {
 			vs.logPend, vs.logNew = "", 0
 			*text = msg.text
+			vs.logHeld, vs.logHeldMarks = nil, nil
 			if marks != nil {
 				*marks = nil
 			}
@@ -694,6 +707,10 @@ func (m *model) toggleLogMark() {
 		return
 	}
 	idx := len(strings.Split(strings.TrimRight(m.logText, "\n"), "\n")) - 1
+	filtered := m.logFilterOn()
+	if filtered {
+		idx = m.logLastShown()
+	}
 	if !m.logStick {
 		vis := m.visualLines(m.viewerWidth())
 		end := min(len(vis), m.viewTop(len(vis), m.textRows())+m.textRows()) - 1
@@ -702,7 +719,21 @@ func (m *model) toggleLogMark() {
 		}
 		if end >= 0 {
 			idx = vis[end].num
+			if filtered {
+				idx = m.logShownIndex(idx)
+			}
 		}
+	}
+	if filtered && idx == -1 {
+		m.status = "nothing to mark"
+		return
+	}
+	if filtered && idx <= -2 {
+		m.toggleHeldMark(heldMark(idx))
+		return
+	}
+	if filtered {
+		m.vs.logHeldMarks = clearHeldFlags(m.vs.logHeldMarks)
 	}
 	next := make([]int, 0, len(m.vs.logMarks)+1)
 	found := false
@@ -876,9 +907,10 @@ func (m *model) flushPending() {
 		added := m.vs.logPend
 		merged := joinLogs(m.logText, added)
 		dropped := ringDropN(splitLineCount(merged), m.cfg.Logs.MaxLines)
+		m.holdLogMatches(&m.vs, merged, dropped)
 		m.logText = dropHeadLines(merged, dropped)
 		if dropped > 0 {
-			m.vs.logMarks = shiftMarks(m.vs.logMarks, dropped)
+			m.vs.logMarks = holdMarks(m.vs.logMarks, dropped, m.vs.logFilter)
 		}
 		m.vs.logPend, m.vs.logNew = "", 0
 		m.patchLogVis(m.logID, m.logText, dropped, added)

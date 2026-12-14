@@ -591,7 +591,8 @@ cluster-wide. Enter still opens the matching list across all namespaces.
 | `p` | `keys.previous` | logs: the previous container's log and back |
 | `1` | `keys.log_30m` | logs of one container (not stern): open the last 30 minutes in `less`, from the moment you press it. `q` closes it. The live tail stays at its 400-line cap |
 | `2` | `keys.log_60m` | the same for the last 60 minutes |
-| `/` | `keys.search` | find a text: scrolls to the next line containing it; `/` `enter` again for the next (wraps around) |
+| `/` | `keys.search` | logs of one pod: filter, like multi-pod logs. Shows only lines containing the text (a regex when it is one), highlights the match and keeps following, so new matching lines appear at the bottom. The header shows the filter. `ui.logs_slash: search` brings back the old jump search. Other text viewers: find a text, scrolls to the next line containing it; `/` `enter` again for the next (wraps around) |
+| `q`, `esc` | `keys.back` | logs of one pod with a filter on: clear it and stay; again: leave (`ui.log_back_clears_filter`, default on) |
 | `j`, `down` / `k`, `up` | `keys.scroll_down` / `keys.scroll_up` | scroll one line |
 | `pgdown`, `}` / `pgup`, `{` | `keys.page_down` / `keys.page_up` | scroll one page |
 | `g` | `keys.top` | top (pauses log tailing) |

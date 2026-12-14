@@ -34,17 +34,25 @@ func matchSpans(filter string, re *regexp.Regexp, line string) [][2]int {
 }
 
 func (m model) highlightLogMatches(line string) string {
-	v := m.vs.ml
-	if v == nil || v.filter == "" || !m.cfg.UI.LogHighlight {
+	var filter string
+	var re *regexp.Regexp
+	switch {
+	case m.stage == "mlogs" && m.vs.ml != nil:
+		filter, re = m.vs.ml.filter, m.vs.ml.re
+	case m.logFilterOn():
+		filter, re = m.vs.logFilter, m.vs.logRe
+	}
+	if filter == "" || !m.cfg.UI.LogHighlight {
 		return line
 	}
-	spans := matchSpans(v.filter, v.re, line)
+	v := m.vs.ml
+	spans := matchSpans(filter, re, line)
 	if len(spans) == 0 {
 		return line
 	}
 	open := ""
 	srcEnd := 0
-	if src, _, ok := strings.Cut(line, " "); ok && src != "" {
+	if src, _, ok := strings.Cut(line, " "); ok && src != "" && m.stage == "mlogs" && v != nil {
 		if c, known := v.colors[src]; known {
 			srcEnd = len(src)
 			open = strings.TrimSuffix(m.mlogStyle(c).Render(src), src)

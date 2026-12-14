@@ -124,8 +124,9 @@
 #   shell_keep: true          # view_back (ctrl+q) leaves a pod shell running; s on the same pod and container resumes it
 #   shell_keep_max: 6         # 1..32 kept shells, the oldest is stopped first
 #   shell_bare_zoom: false    # true: a plain Z in a shell pane toggles zoom (default: it is typed; the prefix then Z zooms)
-#   log_highlight: true       # highlight the matched text in filtered multi-pod logs
-#   log_back_clears_filter: true   # q/esc in filtered multi-pod logs clears the filter first, a second press leaves
+#   log_highlight: true       # highlight the matched text in filtered logs (one pod or multi-pod)
+#   log_back_clears_filter: true   # q/esc in filtered logs clears the filter first, a second press leaves
+#   logs_slash: filter        # / in the logs of one pod: filter (hide other lines, keep following) | search (jump to the next match, pause)
 #   logo: wordmark             # wordmark (default) | mountain
 #   logo_title_color: context # logo color: green | accent | context (default)
 #   logo_twinkle: true        # wordmark twinkles, mountain sweeps from the base up to the peak; false keeps it still

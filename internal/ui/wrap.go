@@ -54,6 +54,9 @@ func (m model) visExtra() string {
 	if m.stage == "mlogs" && m.vs.ml != nil {
 		return m.vs.ml.filter
 	}
+	if m.stage == "logs" {
+		return m.vs.logFilter
+	}
 	return ""
 }
 
@@ -352,6 +355,10 @@ func (m *model) patchLogVis(id, next string, drop int, added string) {
 	if m.vis == nil || id == "" {
 		return
 	}
+	if m.paneLogFiltered(id) {
+		delete(m.vis, id)
+		return
+	}
 	c := m.vis[id]
 	if c == nil || c.stage != "logs" || len(c.marks) > 0 {
 		return
@@ -462,17 +469,15 @@ func (m model) buildVisualFrom(logical []string, innerW int) []vline {
 		if !m.wrapsLine(raw) {
 			if m.stage == "mlogs" {
 				line = m.colorMlog(raw)
-				if h := m.highlightLogMatches(raw); h != raw {
-					line = h
-				}
+			}
+			if h := m.highlightLogMatches(raw); h != raw {
+				line = h
 			}
 			out = append(out, vline{text: line, num: i})
 			continue
 		}
-		if m.stage == "mlogs" {
-			if h := m.highlightLogMatches(raw); h != raw {
-				line = h
-			}
+		if h := m.highlightLogMatches(raw); h != raw {
+			line = h
 		}
 		parts := wrapLine(line, width)
 		if m.stage == "mlogs" && line == raw {
@@ -486,8 +491,12 @@ func (m model) buildVisualFrom(logical []string, innerW int) []vline {
 			out = append(out, vline{text: row, num: n})
 		}
 	}
-	if m.stage == "logs" && len(m.vs.logMarks) > 0 {
-		out = insertLogMarks(out, m.vs.logMarks)
+	if m.stage == "logs" && (len(m.vs.logMarks) > 0 || (m.logFilterOn() && m.heldLogMarked())) {
+		marks := m.vs.logMarks
+		if m.logFilterOn() {
+			marks = m.logRenderedMarks()
+		}
+		out = insertLogMarks(out, marks)
 	}
 	if m.stage == "mlogs" && m.vs.ml != nil {
 		if marks := m.vs.ml.renderedMarks(); len(marks) > 0 {
@@ -790,4 +799,16 @@ func (m *model) toggleWrap() {
 		}
 	}
 	m.logAt = 0
+}
+
+func (m model) paneLogFiltered(id string) bool {
+	if id == m.logID {
+		return m.logFilterOn()
+	}
+	for i := range m.panes {
+		if p := m.panes[i]; p.logID == id {
+			return p.stage == "logs" && p.vs.logFilter != ""
+		}
+	}
+	return false
 }
