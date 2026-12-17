@@ -13,7 +13,8 @@ k2 puts clusters in tmux-style panes and tabs. Each pane has its own
 kubeconfig, context and namespace, so kind, staging and OpenShift can sit
 on one screen.
 
-- Pane and tab keys work like tmux, behind a `ctrl+a` prefix.
+- Pane and tab keys work like tmux, behind a `ctrl+a` prefix. k2 waits 1s
+  for the next key (`keys.prefix_timeout`).
 - vim, shells and cluster edits run *inside* a pane; the others keep going.
 - k2 just runs `kubectl`, so anything the cluster serves works: built-in
   kinds, CRDs, OLM, OpenShift Routes and Projects.

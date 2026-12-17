@@ -10,7 +10,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const prefixWait = 1500 * time.Millisecond
 
 const repeatWait = time.Second
 
@@ -60,7 +59,7 @@ func (m model) startPrefix() (tea.Model, tea.Cmd) {
 	m.prefixTok++
 	m.status = "prefix " + m.cfg.Keys.Prefix.Label() + " …"
 	tok := m.prefixTok
-	return m, tea.Tick(prefixWait, func(time.Time) tea.Msg { return prefixTimeoutMsg{tok: tok} })
+	return m, tea.Tick(m.prefixWait(), func(time.Time) tea.Msg { return prefixTimeoutMsg{tok: tok} })
 }
 
 func (m model) endPrefix(msg prefixTimeoutMsg) model {
@@ -276,4 +275,11 @@ func joinKeys(keys ...string) string {
 		}
 	}
 	return strings.Join(out, "/")
+}
+
+func (m model) prefixWait() time.Duration {
+	if d := m.cfg.Keys.PrefixTimeout; d > 0 {
+		return d
+	}
+	return config.DefaultPrefixTimeout
 }

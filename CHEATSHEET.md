@@ -7,7 +7,7 @@ set. A clash is rejected with a warning and that action keeps its default.
 **The prefix.** Pane and tab keys are tmux/screen style: press `ctrl+a`
 (`keys.prefix`), let go, then press one key, e.g. `ctrl+a v` splits right.
 The status line shows `prefix ctrl+a …` and the legend lists the keys while
-k2 waits (1.5s; `esc` cancels). Works in tables, viewers and the in-pane
+k2 waits (1s, `keys.prefix_timeout`, e.g. `800ms` or `2s`, range 200ms..10s; `esc` cancels). Works in tables, viewers and the in-pane
 vim / shell. In k2's own text inputs (`:` line, `/` filter, kubectl line,
 path field, popups) `ctrl+a` stays "go to line start"; leave the input first
 (`esc`), or pick a prefix that is not an editing key (`keys.prefix: ctrl+\`).

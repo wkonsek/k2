@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -139,6 +140,7 @@ type Keys struct {
 	Complete                                                     Binding
 	Yes                                                          Binding
 	DeleteForce                                                  Binding
+	PrefixTimeout                                                time.Duration
 	No                                                           Binding
 
 	Xray             Binding
@@ -187,6 +189,8 @@ type Keys struct {
 	KubeconfigRefresh Binding
 }
 
+const DefaultPrefixTimeout = time.Second
+
 func DefaultKeys() Keys {
 	return Keys{
 		Kubeconfig: Binding{"C"}, Context: Binding{"c"}, Namespace: Binding{"n"},
@@ -217,7 +221,7 @@ func DefaultKeys() Keys {
 		PageDown: Binding{"pgdown", "}"}, PageUp: Binding{"pgup", "{"},
 		Top: Binding{"g"}, Bottom: Binding{"G"},
 		Output: Binding{"ctrl+o"}, JQ: Binding{"ctrl+j"}, Complete: Binding{"tab"},
-		Yes: Binding{"y", "Y"}, No: Binding{"n", "N", "esc", "q"}, DeleteForce: Binding{"f", " "},
+		Yes: Binding{"y", "Y"}, No: Binding{"n", "N", "esc", "q"}, DeleteForce: Binding{"f", " "}, PrefixTimeout: DefaultPrefixTimeout,
 
 		Xray: Binding{"X"}, MultiLogs: Binding{"M"}, Sanitize: Binding{"u"}, JumpOwner: Binding{"O"}, Favorites: Binding{"b"}, Theme: Binding{"ctrl+t"},
 		Login:      Binding{"ctrl+l"},

@@ -227,6 +227,7 @@
 #   copy_all: Y
 #   command: ":"
 #   prefix: ctrl+a
+#   prefix_timeout: 1s        # how long k2 waits for the key after the prefix (200ms..10s; a bare number is ms)
 #   split_down: [h, '"']
 #   split_right: [v, "%"]
 #   close_pane: x

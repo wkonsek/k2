@@ -780,6 +780,7 @@ func TestCheatsheetMatchesKeymap(t *testing.T) {
 	for old := range keyAliases {
 		names[old] = true
 	}
+	names["prefix_timeout"] = true
 	for _, m := range regexp.MustCompile("`keys\\.([a-z_0-9]+)`").FindAllStringSubmatch(string(raw), -1) {
 		if !names[m[1]] {
 			t.Errorf("CHEATSHEET.md names keys.%s, which does not exist", m[1])
@@ -947,5 +948,23 @@ func TestShellKeepOptions(t *testing.T) {
 	c, w = Parse([]byte("ui:\n  shell_keep_max: 500\n"))
 	if len(w) != 1 || c.UI.ShellKeepMax != 6 {
 		t.Fatalf("out of range %+v warnings %v", c.UI.ShellKeepMax, w)
+	}
+}
+
+func TestPrefixTimeout(t *testing.T) {
+	if d := Default().Keys.PrefixTimeout; d != time.Second {
+		t.Fatalf("default %s", d)
+	}
+	for in, want := range map[string]time.Duration{"800ms": 800 * time.Millisecond, "2s": 2 * time.Second, "1500": 1500 * time.Millisecond, `"300ms"`: 300 * time.Millisecond} {
+		c, w := Parse([]byte("keys:\n  prefix_timeout: " + in + "\n"))
+		if len(w) != 0 || c.Keys.PrefixTimeout != want {
+			t.Fatalf("%s: got %s warnings %v", in, c.Keys.PrefixTimeout, w)
+		}
+	}
+	for _, in := range []string{"soon", "50ms", "1m", "-1s", "0", "[1s]"} {
+		c, w := Parse([]byte("keys:\n  prefix_timeout: " + in + "\n"))
+		if c.Keys.PrefixTimeout != time.Second || len(w) != 1 || !strings.Contains(w[0], "keys.prefix_timeout") || !strings.Contains(w[0], "using") {
+			t.Fatalf("%s: got %s warnings %v", in, c.Keys.PrefixTimeout, w)
+		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1285,6 +1286,28 @@ func (p *parser) aliases(n *yaml.Node, dst map[string]string) {
 	}
 }
 
+func (p *parser) prefixTimeout(n *yaml.Node, dst *time.Duration) {
+	*dst = DefaultPrefixTimeout
+	s, ok := p.str("keys.prefix_timeout", n)
+	if !ok {
+		return
+	}
+	s = strings.TrimSpace(s)
+	d, err := time.ParseDuration(s)
+	if ms, e := strconv.Atoi(s); e == nil {
+		d, err = time.Duration(ms)*time.Millisecond, nil
+	}
+	if err != nil {
+		p.warn("keys.prefix_timeout: %q is not a duration such as 1s or 800ms (using %s)", s, DefaultPrefixTimeout)
+		return
+	}
+	if d < 200*time.Millisecond || d > 10*time.Second {
+		p.warn("keys.prefix_timeout: %s is out of range 200ms..10s (using %s)", d, DefaultPrefixTimeout)
+		return
+	}
+	*dst = d
+}
+
 func (p *parser) keys(n *yaml.Node, k *Keys) {
 	if n.Kind != yaml.MappingNode {
 		p.warn("keys: expected a mapping like `delete: ctrl+d` (line %d, using defaults)", n.Line)
@@ -1298,6 +1321,10 @@ func (p *parser) keys(n *yaml.Node, k *Keys) {
 	defer func() { resolveConflicts(k, changed, p.warn) }()
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		name, v := n.Content[i].Value, n.Content[i+1]
+		if name == "prefix_timeout" {
+			p.prefixTimeout(v, &k.PrefixTimeout)
+			continue
+		}
 		if alias, ok := keyAliases[name]; ok {
 			name = alias
 		}
