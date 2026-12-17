@@ -10,7 +10,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-
 const repeatWait = time.Second
 
 type repeatTimeoutMsg struct{ tok int }

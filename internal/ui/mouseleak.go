@@ -9,7 +9,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const mouseLeakWait = 80 * time.Millisecond
+const (
+	mouseLeakWait  = 80 * time.Millisecond
+	mouseBurstSpan = 300 * time.Millisecond
+)
 
 var (
 	sgrMouseFull = regexp.MustCompile(`^\[?<(\d+);(\d+);(\d+)([Mm])`)
@@ -23,6 +26,8 @@ type mouseLeak struct {
 	pend string
 	esc  bool
 	n    int
+	pass bool
+	last time.Time
 }
 
 func keyRaw(msg tea.KeyMsg) (string, bool) {
@@ -84,18 +89,33 @@ func (m model) mouseLeakTick() tea.Cmd {
 	return tea.Tick(mouseLeakWait, func(time.Time) tea.Msg { return mouseLeakMsg{n} })
 }
 
+func (m model) replay(msgs ...tea.Msg) (model, tea.Cmd) {
+	var cmds []tea.Cmd
+	for _, msg := range msgs {
+		m.mouseIn.pass = true
+		next, cmd := m.Update(msg)
+		m = next.(model)
+		m.mouseIn.pass = false
+		cmds = append(cmds, cmd)
+	}
+	return m, tea.Batch(cmds...)
+}
+
+var escKey = tea.KeyMsg{Type: tea.KeyEscape}
+
 func (m model) replayPending() (model, tea.Cmd) {
 	pend := m.mouseIn.pend
 	m.mouseIn.pend, m.mouseIn.esc = "", false
 	if pend == "" || sgrMouseTail.MatchString(pend) || strings.ContainsAny(pend, "<") {
 		return m, nil
 	}
-	if pend == "\x1b" {
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEscape})
-		return next.(model), cmd
+	switch pend {
+	case "\x1b":
+		return m.replay(escKey)
+	case "\x1b[":
+		return m.replay(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("["), Alt: true})
 	}
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(pend)})
-	return next.(model), cmd
+	return m.replay(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(pend)})
 }
 
 func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
@@ -107,10 +127,18 @@ func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		return next, cmd, true
 	}
 	key, ok := msg.(tea.KeyMsg)
+	if ok && m.mouseIn.pass {
+		return m, nil, false
+	}
 	if !ok {
-		if _, isMouse := msg.(tea.MouseMsg); isMouse && m.mouseIn.pend != "" {
-			m.mouseIn.pend, m.mouseIn.esc = "", false
-			m.mouseIn.n++
+		if mm, isMouse := msg.(tea.MouseMsg); isMouse {
+			if mm.Action == tea.MouseActionMotion {
+				m.mouseIn.last = time.Now()
+			}
+			if m.mouseIn.pend != "" {
+				m.mouseIn.pend, m.mouseIn.esc = "", false
+				m.mouseIn.n++
+			}
 		}
 		return m, nil, false
 	}
@@ -125,13 +153,17 @@ func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	}
 	if m.mouseIn.pend == "" {
 		switch {
+		case raw == "\x1b" && (m.dragging() || time.Since(m.mouseIn.last) < mouseBurstSpan):
+			m.mouseIn.pend, m.mouseIn.esc = "\x1b", false
+			m.mouseIn.n++
+			return m, m.mouseLeakTick(), true
 		case raw == "\x1b":
 			m.mouseIn.esc = true
 			return m, nil, false
 		case strings.HasPrefix(raw, "\x1b[<") || strings.HasPrefix(raw, "[<"):
 			m.mouseIn.esc = false
 			return m.consumeMouseText(strings.TrimPrefix(raw, "\x1b"))
-		case m.mouseIn.esc && raw == "[":
+		case raw == "\x1b[" || m.mouseIn.esc && raw == "[":
 			m.mouseIn.pend, m.mouseIn.esc = "\x1b[", false
 			m.mouseIn.n++
 			return m, m.mouseLeakTick(), true
@@ -158,8 +190,7 @@ func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 			return m, m.mouseLeakTick(), true
 		}
 		m.mouseIn.esc = false
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEscape})
-		m = next.(model)
+		m, cmd := m.replay(escKey)
 		n2, c2, handled := m.filterMouseLeak(msg)
 		if !handled {
 			n2, c2 = n2.(model).Update(msg)
@@ -168,24 +199,23 @@ func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	}
 	if pend == "\x1b[" {
 		if raw == "\x1b" {
+			m, cmd := m.replay(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("["), Alt: true})
 			m.mouseIn.esc = true
-			next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEscape})
-			m = next.(model)
-			n2, c2 := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("[")})
+			n2, c2, handled := m.filterMouseLeak(msg)
+			if !handled {
+				n2, c2 = n2.(model).replay(msg)
+			}
 			return n2, tea.Batch(cmd, c2), true
 		}
 		if strings.HasPrefix(raw, "<") {
 			return m.consumeMouseText("[" + raw)
 		}
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEscape})
-		m = next.(model)
-		n2, c2 := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("[")})
-		m = n2.(model)
+		m, cmd := m.replay(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("["), Alt: true})
 		n3, c3, handled := m.filterMouseLeak(msg)
 		if !handled {
-			n3, c3 = n3.(model).Update(msg)
+			n3, c3 = n3.(model).replay(msg)
 		}
-		return n3, tea.Batch(cmd, c2, c3), true
+		return n3, tea.Batch(cmd, c3), true
 	}
 	joined := pend + raw
 	if sgrMouseTail.MatchString(joined) && !strings.Contains(pend, "<") {
