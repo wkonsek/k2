@@ -465,7 +465,7 @@ func TestCtrlVInFullScreenAppIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestShellSelectDefaultsToBoth(t *testing.T) {
+func TestShellSelectDefaultsToClipboard(t *testing.T) {
 	h := startSelectShell(t, nil)
 	var clip, prim []string
 	oldC, oldP := clipboardRun, primaryRun
@@ -475,8 +475,22 @@ func TestShellSelectDefaultsToBoth(t *testing.T) {
 	x, y := findViewCell(t, h.m.View(), "HELLO-SEL")
 	dragSelect(t, h, x, y, x+8, y)
 	h.pump(func() bool { return strings.HasPrefix(h.m.status, "copied") }, "copy")
-	if len(clip) != 1 || clip[0] != "HELLO-SEL" || len(prim) != 1 || prim[0] != "HELLO-SEL" {
+	if len(clip) != 1 || clip[0] != "HELLO-SEL" || len(prim) != 0 {
 		t.Fatalf("clipboard %q primary %q", clip, prim)
+	}
+}
+
+func TestShellSelectionUsesThemeSelectionColor(t *testing.T) {
+	trueColor(t)
+	h := startSelectShell(t, nil)
+	x, y := findViewCell(t, h.m.View(), "HELLO-SEL")
+	h.send(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	h.send(tea.MouseMsg{X: x + 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	view := h.m.View()
+	_, selBg := th.SelectionColors()
+	bg := strings.TrimSuffix(strings.TrimPrefix(sgrBg(selBg), "\x1b["), "m")
+	if !strings.Contains(colorBefore(view, "HELLO"), bg) {
+		t.Fatalf("shell selection missing theme bg %q: color %q", bg, colorBefore(view, "HELLO"))
 	}
 }
 

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	imgcolor "image/color"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -38,6 +39,14 @@ func (s dragSel) ordered() (x0, y0, x1, y1 int) {
 func dragSelStyle() lipgloss.Style {
 	fg, bg := th.SelectionColors()
 	return lipgloss.NewStyle().Foreground(fg).Background(bg)
+}
+
+func lipColor(c lipgloss.Color) imgcolor.Color {
+	r, g, b, ok := parseHex(string(c))
+	if !ok {
+		return nil
+	}
+	return imgcolor.RGBA{R: uint8(r), G: uint8(g), B: uint8(b), A: 255}
 }
 
 func (m model) contentOrigin(id string) (x, y, w, h int) {

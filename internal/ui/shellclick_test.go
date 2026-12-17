@@ -28,7 +28,7 @@ func TestShellDoubleClickSelectsWord(t *testing.T) {
 	shellClickAt(h, x+2, y)
 	shellClickAt(h, x+2, y)
 	drainMsgs(h)
-	if len(*clip) != 1 || (*clip)[0] != "MARK-ME-NOW" || len(*prim) != 1 || (*prim)[0] != "MARK-ME-NOW" {
+	if len(*clip) != 1 || (*clip)[0] != "MARK-ME-NOW" || len(*prim) != 0 {
 		t.Fatalf("double click copied clipboard %q primary %q", *clip, *prim)
 	}
 	if !h.m.ed.mark {

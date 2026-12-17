@@ -843,7 +843,8 @@ func (e *editor) body(focused bool, w, h int, back string) string {
 	if !e.done {
 		cursor := focused && e.scroll == 0 && !e.mark
 		if e.mark {
-			return e.t.ViewSelected(cursor, e.scroll, e.ax, e.ay, e.bx, e.by)
+			fg, bg := th.SelectionColors()
+			return e.t.ViewSelected(cursor, e.scroll, e.ax, e.ay, e.bx, e.by, lipColor(fg), lipColor(bg))
 		}
 		return e.t.ViewOffset(cursor, e.scroll)
 	}

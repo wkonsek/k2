@@ -2,6 +2,7 @@ package paneterm
 
 import (
 	"errors"
+	"image/color"
 	"io"
 	"os"
 	"os/exec"
@@ -352,18 +353,18 @@ func (t *Term) Plain() string {
 }
 
 func (t *Term) View(cursor bool) string {
-	return t.viewAt(cursor, 0, -1, -1, -1, -1)
+	return t.viewAt(cursor, 0, -1, -1, -1, -1, nil, nil)
 }
 
 func (t *Term) ViewOffset(cursor bool, up int) string {
-	return t.viewAt(cursor, up, -1, -1, -1, -1)
+	return t.viewAt(cursor, up, -1, -1, -1, -1, nil, nil)
 }
 
-func (t *Term) ViewSelected(cursor bool, up, x0, y0, x1, y1 int) string {
-	return t.viewAt(cursor, up, x0, y0, x1, y1)
+func (t *Term) ViewSelected(cursor bool, up, x0, y0, x1, y1 int, fg, bg color.Color) string {
+	return t.viewAt(cursor, up, x0, y0, x1, y1, fg, bg)
 }
 
-func (t *Term) viewAt(cursor bool, up, x0, y0, x1, y1 int) string {
+func (t *Term) viewAt(cursor bool, up, x0, y0, x1, y1 int, selFg, selBg color.Color) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	w, h := t.w, t.h
@@ -396,7 +397,13 @@ func (t *Term) viewAt(cursor bool, up, x0, y0, x1, y1 int) string {
 				if c.Content == "" {
 					c.Content, c.Width = " ", 1
 				}
-				c.Style.Attrs |= uv.AttrReverse
+				if selFg != nil || selBg != nil {
+					c.Style.Fg = selFg
+					c.Style.Bg = selBg
+					c.Style.Attrs &^= uv.AttrReverse
+				} else {
+					c.Style.Attrs |= uv.AttrReverse
+				}
 			}
 		}
 		if showCur && y == cur.Y && cur.X >= 0 && cur.X < w {

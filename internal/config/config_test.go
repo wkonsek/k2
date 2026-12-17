@@ -906,7 +906,7 @@ func TestUIBorders(t *testing.T) {
 
 func TestMouseShellSelect(t *testing.T) {
 	c, w := Parse([]byte(""))
-	if len(w) != 0 || c.Mouse.ShellSelect != "both" {
+	if len(w) != 0 || c.Mouse.ShellSelect != "clipboard" {
 		t.Fatalf("default %+v warnings %v", c.Mouse, w)
 	}
 	for _, v := range ShellSelectModes {
@@ -916,7 +916,7 @@ func TestMouseShellSelect(t *testing.T) {
 		}
 	}
 	c, w = Parse([]byte("mouse:\n  shell_select: middle\n"))
-	if len(w) != 1 || c.Mouse.ShellSelect != "both" || !c.Mouse.FocusOnClick {
+	if len(w) != 1 || c.Mouse.ShellSelect != "clipboard" || !c.Mouse.FocusOnClick {
 		t.Fatalf("bad value %+v warnings %v", c.Mouse, w)
 	}
 }
