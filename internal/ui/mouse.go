@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"k2/internal/layout"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -46,6 +48,27 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.sel.drag {
 		return m.textDrag(msg)
+	}
+	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft && !m.dialogActive() && !m.pfOn {
+		if t, ok := m.tabAt(msg.X, msg.Y); ok {
+			now := time.Now()
+			dbl := !m.tabClicks.at.IsZero() && now.Sub(m.tabClicks.at) <= multiClickGap && m.tabClicks.tab == t
+			if dbl {
+				m.tabClicks = tabClick{}
+				var cmd tea.Cmd
+				if t != m.tab {
+					m.switchTab(t)
+					cmd = m.relayout()
+				}
+				return m.openRenameTab(), cmd
+			}
+			m.tabClicks = tabClick{at: now, tab: t}
+			if t != m.tab {
+				m.switchTab(t)
+				return m, m.relayout()
+			}
+			return m, nil
+		}
 	}
 	if m.cfg.Mouse.FocusOnClick && msg.Action == tea.MouseActionPress && !m.dialogActive() && !m.pfOn {
 		if id, ok := m.paneAt(msg.X, msg.Y); ok && id != m.logID {

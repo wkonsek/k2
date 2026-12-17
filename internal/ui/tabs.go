@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"k2/internal/layout"
 
@@ -12,6 +13,11 @@ import (
 )
 
 const maxTabs = 9
+
+type tabClick struct {
+	at  time.Time
+	tab int
+}
 
 func (m model) newTab() (tea.Model, tea.Cmd) {
 	if len(m.tabs) >= maxTabs {
@@ -154,15 +160,23 @@ func (m model) tabName(t int) string {
 	return or(m.tabs[t].name, m.tabAutoName(t))
 }
 
+func (m model) tabZoomed(t int) bool {
+	return t == m.tab && m.zoom && m.ed.live() && m.ed.kind == "shell"
+}
+
 func (m model) tabLabelMax(t, limit int) string {
 	name := m.tabName(t)
 	if limit > 0 && ansi.StringWidth(name) > limit {
 		name = ansi.Truncate(name, limit, "…")
 	}
-	if m.tabHot(t) {
-		return fmt.Sprintf("%d %s %s", t+1, skull, name)
+	suffix := ""
+	if m.tabZoomed(t) {
+		suffix = " [Z]"
 	}
-	return fmt.Sprintf("%d %s", t+1, name)
+	if m.tabHot(t) {
+		return fmt.Sprintf("%d %s %s%s", t+1, skull, name, suffix)
+	}
+	return fmt.Sprintf("%d %s%s", t+1, name, suffix)
 }
 
 const maxTabName = 40
@@ -200,12 +214,44 @@ func (m model) submitRenameTab() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) tabBar(width int) string {
-
+func (m model) tabBarLimit(width int) int {
 	limit := 0
 	for l := 24; l >= 4 && m.tabBarWidth(limit) > width; l-- {
 		limit = l
 	}
+	return limit
+}
+
+func (m model) tabAt(x, y int) (int, bool) {
+	if y != 0 || !m.showTabBar() || m.editorBare() {
+		return -1, false
+	}
+	width := max(1, m.width)
+	if x < 0 || x >= width {
+		return -1, false
+	}
+	limit := m.tabBarLimit(width)
+	maxX := width
+	if m.tabBarWidth(limit) > width {
+		maxX = width - 1
+	}
+	col := 1
+	for t := range m.tabs {
+		w := ansi.StringWidth(m.tabLabelMax(t, limit)) + 2
+		end := min(col+w, maxX)
+		if x >= col && x < end {
+			return t, true
+		}
+		col += w + 1
+		if col >= maxX {
+			break
+		}
+	}
+	return -1, false
+}
+
+func (m model) tabBar(width int) string {
+	limit := m.tabBarLimit(width)
 	var parts []string
 	for t := range m.tabs {
 		label := " " + m.tabLabelMax(t, limit) + " "

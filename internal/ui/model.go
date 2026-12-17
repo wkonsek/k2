@@ -425,6 +425,7 @@ type model struct {
 	helmRepo           *helmRepoIndex
 	mouseIn            mouseLeak
 	clicks             clickTrack
+	tabClicks          tabClick
 }
 
 type Options struct {

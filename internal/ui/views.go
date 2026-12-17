@@ -367,8 +367,12 @@ func (m model) legend() string {
 	}
 	if m.ed.live() {
 		p := k.Prefix.Short()
+		head := keyStyle.Render(m.ed.tool()) + " " + dimStyle.Render("· "+p+" k2")
+		if m.zoom && m.ed.kind == "shell" && !m.showTabBar() {
+			head += " " + dimStyle.Render("·") + " " + lipgloss.NewStyle().Foreground(th.Accent).Bold(true).Render("zoom")
+		}
 		parts := []string{
-			keyStyle.Render(m.ed.tool()) + " " + dimStyle.Render("· "+p+" k2"),
+			head,
 			pair("^←→↑↓", "panes"),
 			pair(m.zoomLegendKey(), "full"),
 			pair(k.ClosePane.PaneShort(k.Prefix), "close"),
