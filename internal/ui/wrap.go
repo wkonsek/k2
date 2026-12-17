@@ -351,8 +351,12 @@ func cloneMarks(s []int) []int {
 	return out
 }
 
-func (m *model) patchLogVis(id, next string, drop int, added string) {
+func (m *model) patchLogVis(id, prev, next string, drop int, added string) {
 	if m.vis == nil || id == "" {
+		return
+	}
+	if c := m.vis[id]; c != nil && (prev == "" || !sameString(c.text, prev)) {
+		delete(m.vis, id)
 		return
 	}
 	if m.paneLogFiltered(id) {

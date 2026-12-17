@@ -194,6 +194,7 @@ func (m model) openLogs(podRef, container string, prev bool) (tea.Model, tea.Cmd
 	m.logPod = podRef
 	m.vs.logCont, m.vs.logPrev = container, prev
 	m.logText = ""
+	m.dropVis(m.logID)
 	m.logSince = time.Time{}
 	m.vs.logMarks = nil
 	m.vs.logFilter, m.vs.logRe, m.vs.logHeld, m.vs.logHeldMarks = "", nil, nil, nil

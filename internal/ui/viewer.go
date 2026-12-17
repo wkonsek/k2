@@ -428,6 +428,7 @@ func (m *model) applyLogs(msg logsMsg) {
 			if vs.logErr && msg.text != "" {
 				*text, vs.logErr = "", false
 			}
+			prev := *text
 			base := joinLogs(*text, vs.logPend)
 			merged := kube.AppendLogs(base, msg.text)
 			if msg.stream && !msg.dedupe {
@@ -463,7 +464,7 @@ func (m *model) applyLogs(msg logsMsg) {
 			if dropped > 0 && marks != nil {
 				*marks = holdMarks(*marks, dropped, vs.logFilter)
 			}
-			m.patchLogVis(id, trimmed, dropped, more)
+			m.patchLogVis(id, prev, trimmed, dropped, more)
 		} else if msg.text != "" {
 			vs.logPend, vs.logNew = "", 0
 			*text = msg.text
@@ -905,6 +906,7 @@ func (m *model) flushPending() {
 			return
 		}
 		added := m.vs.logPend
+		prev := m.logText
 		merged := joinLogs(m.logText, added)
 		dropped := ringDropN(splitLineCount(merged), m.cfg.Logs.MaxLines)
 		m.holdLogMatches(&m.vs, merged, dropped)
@@ -913,7 +915,7 @@ func (m *model) flushPending() {
 			m.vs.logMarks = holdMarks(m.vs.logMarks, dropped, m.vs.logFilter)
 		}
 		m.vs.logPend, m.vs.logNew = "", 0
-		m.patchLogVis(m.logID, m.logText, dropped, added)
+		m.patchLogVis(m.logID, prev, m.logText, dropped, added)
 	case "mlogs":
 		v := m.vs.ml
 		if v == nil || len(v.pend) == 0 {

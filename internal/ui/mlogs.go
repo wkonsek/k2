@@ -70,6 +70,7 @@ func (m model) openMultiLogs(q kube.LogQuery, title, from string) (tea.Model, te
 	}
 	m.vs.ml = &mlogView{q: q, title: title, from: from, cur: kube.LogCursor{}, colors: map[string]color{}}
 	m.logText = ""
+	m.dropVis(m.logID)
 	m.logStick = true
 	m.logAt = 0
 	m.stage = "mlogs"
