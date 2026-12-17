@@ -310,6 +310,8 @@ type model struct {
 	errLog             []lastErr
 	clusterSince       map[string]time.Time
 	sel                dragSel
+	pace               *dragPace
+	skipView           bool
 	dlg                *dialog
 	pfOn               bool
 	pfKind             string
@@ -421,8 +423,8 @@ type model struct {
 	kindProxyUse       map[string]kube.KindProxyUse
 	kindProxyUseBusy   bool
 	helmRepo           *helmRepoIndex
-	mouseIn mouseLeak
-	clicks  clickTrack
+	mouseIn            mouseLeak
+	clicks             clickTrack
 }
 
 type Options struct {

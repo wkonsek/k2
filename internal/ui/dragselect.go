@@ -384,7 +384,7 @@ func (m model) paintSel(body string, w, h int) string {
 }
 
 func visWidth(s string) int {
-	return ansi.StringWidth(s)
+	return textWidth(s)
 }
 
 func visSlice(s string, start, end int) string {
@@ -416,6 +416,9 @@ func visSlice(s string, start, end int) string {
 }
 
 func runeWidth(r rune) int {
+	if r >= 0x20 && r < 0x7f {
+		return 1
+	}
 	w := ansi.StringWidth(string(r))
 	if w < 1 {
 		return 1

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -74,7 +75,7 @@ func padBlock(s string, width, height int) string {
 
 func padPlain(s string, width int) string {
 	s = clipLine(s, width)
-	w := ansi.StringWidth(s)
+	w := textWidth(s)
 	if w < width {
 		s += strings.Repeat(" ", width-w)
 	}
@@ -99,7 +100,7 @@ func clipLine(s string, width int) string {
 		return ""
 	}
 	s = sanitizeLine(s)
-	if ansi.StringWidth(s) <= width {
+	if textWidth(s) <= width {
 		return s
 	}
 	return ansi.Truncate(s, width, "…")
@@ -160,6 +161,52 @@ func printable(msg tea.KeyMsg) bool {
 	case tea.KeyRunes:
 		return !msg.Alt
 	case tea.KeySpace:
+		return true
+	}
+	return false
+}
+
+func textWidth(s string) int {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 0x20 && c < 0x7f:
+			n++
+		case c == 0x1b && i+1 < len(s) && s[i+1] == '[':
+			j := i + 2
+			for j < len(s) && s[j] >= 0x20 && s[j] < 0x40 {
+				j++
+			}
+			if j >= len(s) || s[j] < 0x40 || s[j] > 0x7e {
+				return ansi.StringWidth(s)
+			}
+			i = j
+		case c >= 0x80:
+			r, size := utf8.DecodeRuneInString(s[i:])
+			if !narrowRune(r) {
+				return ansi.StringWidth(s)
+			}
+			n++
+			i += size - 1
+		default:
+			return ansi.StringWidth(s)
+		}
+	}
+	return n
+}
+
+func narrowRune(r rune) bool {
+	switch {
+	case r >= 0xa0 && r <= 0x2ff:
+		return r != 0xad
+	case r >= 0x370 && r <= 0x482, r >= 0x48a && r <= 0x52f:
+		return true
+	case r >= 0x2010 && r <= 0x2027, r >= 0x2030 && r <= 0x205e:
+		return true
+	case r >= 0x2190 && r <= 0x22ff, r >= 0x2500 && r <= 0x25fc, r >= 0x2800 && r <= 0x28ff:
+		return true
+	case r >= 0x2b00 && r <= 0x2b1a, r >= 0x2b1d && r <= 0x2b4f:
 		return true
 	}
 	return false

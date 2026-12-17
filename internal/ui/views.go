@@ -730,6 +730,17 @@ func (m model) rightBody(innerW int) string {
 }
 
 func (m model) View() string {
+	if m.skipView && m.pace != nil && m.pace.frame != "" {
+		return m.pace.frame
+	}
+	out := m.view()
+	if m.pace != nil {
+		m.pace.frame = out
+	}
+	return out
+}
+
+func (m model) view() string {
 	if m.copy != nil {
 		return m.copyView()
 	}

@@ -20,6 +20,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return filtered, cmd0
 	}
 	m = filtered.(model)
+	m.skipView = false
+	m, msg, cmdP, skip := m.paceDrag(msg)
+	if skip {
+		return m, cmdP
+	}
 	next, cmd := m.update(msg)
 	if mm, ok := next.(model); ok {
 		mm.syncTheme()
