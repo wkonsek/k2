@@ -268,11 +268,18 @@ func (t *Term) noteMouse(mode ansi.Mode, on bool) {
 	default:
 		return
 	}
-	if on {
-		t.mouse.Or(bit)
-	} else {
-		t.mouse.And(^bit)
+	cur := t.mouse.Load()
+	switch {
+	case bit&mouseReport != 0 && on:
+		cur = cur&^mouseReport | bit
+	case bit&mouseReport != 0:
+		cur &^= mouseReport
+	case on:
+		cur |= bit
+	default:
+		cur &^= bit
 	}
+	t.mouse.Store(cur)
 }
 
 func (t *Term) MouseOn() bool {
