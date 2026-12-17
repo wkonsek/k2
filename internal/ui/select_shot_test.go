@@ -10,7 +10,7 @@ import (
 	"github.com/muesli/termenv"
 )
 
-func TestSelectFixtureShowsRightEdgeMarks(t *testing.T) {
+func TestSelectFixtureShowsNameMarks(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
 

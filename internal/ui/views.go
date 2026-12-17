@@ -680,8 +680,8 @@ func (m model) rightBody(innerW int) string {
 		}
 		pick := m.canMarkRows() || len(marks) > 0
 		m.content.SetDelegate(rowDelegate{width: innerW, marks: marks, pick: pick})
-		reflowList(&m.content, rowBodyWidth(pick, innerW))
-		head := dimStyle.Bold(true).Render(padVisual(clipLine(tableHeader(m.content, m.vs), rowBodyWidth(pick, innerW)), innerW))
+		reflowList(&m.content, innerW, pick)
+		head := dimStyle.Bold(true).Render(clipLine(tableHeader(m.content, m.vs), innerW))
 		if len(m.content.Items()) == 0 {
 			if m.load.active() || !m.vs.listed {
 				msg := "loading"

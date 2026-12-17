@@ -141,7 +141,7 @@ func (m *model) fitContent(mainW, panelH int) {
 				return !ok
 			}()
 			lst.SetDelegate(rowDelegate{width: listW, marks: vs.marks, pick: pick})
-			reflowList(lst, rowBodyWidth(pick, listW))
+			reflowList(lst, listW, pick)
 			return
 		}
 		if stage == "files" || stage == "contexts" {

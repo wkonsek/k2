@@ -98,7 +98,47 @@ func TestMarkedRowsKeepColumnAlignment(t *testing.T) {
 		}
 	}
 	if marked != 3 || unmarked != 1 {
-		t.Fatalf("right markers: marked %d unmarked %d:\n%s", marked, unmarked, plain)
+		t.Fatalf("name markers: marked %d unmarked %d:\n%s", marked, unmarked, plain)
+	}
+	for _, want := range []string{"coredns-a " + markSquare, "coredns-b " + markSquare, "api-0 " + markSquare} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("missing %q after name:\n%s", want, plain)
+		}
+	}
+	for _, line := range strings.Split(plain, "\n") {
+		if !strings.Contains(line, "coredns-a") {
+			continue
+		}
+		if strings.Index(line, markSquare) > strings.Index(line, "1/1") {
+			t.Fatalf("marker was not in NAME column:\n%s", line)
+		}
+	}
+	readyCol := func(s string) int {
+		for _, line := range strings.Split(s, "\n") {
+			if i := strings.Index(line, "1/1"); i >= 0 {
+				return ansi.StringWidth(line[:i])
+			}
+		}
+		return -1
+	}
+	if r0, r1 := readyCol(plain0), readyCol(plain); r0 < 0 || r0 != r1 {
+		t.Fatalf("READY column shifted %d -> %d:\n%s", r0, r1, plain)
+	}
+}
+
+func TestMarkedLongNameTruncatesAndKeepsAlignment(t *testing.T) {
+	heads := []string{"NAME", "READY", "STATUS", "AGE"}
+	widths := []int{12, 5, 7, 4}
+	_, plainUnmarked := paintRowMarked([]string{"very-long-kafka-pod-0", "1/1", "Running", "2d"}, widths, heads, 2, 0, -1, 3, nil, false)
+	_, plainMarked := paintRowMarked([]string{"very-long-kafka-pod-0", "1/1", "Running", "2d"}, widths, heads, 2, 0, -1, 3, nil, true)
+	if !strings.Contains(plainMarked, "… "+markSquare) {
+		t.Fatalf("marked long name not truncated with marker: %q", plainMarked)
+	}
+	if ansi.StringWidth(plainUnmarked[:strings.Index(plainUnmarked, "1/1")]) != ansi.StringWidth(plainMarked[:strings.Index(plainMarked, "1/1")]) {
+		t.Fatalf("columns shifted on truncated marked row:\n%q\n%q", plainUnmarked, plainMarked)
+	}
+	if ansi.StringWidth(plainUnmarked) != ansi.StringWidth(plainMarked) {
+		t.Fatalf("row width changed %d -> %d", ansi.StringWidth(plainUnmarked), ansi.StringWidth(plainMarked))
 	}
 }
 

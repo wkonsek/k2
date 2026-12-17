@@ -182,7 +182,17 @@ func fitListPager(lst *list.Model) {
 	}
 }
 
-func reflowList(lst *list.Model, width int) {
+func markCol(heads []string, flex int) int {
+	if i := indexOf(heads, "NAME"); i >= 0 {
+		return i
+	}
+	if flex >= 0 && flex < len(heads) {
+		return flex
+	}
+	return 0
+}
+
+func reflowList(lst *list.Model, width int, markRoom ...bool) {
 	if width < 10 {
 		width = 10
 	}
@@ -203,9 +213,14 @@ func reflowList(lst *list.Model, width int) {
 	if !found {
 		return
 	}
-	src := proto.natural
+	src := append([]int(nil), proto.natural...)
 	if len(src) != len(proto.widths) {
-		src = proto.widths
+		src = append([]int(nil), proto.widths...)
+	}
+	if len(markRoom) > 0 && markRoom[0] {
+		if mc := markCol(proto.heads, proto.flex); mc >= 0 && mc < len(src) {
+			src[mc] += rowMarkW
+		}
 	}
 	fitted := fitWidths(src, proto.heads, proto.flex, proto.ageIdx, width)
 	if sameWidths(fitted, proto.widths) {
@@ -238,11 +253,10 @@ func reflowList(lst *list.Model, width int) {
 	fitListPager(lst)
 }
 
-func fitCell(t string, w int) string {
+func truncCell(t string, w int) string {
 	if w < 1 {
 		return ""
 	}
-
 	t = sanitizeLine(t)
 	if ansi.StringWidth(t) > w {
 		if w < 2 {
@@ -250,7 +264,15 @@ func fitCell(t string, w int) string {
 		}
 		return ansi.Truncate(t, w, "…")
 	}
-	return t + strings.Repeat(" ", w-ansi.StringWidth(t))
+	return t
+}
+
+func fitCell(t string, w int) string {
+	s := truncCell(t, w)
+	if pad := w - ansi.StringWidth(s); pad > 0 {
+		return s + strings.Repeat(" ", pad)
+	}
+	return s
 }
 
 func naturalWidths(headers []string, rows [][]string) []int {
@@ -297,6 +319,10 @@ func renderTable(headers []string, rows [][]string, colorCol, width int) (string
 }
 
 func paintRow(cells []string, widths []int, heads []string, colorCol, flex, dimCol, ageIdx int, over map[int]tone, meters ...map[int]meter) (string, string) {
+	return paintRowMarked(cells, widths, heads, colorCol, flex, dimCol, ageIdx, over, false, meters...)
+}
+
+func paintRowMarked(cells []string, widths []int, heads []string, colorCol, flex, dimCol, ageIdx int, over map[int]tone, marked bool, meters ...map[int]meter) (string, string) {
 	var mt map[int]meter
 	if len(meters) > 0 {
 		mt = meters[0]
@@ -305,6 +331,10 @@ func paintRow(cells []string, widths []int, heads []string, colorCol, flex, dimC
 	cparts := make([]string, n)
 	pparts := make([]string, n)
 	marks := rowProblems(heads, cells, colorCol)
+	mc := -1
+	if marked {
+		mc = markCol(heads, flex)
+	}
 	for i := 0; i < n; i++ {
 		t := ""
 		if i < len(cells) {
@@ -316,8 +346,6 @@ func paintRow(cells []string, widths []int, heads []string, colorCol, flex, dimC
 
 			t, meterTone, metered = me.cell(t, w)
 		}
-		cell := fitCell(t, w)
-		pparts[i] = ansi.Strip(cell)
 		st := itemStyle
 		if i == flex {
 			st = textStyle
@@ -340,6 +368,15 @@ func paintRow(cells []string, widths []int, heads []string, colorCol, flex, dimC
 		if metered && meterTone != 0 {
 			st = toneStyle(meterTone)
 		}
+		if i == mc && w > rowMarkW {
+			name := truncCell(t, w-rowMarkW)
+			pad := strings.Repeat(" ", max(0, w-ansi.StringWidth(name)-rowMarkW))
+			pparts[i] = ansi.Strip(name) + " " + markSquare + pad
+			cparts[i] = st.Render(name) + " " + okStyle.Render(markSquare) + pad
+			continue
+		}
+		cell := fitCell(t, w)
+		pparts[i] = ansi.Strip(cell)
 		cparts[i] = st.Render(cell)
 	}
 	return joinCols(cparts, widths), joinCols(pparts, widths)
@@ -633,13 +670,6 @@ func (d dirDelegate) Render(w io.Writer, m list.Model, index int, li list.Item) 
 
 const rowMarkW = 2
 
-func rowBodyWidth(pick bool, width int) int {
-	if !pick || width <= rowMarkW {
-		return width
-	}
-	return width - rowMarkW
-}
-
 func rowMarkTint() lipgloss.Color {
 	return mixHex(th.Bg, th.Accent, 1, 8)
 }
@@ -661,39 +691,26 @@ func (d rowDelegate) Render(w io.Writer, m list.Model, index int, li list.Item) 
 	if !ok {
 		return
 	}
+	pick := d.pick || len(d.marks) > 0
+	marked := pick && d.marks[it.id]
 	title, plain := it.title, it.plain
 	if len(it.cells) > 0 && len(it.widths) > 0 {
-		title, plain = paintRow(it.cells, it.widths, it.heads, it.colorCol, it.flex, it.dimCol, it.ageIdx, it.tones, it.meters)
-	}
-	pick := d.pick || len(d.marks) > 0
-	inner := rowBodyWidth(pick, d.width)
-	marked := d.marks[it.id]
-	tail := strings.Repeat(" ", rowMarkW)
-	if marked && pick {
-		tail = " " + okStyle.Render(markSquare)
+		title, plain = paintRowMarked(it.cells, it.widths, it.heads, it.colorCol, it.flex, it.dimCol, it.ageIdx, it.tones, marked, it.meters)
 	}
 	if index == m.Index() {
 		text := ansi.Strip(plain)
 		if text == "" {
 			text = ansi.Strip(title)
 		}
-		row := selectedItemStyle.Render(fitCell(text, inner))
-		if pick {
-			row += tail
-		}
-		fmt.Fprint(w, row)
+		fmt.Fprint(w, selectedItemStyle.Render(fitCell(text, d.width)))
 		return
 	}
-	body := clipLine(title, inner)
-	if marked && pick {
-		fmt.Fprint(w, kindFillLine(body, inner, rowMarkTint())+tail)
+	body := clipLine(title, d.width)
+	if marked {
+		fmt.Fprint(w, kindFillLine(body, d.width, rowMarkTint()))
 		return
 	}
-	if pick {
-		fmt.Fprint(w, padVisual(body, inner)+tail)
-		return
-	}
-	fmt.Fprint(w, clipLine(title, d.width))
+	fmt.Fprint(w, body)
 }
 
 func getResourceItems(k kube.Client, kubeconfig, context, namespace, kind string, width int) (string, []list.Item, error) {
