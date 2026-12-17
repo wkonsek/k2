@@ -47,7 +47,7 @@ func (m model) contentOrigin(id string) (x, y, w, h int) {
 	bw, bh := m.paneBox(id)
 	w, h = max(bw-4, 1), max(bh-2, 1)
 	if m.zoom && id == m.logID {
-		return 0, m.tabBarRows(), w, h
+		return 2, m.tabBarRows() + 1, w, h
 	}
 	px, py := m.mainOrigin()
 	x, y = px+2, m.tabBarRows()+py+1
