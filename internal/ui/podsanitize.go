@@ -80,7 +80,7 @@ func (m model) askSanitize() (tea.Model, tea.Cmd) {
 		danger:   true,
 		running:  fmt.Sprintf("deleting %d finished pods…", n),
 		onYes: func(m model) (tea.Model, tea.Cmd) {
-			return m, m.deleteRefs(refs)
+			return m, m.deleteRefs(refs, false)
 		},
 	}), nil
 }

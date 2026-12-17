@@ -21,16 +21,20 @@ type askSpec struct {
 	kind     string
 	ns, name string
 
-	onYes   func(m model) (tea.Model, tea.Cmd)
-	onBack  func(m model) (tea.Model, tea.Cmd)
-	cmd     tea.Cmd
-	running string
+	onYes    func(m model) (tea.Model, tea.Cmd)
+	onBack   func(m model) (tea.Model, tea.Cmd)
+	cmd      tea.Cmd
+	onForce  func(m model) (tea.Model, tea.Cmd)
+	forceCmd tea.Cmd
+	running  string
 }
 
 func (m model) ask(s askSpec) model {
 	d := m.newDialog("confirm", s.title, s.kind, s.ns, s.name)
 	d.ask, d.pending, d.pendMsg = s.question, s.cmd, s.running
 	d.details, d.danger, d.onYes, d.onBack = s.details, s.danger, s.onYes, s.onBack
+	d.onForce, d.forceCmd = s.onForce, s.forceCmd
+	d.forceOK = s.onForce != nil || s.forceCmd != nil
 	m.dlgSeq++
 	d.seq = m.dlgSeq
 	if s.kind == "kind" {
@@ -87,13 +91,18 @@ func (m model) askDelete() (tea.Model, tea.Cmd) {
 	if m.stage == "workpods" {
 		kc, ctx := m.kubeconfig, m.context
 		s.cmd = func() tea.Msg {
-			return editDoneMsg{what: "deleted " + name, err: m.k.DeletePod(kc, ctx, ns, name)}
+			return editDoneMsg{what: "deleted " + name, err: m.k.DeletePod(kc, ctx, ns, name, false)}
+		}
+		s.forceCmd = func() tea.Msg {
+			return editDoneMsg{what: "force deleted " + name, err: m.k.DeletePod(kc, ctx, ns, name, true)}
 		}
 		s.details = append(s.details, "the pod's controller may start a new one")
 	} else if m.stage == "projects" {
 		s.cmd = m.kubectlAction("deleted namespace/"+name, "delete", "namespace", name)
+		s.forceCmd = m.kubectlAction("force deleted namespace/"+name, "delete", "namespace", name, "--grace-period=0", "--force")
 	} else {
 		s.cmd = m.kubectlAction("deleted "+kind+"/"+name, "delete", kind, name, "-n", ns)
+		s.forceCmd = m.kubectlAction("force deleted "+kind+"/"+name, "delete", kind, name, "-n", ns, "--grace-period=0", "--force")
 	}
 	return m.ask(s), nil
 }

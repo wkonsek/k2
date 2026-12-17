@@ -136,7 +136,11 @@ func (m model) askDeleteRefs(refs []objRef) (tea.Model, tea.Cmd) {
 			running: "deleting " + r.name + "…",
 			onYes: func(m model) (tea.Model, tea.Cmd) {
 				m.vs.marks = nil
-				return m, m.deleteRefs([]objRef{r})
+				return m, m.deleteRefs([]objRef{r}, false)
+			},
+			onForce: func(m model) (tea.Model, tea.Cmd) {
+				m.vs.marks = nil
+				return m, m.deleteRefs([]objRef{r}, true)
 			},
 		}), nil
 	}
@@ -157,12 +161,16 @@ func (m model) askDeleteRefs(refs []objRef) (tea.Model, tea.Cmd) {
 		running: fmt.Sprintf("deleting %d…", n),
 		onYes: func(m model) (tea.Model, tea.Cmd) {
 			m.vs.marks = nil
-			return m, m.deleteRefs(refs)
+			return m, m.deleteRefs(refs, false)
+		},
+		onForce: func(m model) (tea.Model, tea.Cmd) {
+			m.vs.marks = nil
+			return m, m.deleteRefs(refs, true)
 		},
 	}), nil
 }
 
-func (m model) deleteRefs(refs []objRef) tea.Cmd {
+func (m model) deleteRefs(refs []objRef, force bool) tea.Cmd {
 	run, kc, ctx := m.k.Run, m.kubeconfig, m.context
 	return func() tea.Msg {
 		groups := map[string][]string{}
@@ -182,6 +190,9 @@ func (m model) deleteRefs(refs []objRef) tea.Cmd {
 				args = append(args, "-n", ns)
 			}
 			args = append(args, "--kubeconfig", kc, "--context", ctx)
+			if force {
+				args = append(args, "--grace-period=0", "--force")
+			}
 			out, err := shell.Combined(run, "kubectl", args...)
 			if err != nil {
 				text := strings.TrimSpace(string(out))
@@ -194,6 +205,10 @@ func (m model) deleteRefs(refs []objRef) tea.Cmd {
 		if len(failed) > 0 {
 			return editDoneMsg{what: "deleted", err: errors.New(strings.Join(failed, "\n"))}
 		}
-		return editDoneMsg{what: "deleted " + plural(len(refs), "object", "objects")}
+		what := "deleted " + plural(len(refs), "object", "objects")
+		if force {
+			what = "force " + what
+		}
+		return editDoneMsg{what: what}
 	}
 }

@@ -664,6 +664,7 @@ the bottom unless `ui.copy_mode_hint: false`.
 | Key | Config | What it does |
 |---|---|---|
 | `y`, `Y` | `keys.yes` | confirm popup: yes, run it |
+| `f`, `space` (` `) | `keys.delete_force` | delete popup (`ctrl+d` on a resource, a pod or selected rows): toggle `[x] force`, which adds `--grace-period=0 --force` to `kubectl delete`. Off every time the popup opens |
 | `n`, `N`, `esc`, `q` | `keys.no` | confirm popup: no, cancel (`enter` does nothing: the default is no) |
 | `enter` | `keys.submit` | submit a popup / the port input |
 | `esc` | `keys.cancel` | close a popup |

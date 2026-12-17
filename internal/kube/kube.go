@@ -275,8 +275,12 @@ func (c Client) ReplaceYAML(kubeconfig, context, path string) error {
 	return nil
 }
 
-func (c Client) DeletePod(kubeconfig, context, namespace, name string) error {
-	out, err := shell.Combined(c.Run, "kubectl", "delete", "pod", name, "-n", namespace, "--kubeconfig", kubeconfig, "--context", context)
+func (c Client) DeletePod(kubeconfig, context, namespace, name string, force bool) error {
+	args := []string{"delete", "pod", name, "-n", namespace, "--kubeconfig", kubeconfig, "--context", context}
+	if force {
+		args = append(args, "--grace-period=0", "--force")
+	}
+	out, err := shell.Combined(c.Run, "kubectl", args...)
 	if err != nil {
 		return fmt.Errorf("%s", shell.FailText(out, err))
 	}

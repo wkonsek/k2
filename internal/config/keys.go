@@ -138,6 +138,7 @@ type Keys struct {
 	JQ                                                           Binding
 	Complete                                                     Binding
 	Yes                                                          Binding
+	DeleteForce                                                  Binding
 	No                                                           Binding
 
 	Xray             Binding
@@ -216,7 +217,7 @@ func DefaultKeys() Keys {
 		PageDown: Binding{"pgdown", "}"}, PageUp: Binding{"pgup", "{"},
 		Top: Binding{"g"}, Bottom: Binding{"G"},
 		Output: Binding{"ctrl+o"}, JQ: Binding{"ctrl+j"}, Complete: Binding{"tab"},
-		Yes: Binding{"y", "Y"}, No: Binding{"n", "N", "esc", "q"},
+		Yes: Binding{"y", "Y"}, No: Binding{"n", "N", "esc", "q"}, DeleteForce: Binding{"f", " "},
 
 		Xray: Binding{"X"}, MultiLogs: Binding{"M"}, Sanitize: Binding{"u"}, JumpOwner: Binding{"O"}, Favorites: Binding{"b"}, Theme: Binding{"ctrl+t"},
 		Login:      Binding{"ctrl+l"},
@@ -344,6 +345,7 @@ var keyFields = []keyField{
 	{"jq", func(k *Keys) *Binding { return &k.JQ }},
 	{"complete", func(k *Keys) *Binding { return &k.Complete }},
 	{"yes", func(k *Keys) *Binding { return &k.Yes }},
+	{"delete_force", func(k *Keys) *Binding { return &k.DeleteForce }},
 	{"no", func(k *Keys) *Binding { return &k.No }},
 	{"xray", func(k *Keys) *Binding { return &k.Xray }},
 	{"multi_logs", func(k *Keys) *Binding { return &k.MultiLogs }},

@@ -277,6 +277,7 @@
 #   jq: ctrl+j
 #   complete: tab
 #   yes: [y, Y]
+#   delete_force: [f, " "]
 #   no: [n, N, esc, q]
 # profiles are files in ~/.k2/profiles/<name>.yaml
 # ctrl+p or :profile save name writes the open panes and the split tree.

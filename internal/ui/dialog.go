@@ -14,31 +14,35 @@ import (
 )
 
 type dialog struct {
-	act     string
-	title   string
-	where   string
-	options []string
-	notes   []string
-	idx     int
-	input   textinput.Model
-	hasIn   bool
-	hint    string
-	ask     string
-	pending tea.Cmd
-	pendMsg string
-	msg     string
-	ns      string
-	name    string
-	kind    string
-	details []string
-	danger  bool
-	onYes   func(m model) (tea.Model, tea.Cmd)
-	onBack  func(m model) (tea.Model, tea.Cmd)
-	onPick  func(m model, path string) (tea.Model, tea.Cmd)
-	seq     int
-	errAt   int
-	images  []imageField
-	bg      string
+	act      string
+	title    string
+	where    string
+	options  []string
+	notes    []string
+	idx      int
+	input    textinput.Model
+	hasIn    bool
+	hint     string
+	ask      string
+	pending  tea.Cmd
+	pendMsg  string
+	msg      string
+	ns       string
+	name     string
+	kind     string
+	details  []string
+	danger   bool
+	onYes    func(m model) (tea.Model, tea.Cmd)
+	onForce  func(m model) (tea.Model, tea.Cmd)
+	forceOK  bool
+	force    bool
+	forceCmd tea.Cmd
+	onBack   func(m model) (tea.Model, tea.Cmd)
+	onPick   func(m model, path string) (tea.Model, tea.Cmd)
+	seq      int
+	errAt    int
+	images   []imageField
+	bg       string
 
 	cands      []string
 	candBase   string
@@ -127,14 +131,24 @@ func (m model) updateDialog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if d.ask != "" {
 		switch {
+		case d.forceOK && km.DeleteForce.Has(key) && !km.Yes.Has(key) && !km.No.Has(key):
+			d.force = !d.force
+			return m, nil
 		case km.Yes.Has(key):
 			if next, cmd, blocked := m.readOnlyBlock("change"); blocked && d.kind != "sealedsecret" {
 				return next, cmd
 			}
 			cmd := d.pending
+			onYes := d.onYes
+			if d.force {
+				cmd, onYes = d.forceCmd, d.onForce
+				if strings.HasPrefix(d.pendMsg, "deleting ") {
+					d.pendMsg = "deleting " + strings.TrimSuffix(strings.TrimPrefix(d.pendMsg, "deleting "), "…") + " (force)…"
+				}
+			}
 			m.dlg = nil
-			if d.onYes != nil {
-				return d.onYes(m)
+			if onYes != nil {
+				return onYes(m)
 			}
 			m.status = d.pendMsg
 			spin := m.runAction(d.pendMsg, cmd)
@@ -555,6 +569,13 @@ func (m model) dialogBox(width int) string {
 			st = errStyle
 		}
 		lines = append(lines, st.Render(d.ask+"  "+m.yn()))
+		if d.forceOK {
+			box := "[ ] force"
+			if d.force {
+				box = errStyle.Render("[x] force") + dimStyle.Render("  --grace-period=0 --force")
+			}
+			lines = append(lines, box+dimStyle.Render("  "+keyList(k.DeleteForce, 2)+" toggles"))
+		}
 		foot := "default no · enter does nothing"
 		if d.act == "confirm" && d.local {
 			foot = "y generates the local preview · n/esc cancels"
