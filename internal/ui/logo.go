@@ -17,10 +17,10 @@ const tagline = "kubectl, elevated"
 
 const (
 	sweepHold     = 10
-	sweepTick     = 100 * time.Millisecond
+	sweepTick     = 250 * time.Millisecond
 	twinklePeriod = 13
 	twinkleStride = 5
-	twinkleStep   = time.Second
+	twinkleStep   = 3 * time.Second
 	shimmerStep   = 700 * time.Millisecond
 )
 
@@ -66,7 +66,7 @@ func (m *model) twinkleStep(msg twinkleMsg) tea.Cmd {
 }
 
 func (m *model) twinkleStart() tea.Cmd {
-	if now().Sub(m.twinkleAt) < time.Second || !m.animTickOn() {
+	if now().Sub(m.twinkleAt) < m.twinkleEvery() || !m.animTickOn() {
 		return nil
 	}
 	m.twinkleSeq++

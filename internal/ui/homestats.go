@@ -1,12 +1,27 @@
 package ui
 
 import (
+	"context"
+	"strings"
 	"time"
 
 	"k2/internal/kube"
+	"k2/internal/shell"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+type ctxRunner struct {
+	shell.Runner
+	ctx context.Context
+}
+
+func (r ctxRunner) Run(req shell.Request) shell.Result {
+	if req.Ctx == nil {
+		req.Ctx = r.ctx
+	}
+	return r.Runner.Run(req)
+}
 
 type homeStat struct {
 	pods, ready                      int
@@ -14,6 +29,9 @@ type homeStat struct {
 	cpuUsed, memUsed, cpuOf, memOf   float64
 	havePods, haveNodes, haveMetrics bool
 	at                               time.Time
+	metricsAt                        time.Time
+	tries                            int
+	noMetrics                        bool
 	loading                          bool
 }
 
@@ -58,22 +76,31 @@ func (m *model) homeStatsCmds() []tea.Cmd {
 		seen[key] = true
 		cur := m.homeStats[key]
 		fresh := cur.havePods || cur.haveNodes
-		if cur.loading || (!force && fresh && !cur.at.IsZero() && now().Sub(cur.at) < time.Duration(max(5, m.cfg.UI.RefreshEvery))*time.Second) {
+		wait := time.Duration(max(15, m.cfg.UI.RefreshEvery*3)) * time.Second
+		if !fresh {
+			wait = infoRetry(cur.tries)
+		}
+		if cur.loading || (!force && !cur.at.IsZero() && now().Sub(cur.at) < wait) {
 			return
 		}
 		cur.loading = true
 		m.setHomeStat(key, cur)
 		k := m.k
+		haveSince := !m.clusterSince[infoKey(kc, ctx)].IsZero()
+		skipMetrics := !force && cur.noMetrics && !cur.metricsAt.IsZero() && now().Sub(cur.metricsAt) < time.Minute
 		cmds = append(cmds, func() tea.Msg {
+			cctx, cancel := context.WithTimeout(context.Background(), kube.InfoTimeout+infoGrace)
+			defer cancel()
+			ck := kube.New(ctxRunner{Runner: k.Run, ctx: cctx})
 			ch := make(chan homeStatsMsg, 1)
 			go func() {
-				st, since := fetchHomeStat(k, kc, ctx, ns)
+				st, since := fetchHomeStat(ck, kc, ctx, ns, haveSince, skipMetrics)
 				ch <- homeStatsMsg{key: key, kc: kc, ctx: ctx, stat: st, since: since}
 			}()
 			select {
 			case msg := <-ch:
 				return msg
-			case <-time.After(kube.InfoTimeout + infoGrace):
+			case <-cctx.Done():
 				return homeStatsMsg{key: key, kc: kc, ctx: ctx, stat: homeStat{at: now()}}
 			}
 		})
@@ -84,11 +111,13 @@ func (m *model) homeStatsCmds() []tea.Cmd {
 	return cmds
 }
 
-func fetchHomeStat(k kube.Client, kc, ctx, ns string) (homeStat, time.Time) {
+func fetchHomeStat(k kube.Client, kc, ctx, ns string, haveSince, skipMetrics bool) (homeStat, time.Time) {
 	st := homeStat{at: now()}
 	var since time.Time
-	if o, err := k.Object(kc, ctx, "namespace", "", "kube-system"); err == nil && !o.Metadata.CreationTimestamp.IsZero() {
-		since = o.Metadata.CreationTimestamp
+	if !haveSince {
+		if o, err := k.Object(kc, ctx, "namespace", "", "kube-system"); err == nil && !o.Metadata.CreationTimestamp.IsZero() {
+			since = o.Metadata.CreationTimestamp
+		}
 	}
 	var objs []kube.Object
 	if pods, err := k.Objects(kc, ctx, "pods", ns); err == nil {
@@ -116,32 +145,49 @@ func fetchHomeStat(k kube.Client, kc, ctx, ns string) (homeStat, time.Time) {
 			st.nodes, st.nodeReady = p.Nodes, p.Nodes-p.NodeNotReady
 		}
 	}
-	if usage, err := k.TopNodes(kc, ctx); err == nil && len(usage) > 0 {
-		var cpu, mem float64
-		ok := false
-		for _, u := range usage {
-			if v, parsed := kube.ParseCPU(u.CPU); parsed {
-				cpu += v
-				ok = true
-			}
-			if v, parsed := kube.ParseMem(u.Mem); parsed {
-				mem += v
-				ok = true
-			}
+	if !skipMetrics {
+		st.metricsAt = st.at
+		usage, err := k.TopNodes(kc, ctx)
+		if err != nil && strings.Contains(strings.ToLower(err.Error()), "metrics api") {
+			st.noMetrics = true
 		}
-		if ok {
-			st.haveMetrics = true
-			st.cpuUsed, st.memUsed = cpu, mem
+		if err == nil && len(usage) > 0 {
+			var cpu, mem float64
+			ok := false
+			for _, u := range usage {
+				if v, parsed := kube.ParseCPU(u.CPU); parsed {
+					cpu += v
+					ok = true
+				}
+				if v, parsed := kube.ParseMem(u.Mem); parsed {
+					mem += v
+					ok = true
+				}
+			}
+			if ok {
+				st.haveMetrics = true
+				st.cpuUsed, st.memUsed = cpu, mem
+			}
 		}
 	}
 	return st, since
 }
 
 func (m *model) applyHomeStats(msg homeStatsMsg) {
+	prev := m.homeStats[msg.key]
 	st := msg.stat
 	st.loading = false
 	if st.at.IsZero() {
 		st.at = now()
+	}
+	if st.havePods || st.haveNodes {
+		st.tries = 0
+	} else {
+		st.tries = prev.tries + 1
+	}
+	if st.metricsAt.IsZero() && prev.noMetrics {
+		st.noMetrics = prev.noMetrics
+		st.metricsAt = prev.metricsAt
 	}
 	m.setHomeStat(msg.key, st)
 	m.noteClusterSince(msg.kc, msg.ctx, msg.since)

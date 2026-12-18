@@ -600,9 +600,9 @@ func (it item) aged() item {
 	return it
 }
 
-func bumpList(lst *list.Model) {
+func bumpList(lst *list.Model) bool {
 	if lst.FilterState() != list.Unfiltered {
-		return
+		return false
 	}
 	raws := lst.Items()
 	changed := false
@@ -620,11 +620,12 @@ func bumpList(lst *list.Model) {
 		next[i] = aged
 	}
 	if !changed {
-		return
+		return false
 	}
 	idx := lst.Index()
 	lst.SetItems(next)
 	lst.Select(idx)
+	return true
 }
 
 type dirDelegate struct{ width int }

@@ -6,7 +6,6 @@ import (
 
 	"k2/internal/kube"
 
-	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -38,7 +37,7 @@ func (m *model) clusterInfoCmd() tea.Cmd {
 	if cur.loading {
 		return nil
 	}
-	retry := cur.done && cur.v.Server == "" && (cur.listed || time.Since(cur.at) >= infoRetry(cur.tries))
+	retry := cur.done && cur.v.Server == "" && time.Since(cur.at) >= infoRetry(cur.tries)
 	if cached && key == m.cinfoKey && !retry {
 		return nil
 	}
@@ -134,10 +133,6 @@ func (m model) infoBlock(inner int) string {
 	ci := m.cinfo[infoKey(m.kubeconfig, m.context)]
 	waiting := !ci.done
 	pending := dimStyle.Render("…")
-	if m.cfg.UI.Animations {
-		frames := spinner.MiniDot.Frames
-		pending = dimStyle.Render(frames[m.beat%len(frames)])
-	}
 	value := func(s string) string {
 		switch {
 		case s != "":

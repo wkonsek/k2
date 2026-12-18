@@ -15,12 +15,12 @@ import (
 )
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.skipView = false
 	filtered, cmd0, handled := m.filterMouseLeak(msg)
 	if handled {
 		return filtered, cmd0
 	}
 	m = filtered.(model)
-	m.skipView = false
 	m, msg, cmdP, skip := m.paceDrag(msg)
 	if skip {
 		return m, cmdP
@@ -47,30 +47,40 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tickMsg:
 		m.beat++
+		dirty := m.anyLoading() || m.stage == "files" || m.kindVisible()
 		if m.stage == "fwds" && m.content.FilterState() == list.Unfiltered {
 			idx := m.content.Index()
 			m.content.SetItems(m.forwardItems())
 			m.content.Select(idx)
+			dirty = true
 		}
 		if m.dlg == nil {
 			if m.stage == "workpods" || m.stage == "res" {
-				bumpList(&m.content)
+				if bumpList(&m.content) {
+					dirty = true
+				}
 			}
 			for i := range m.panes {
 				if i == m.focus {
 					continue
 				}
 				if m.panes[i].stage == "workpods" || m.panes[i].stage == "res" {
-					bumpList(&m.panes[i].content)
+					if bumpList(&m.panes[i].content) {
+						dirty = true
+					}
 				}
 			}
 		}
 		if m.beat%2 == 0 {
-			m.refreshGone()
+			if m.refreshGone() {
+				dirty = true
+			}
 		}
 		var cmds []tea.Cmd
 		cmds = append(cmds, tick(), m.clusterInfoCmd(), m.tokenCmd())
-		m.tokenClock()
+		if m.tokenClock() {
+			dirty = true
+		}
 		cmds = append(cmds, m.watchForwards()...)
 		cmds = append(cmds, m.autoRestarts()...)
 		cmds = append(cmds, m.metricsCmds()...)
@@ -84,15 +94,35 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.watchDue()...)
 		cmds = append(cmds, m.screenTick()...)
 		cmds = append(cmds, m.marqueeStart(), m.twinkleStart(), m.shimmerStart())
+		if !dirty || m.dragging() {
+			m.skipView = true
+		}
 		return m, tea.Batch(cmds...)
 	case spinner.TickMsg:
-		return m, m.spinTick(msg)
+		cmd := m.spinTick(msg)
+		if m.dragging() || !m.anyLoading() {
+			m.skipView = true
+		}
+		return m, cmd
 	case marqueeMsg:
-		return m, m.marqueeStep(msg)
+		prev := m.ticker
+		cmd := m.marqueeStep(msg)
+		if m.dragging() || m.ticker == prev || (prev < marqueePause && m.ticker < marqueePause) {
+			m.skipView = true
+		}
+		return m, cmd
 	case twinkleMsg:
-		return m, m.twinkleStep(msg)
+		cmd := m.twinkleStep(msg)
+		if m.dragging() || !m.twinkleOn() {
+			m.skipView = true
+		}
+		return m, cmd
 	case shimmerMsg:
-		return m, m.shimmerStep(msg)
+		cmd := m.shimmerStep(msg)
+		if m.dragging() || !m.shimmerOn() {
+			m.skipView = true
+		}
+		return m, cmd
 	case imagesMsg:
 		return m.applyImages(msg)
 	case tokenMsg:

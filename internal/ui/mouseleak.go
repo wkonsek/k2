@@ -121,6 +121,7 @@ func (m model) replayPending() (model, tea.Cmd) {
 func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 	if tick, ok := msg.(mouseLeakMsg); ok {
 		if tick.n != m.mouseIn.n || m.mouseIn.pend == "" {
+			m.skipView = true
 			return m, nil, true
 		}
 		next, cmd := m.replayPending()
@@ -156,6 +157,7 @@ func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		case raw == "\x1b" && (m.dragging() || time.Since(m.mouseIn.last) < mouseBurstSpan):
 			m.mouseIn.pend, m.mouseIn.esc = "\x1b", false
 			m.mouseIn.n++
+			m.skipView = true
 			return m, m.mouseLeakTick(), true
 		case raw == "\x1b":
 			m.mouseIn.esc = true
@@ -166,6 +168,7 @@ func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		case raw == "\x1b[" || m.mouseIn.esc && raw == "[":
 			m.mouseIn.pend, m.mouseIn.esc = "\x1b[", false
 			m.mouseIn.n++
+			m.skipView = true
 			return m, m.mouseLeakTick(), true
 		case m.mouseIn.esc && sgrMouseTail.MatchString(raw):
 			m.mouseIn.esc = false
@@ -187,6 +190,7 @@ func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 		if raw == "[" {
 			m.mouseIn.pend = "\x1b["
 			m.mouseIn.n++
+			m.skipView = true
 			return m, m.mouseLeakTick(), true
 		}
 		m.mouseIn.esc = false
@@ -236,18 +240,30 @@ func (m model) filterMouseLeak(msg tea.Msg) (tea.Model, tea.Cmd, bool) {
 
 func (m model) consumeMouseText(s string) (tea.Model, tea.Cmd, bool) {
 	var cmds []tea.Cmd
+	drew := false
 	for s != "" {
 		if loc := sgrMouseFull.FindStringSubmatchIndex(s); loc != nil {
 			mm := parseSGRMouse(s[loc[2]:loc[3]], s[loc[4]:loc[5]], s[loc[6]:loc[7]], s[loc[8]:loc[9]])
 			s = s[loc[1]:]
+			var cmdP tea.Cmd
+			var skip bool
+			m, _, cmdP, skip = m.paceDrag(mm)
+			if skip {
+				cmds = append(cmds, cmdP)
+				continue
+			}
 			next, cmd := m.handleMouse(mm)
 			m = next.(model)
+			drew = true
 			cmds = append(cmds, cmd)
 			continue
 		}
 		if sgrMousePart.MatchString(s) {
 			m.mouseIn.pend = s
 			m.mouseIn.n++
+			if !drew {
+				m.skipView = true
+			}
 			cmds = append(cmds, m.mouseLeakTick())
 			return m, tea.Batch(cmds...), true
 		}

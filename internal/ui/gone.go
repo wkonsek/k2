@@ -1,8 +1,12 @@
 package ui
 
-import "k2/internal/kube"
+import (
+	"maps"
 
-func (m *model) refreshGone() {
+	"k2/internal/kube"
+)
+
+func (m *model) refreshGone() bool {
 	if m.goneSeen == nil {
 		m.goneSeen = map[string]bool{}
 	}
@@ -27,7 +31,9 @@ func (m *model) refreshGone() {
 			check(p.kubeconfig, p.context)
 		}
 	}
+	changed := !maps.Equal(m.gone, out)
 	m.gone = out
+	return changed
 }
 
 func (m model) goneReason() string {

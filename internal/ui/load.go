@@ -30,7 +30,9 @@ func (l load) blocks() bool { return l.active() && !l.bg }
 func (l load) active() bool { return l.token != 0 }
 
 func newSpinner() spinner.Model {
-	return spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(lipgloss.NewStyle().Foreground(th.Accent)))
+	s := spinner.MiniDot
+	s.FPS = 250 * time.Millisecond
+	return spinner.New(spinner.WithSpinner(s), spinner.WithStyle(lipgloss.NewStyle().Foreground(th.Accent)))
 }
 
 func (m *model) startLoad(what string, cancel bool) tea.Cmd {

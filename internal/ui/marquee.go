@@ -13,7 +13,7 @@ import (
 const (
 	marqueeGap   = 4
 	marqueePause = 8
-	marqueeStep  = 200 * time.Millisecond
+	marqueeStep  = 400 * time.Millisecond
 	stripNameMin = 6
 )
 

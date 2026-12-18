@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -282,14 +283,17 @@ func (m *model) histSampleCmds() []tea.Cmd {
 		kc, ctx, ns := m.kubeconfig, m.context, m.namespace
 		k := m.k
 		cmds = append(cmds, func() tea.Msg {
+			cctx, cancel := context.WithTimeout(context.Background(), kube.InfoTimeout+infoGrace)
+			defer cancel()
+			ck := kube.New(ctxRunner{Runner: k.Run, ctx: cctx})
 			ch := make(chan histSampleMsg, 1)
 			go func() {
-				ch <- histSampleMsg{key: pulseScopeKey(kc, ctx, ns), at: now(), pulse: fetchHistPulse(k, kc, ctx, ns)}
+				ch <- histSampleMsg{key: pulseScopeKey(kc, ctx, ns), at: now(), pulse: fetchHistPulse(ck, kc, ctx, ns)}
 			}()
 			select {
 			case msg := <-ch:
 				return msg
-			case <-time.After(kube.InfoTimeout + infoGrace):
+			case <-cctx.Done():
 				return histSampleMsg{key: pulseScopeKey(kc, ctx, ns), at: now()}
 			}
 		})

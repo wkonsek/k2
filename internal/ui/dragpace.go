@@ -6,7 +6,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-const dragFrame = 16 * time.Millisecond
+const dragFrame = 33 * time.Millisecond
 
 type dragPace struct {
 	last   time.Time

@@ -100,9 +100,9 @@ func (m *model) applyToken(msg tokenMsg) {
 	m.tok.at = now()
 }
 
-func (m *model) tokenClock() {
+func (m *model) tokenClock() bool {
 	if !m.tok.life.Known {
-		return
+		return false
 	}
 	t := now()
 	step := tokenStep
@@ -111,7 +111,9 @@ func (m *model) tokenClock() {
 	}
 	if m.tok.at.IsZero() || t.Sub(m.tok.at) >= step || t.Before(m.tok.at) {
 		m.tok.at = t
+		return true
 	}
+	return false
 }
 
 func (m model) tokenRows(inner int) string {
