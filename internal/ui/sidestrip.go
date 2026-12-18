@@ -256,6 +256,8 @@ func splitRows(s string) []string {
 	return strings.Split(s, "\n")
 }
 
+const stripFwdMax = 4
+
 func (m model) stripFwds(w, rows int) []string {
 	n := len(m.forwards)
 	if n == 0 {
@@ -265,7 +267,7 @@ func (m model) stripFwds(w, rows int) []string {
 	if room < 1 {
 		return []string{dimStyle.Render(fmt.Sprintf("forwards %d", n))}
 	}
-	show := min(n, m.cfg.UI.ForwardDockRows, room)
+	show := min(n, stripFwdMax, room)
 	if show < n && show >= room {
 		show = room - 1
 	}
@@ -282,7 +284,7 @@ func (m model) stripFwds(w, rows int) []string {
 		lines = append(lines, clipLine(dot+itemStyle.Render(" "+ports)+dimStyle.Render("  "+name), w))
 	}
 	if show < n {
-		lines = append(lines, dimStyle.Render(fmt.Sprintf("+%d", n-show)))
+		lines = append(lines, dimStyle.Render(fmt.Sprintf("+%d more", n-show)))
 	}
 	return lines
 }

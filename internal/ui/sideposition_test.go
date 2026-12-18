@@ -98,16 +98,16 @@ func TestStripCapsForwards(t *testing.T) {
 	for i := 0; i < 9; i++ {
 		m.forwards = append(m.forwards, forward.Forward{Local: fmt.Sprint(9000 + i), Remote: "80", Pod: fmt.Sprintf("p-%d", i)})
 	}
-	strip := ansi.Strip(m.sideStrip(140, m.stripH()))
-	if !strings.Contains(strip, "+7") || strings.Contains(strip, "9003") {
+	strip := ansi.Strip(m.sideStrip(140, m.stripRows()))
+	if !strings.Contains(strip, "+6 more") || strings.Contains(strip, "9003") {
 		t.Fatalf("strip:\n%s", strip)
 	}
 	m.cfg.UI.ForwardDockRows = 1
-	strip = ansi.Strip(m.sideStrip(140, m.stripH()))
-	if !strings.Contains(strip, "8080 → 80") || !strings.Contains(strip, "+9") {
-		t.Fatalf("one row:\n%s", strip)
+	strip = ansi.Strip(m.sideStrip(140, m.stripRows()))
+	if !strings.Contains(strip, "9002 → 80") || !strings.Contains(strip, "+6 more") {
+		t.Fatalf("dock rows setting changed the strip:\n%s", strip)
 	}
-	if lines := strings.Split(strip, "\n"); len(lines) != m.stripH() {
+	if lines := strings.Split(strip, "\n"); len(lines) != m.stripRows() {
 		t.Fatalf("%d lines, want %d", len(lines), m.stripH())
 	}
 }
@@ -189,7 +189,7 @@ func TestDefaultSidebarIsBottom(t *testing.T) {
 	if len(lines) != 40 {
 		t.Fatalf("%d lines", len(lines))
 	}
-	if !strings.Contains(lines[len(lines)-1], "cmd") || !strings.Contains(lines[len(lines)-1], "quit") {
+	if !strings.Contains(lines[len(lines)-1], "navigate") {
 		t.Fatalf("legend is not the last line: %q", lines[len(lines)-1])
 	}
 	strip := ansi.Strip(m.sideStrip(m.width, m.stripH()))
@@ -211,7 +211,7 @@ func TestBottomStripStaysBelowTabs(t *testing.T) {
 	if !strings.Contains(lines[0], "1 ") {
 		t.Fatalf("tab bar is not on top: %q", lines[0])
 	}
-	if !strings.Contains(lines[len(lines)-1], "cmd") || !strings.Contains(lines[len(lines)-1], "quit") {
+	if !strings.Contains(lines[len(lines)-1], "navigate") {
 		t.Fatalf("legend is not last: %q", lines[len(lines)-1])
 	}
 	body := strings.Join(lines[1:len(lines)-1], "\n")

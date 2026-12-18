@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"github.com/charmbracelet/lipgloss"
+
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -14,6 +16,7 @@ type stripLegend struct {
 	lines []string
 	rows  int
 	left  int
+	full  bool
 }
 
 func (m model) stripInner() int {
@@ -40,36 +43,130 @@ func (m model) stripLeftRows() int {
 	return min(n, rows)
 }
 
-func wrapLegend(parts []string, width int) []string {
-	var lines []string
-	cur := ""
+func legendFitWidth(parts []string, inner int) string {
+	s := strings.Join(parts, dimStyle.Render("    "))
+	for _, gap := range []string{"    ", "   ", "  "} {
+		s = strings.Join(parts, dimStyle.Render(gap))
+		if ansi.StringWidth(s) <= inner {
+			break
+		}
+	}
+	return s
+}
+
+func legendWidth(parts []string, inner int) int {
+	return ansi.StringWidth(legendFitWidth(parts, inner))
+}
+
+func (m model) stripRightRows() int {
+	rows := m.stripH()
+	inner := m.stripInner()
+	info := m.stripInfo(stripInfo, rows)
+	fwds := m.stripFwds(stripFwds, rows)
+	_, showInfo, showFwds, _ := stripCols(inner, len(info) > 0, len(fwds) > 0)
+	n := 0
+	if showInfo {
+		n = len(info)
+	}
+	if showFwds {
+		n = max(n, len(fwds))
+	}
+	return n
+}
+
+var legendNavLabels = map[string]bool{
+	"move": true, "pods": true, "containers": true, "select": true, "logs": true, "values": true, "open": true,
+	"rules": true, "back": true, "cmd": true, "filter": true, "sort": true, "kube": true, "ctx": true, "ns": true,
+	"kust": true, "kubectl": true, "forwards": true, "full": true, "help": true, "quit": true, "scroll": true,
+	"next": true, "all ns": true, "tabs": true, "leave": true, "literal": true, "panes": true,
+}
+
+func legendLabel(part string) string {
+	t := strings.TrimSpace(ansi.Strip(part))
+	if i := strings.Index(t, " "); i >= 0 {
+		return strings.TrimSpace(t[i+1:])
+	}
+	return t
+}
+
+func legendIsNav(part string) bool {
+	label := legendLabel(part)
+	if (label == "values" || label == "logs") && !strings.HasPrefix(strings.TrimSpace(ansi.Strip(part)), "enter ") {
+		return false
+	}
+	if legendNavLabels[label] || strings.HasPrefix(label, "clear ") || strings.Contains(label, " · ") {
+		return true
+	}
+	t := strings.TrimSpace(ansi.Strip(part))
+	return strings.Contains(t, "READ-ONLY")
+}
+
+func splitLegend(parts []string) (nav, actions []string) {
 	for _, p := range parts {
-		if cur == "" {
-			cur = p
-			continue
-		}
-		for _, gap := range []string{"    ", "   ", "  "} {
-			if ansi.StringWidth(cur)+ansi.StringWidth(gap)+ansi.StringWidth(p) <= width {
-				cur += dimStyle.Render(gap) + p
-				p = ""
-				break
-			}
-		}
-		if p == "" {
-			continue
-		}
-		lines = append(lines, cur)
-		cur = p
-	}
-	if cur != "" {
-		lines = append(lines, cur)
-	}
-	for i, l := range lines {
-		if ansi.StringWidth(l) > width {
-			lines[i] = clipLine(l, width)
+		if legendIsNav(p) {
+			nav = append(nav, p)
+		} else {
+			actions = append(actions, p)
 		}
 	}
-	return lines
+	return nav, actions
+}
+
+func legendLabelChip() lipgloss.Style {
+	bg := mixHex(th.Bg, th.Muted, 2, 5)
+	if th.SelBg != "" && th.SelBg != th.Accent {
+		bg = th.SelBg
+	}
+	return lipgloss.NewStyle().Foreground(th.Text).Background(bg)
+}
+
+func (m model) legendViewName() string {
+	name := m.stage
+	switch m.stage {
+	case "nav":
+		name = "contexts"
+	case "workpods":
+		name = "pods"
+		if m.inContainers() {
+			name = "containers"
+		}
+	case "res", "yaml", "view":
+		name = or(m.kind, m.stage)
+	case "describe":
+		name = "describe"
+	case "fwds":
+		name = "forwards"
+	case "kdir", "kust", "kout":
+		name = "kustomize"
+	case "kcmd":
+		name = "kubectl"
+	case "xray":
+		name = "owner tree"
+	case "helm":
+		name = "helm"
+	case "helmhist":
+		name = "helm history"
+	case "kind":
+		name = "kind"
+	case "kindlog":
+		name = "kind logs"
+	case "projects":
+		name = "namespaces"
+	case "contexts":
+		name = "contexts"
+	case "files":
+		name = "kubeconfig"
+	case "hdiff":
+		name = "helm diff"
+	case "htpl":
+		name = "helm template"
+	case "":
+		name = "contexts"
+	}
+	if ansi.StringWidth(name) > 16 {
+		name = clipLine(name, 16)
+	}
+	return name
 }
 
 func (m model) stripLegendLayout() stripLegend {
@@ -80,19 +177,31 @@ func (m model) stripLegendLayout() stripLegend {
 	if line || len(parts) == 0 {
 		return stripLegend{}
 	}
-	left := m.stripLeftWidth() - stripLeftPad
-	for _, p := range parts {
-		if ansi.StringWidth(p) > left {
-			return stripLegend{}
-		}
-	}
-	lines := wrapLegend(parts, left)
 	base := m.stripH()
-	start := m.stripLeftRows() + stripLegendGap
-	if len(lines) == 0 || start+len(lines) > base+1 {
+	limit := base + 1
+	left := m.stripLeftRows()
+	start := left + stripLegendGap
+	if start+2 > limit {
+		start = left
+	}
+	if start+2 > limit {
 		return stripLegend{}
 	}
-	return stripLegend{ok: true, start: start, lines: lines, rows: max(base, start+len(lines)), left: m.stripLeftWidth()}
+	nav, actions := splitLegend(parts)
+	width := max(1, m.stripLeftWidth()-stripLeftPad)
+	rows := max(base, start+2)
+	upper := m.legendViewName()
+	inner := max(len("navigate"), ansi.StringWidth(upper))
+	labelW := inner + 4
+	chip := legendLabelChip()
+	row := func(label string, items []string) string {
+		head := chip.Render(" "+label+strings.Repeat(" ", inner-ansi.StringWidth(label))+" ") + " "
+		if len(items) == 0 {
+			return head
+		}
+		return clipLine(head+legendFitWidth(items, max(1, width-labelW)), width)
+	}
+	return stripLegend{ok: true, start: start, lines: []string{row(upper, actions), row("navigate", nav)}, rows: rows, left: m.stripLeftWidth()}
 }
 
 func (m model) stripRows() int {
@@ -125,7 +234,14 @@ func joinStripLegend(strip string, l stripLegend, width int) string {
 	cut := stripLeftPad + l.left
 	for i, text := range l.lines {
 		r := l.start + i
-		left := padVisual(strings.Repeat(" ", stripLeftPad)+text, cut)
+		if r >= len(lines) {
+			break
+		}
+		left := strings.Repeat(" ", stripLeftPad) + text
+		if strings.TrimSpace(text) == "" {
+			left = ""
+		}
+		left = padVisual(left, cut)
 		right := ""
 		if ansi.StringWidth(lines[r]) > cut {
 			right = ansi.Cut(lines[r], cut, ansi.StringWidth(lines[r]))

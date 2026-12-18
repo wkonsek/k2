@@ -110,8 +110,8 @@ or `right`. Keys are accent chips with dim labels, and the context has a
 health hexagon; the left and right columns show one chip and label per
 line, with spacing between sections and no divider lines. At the top or
 bottom it is a borderless strip with a short margin on both sides and no
-rule against the panes; the key-hint footer usually stays under the bottom strip
-and the tab bar stays above the panes. In the top or bottom strip the key legend moves up under the shortcuts on the left, one blank line below them, when it fits beside the version and forwards columns; otherwise it stays on its own line below. On the right it lines up with the
+rule against the panes; the key-hint footer stays under the bottom strip only when the legend does not fit in the strip
+and the tab bar stays above the panes. In the top or bottom strip the key legend sits on the left under the shortcuts, with one blank line between them when there is room, as two rows: the upper row starts with the view or resource name (`pods`, `secrets`, `contexts`, …) and lists its actions (describe, forward, edit, delete and similar), and the lower row starts with `navigate`; both labels are muted chips, not key chips (move, enter, back, filter, full, help, quit and similar). Both rows are cut with `…` when they are wider than the space left of the version and forwards columns. The header keeps the height it had with the legend below. On narrow terminals, and for the prefix and repeat legends, the legend stays on its own line below. On the right it lines up with the
 right edge and the keys come after the names.
 `ui.logo` picks the logo at the top: `wordmark` (default, the pixel `k2`)
 or `mountain` (a tall pixel mountain over `k2`).
@@ -127,7 +127,7 @@ cuts them with `…`).
 | `n` | `keys.namespace` | pick a namespace / OpenShift project (`:namespaces`, `:namespace`, `:ns`, `:project`, `:projects`, `:proj`, `:o`). The list has an all-namespaces row, a mark on the current one, and STATUS / AGE. Enter switches. `d` describe, `e` edit, `y` yaml, `ctrl+d` delete (not the all row, not in read-only). From a pod list, resource list, pulse, helm or stern, k2 returns to that view afterwards (back does too); from home it returns home |
 | `K` | `keys.kustomize` | kustomize browser (`:kustomize`, `:kust`, `:kustomization`, `:k`) |
 | `U` | `keys.kubectl` | kubectl view (`:kubectl`, `:shell`, `:sh`) |
-| `f` | `keys.forwards` | running port-forwards (`:forwards`, `:pf`, `:fwd`, `:fwds`, `:f`) |
+| `f` | `keys.forwards` | running port-forwards (`:forwards`, `:pf`, `:fwd`, `:fwds`, `:f`). In the top or bottom strip the forwards column shows at most 4 forwards, then a dim `+N more` |
 | `b` | `keys.favorites` | favorites picker: pinned context + namespace (+ view) (`:fav`, `:favorites`); every screen, not in text inputs |
 | `B` | `keys.cmd_favorites` | favorite commands popup (`:cmds`, `:commands`): saved `:` commands such as `logs app=web -c main`, run with one key; every screen, not in text inputs |
 | `ctrl+s` | `keys.cmd_save` | in the `:` line: save the typed command as a favorite without running it (`:cmds add <command>` does the same) |

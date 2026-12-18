@@ -382,6 +382,7 @@ Leaving a pod shell with `ctrl+q` (`keys.view_back`) does not stop it: the shell
 
 The sidebar never takes focus. It shows the focused pane's target,
 cluster info, token lifetime and forwards. Entries open in the focused
+In the top or bottom strip the forwards column lists at most 4 forwards under its title, and a dim `+N more` row when there are more, so the header height does not change with the number of forwards.
 pane with `C` `c` `n` `K` `U` `f`, or `:kubeconfig` (`:kc`), `:context`
 (`:ctx`), `:namespaces` (`:namespace`, `:ns`), `:kustomize` (`:k`), `:kubectl`,
 `:forwards` (`:pf`, `:fwd`). The namespace picker (also `n`) lists an
@@ -1049,7 +1050,7 @@ Light: `solarized-light`, `catppuccin-latte`, `rose-pine-dawn`,
 
 The sidebar sits as a strip across the bottom by default; `ui.sidebar_position`
 moves it to the `top`, or to a column on the `left` or `right`.
-In the top or bottom strip the key legend moves up under the shortcuts on the left, one blank line below them, when it fits beside the version and forwards columns; otherwise it stays on its own line below.
+In the top or bottom strip the key legend sits on the left under the shortcuts, with one blank line between them when there is room, as two rows: the upper row starts with the view or resource name (`pods`, `secrets`, `contexts`, …) and lists its actions (describe, forward, edit, delete and similar), and the lower row starts with `navigate`; both labels are muted chips, not key chips (move, enter, back, filter, full, help, quit and similar). Both rows are cut with `…` when they are wider than the space left of the version and forwards columns. The header keeps the height it had with the legend below. On narrow terminals, and for the prefix and repeat legends, the legend stays on its own line below.
 
 ![the sidebar at the bottom, left, right and top](docs/demo/sidebar.gif)
 
