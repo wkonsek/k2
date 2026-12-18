@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"github.com/charmbracelet/lipgloss"
+
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +58,7 @@ func TestStripLegendTwoRows(t *testing.T) {
 				if len(lines) != 40 {
 					t.Fatalf("%s %s token=%q: %d lines", pos, stage, token, len(lines))
 				}
-				label := "contexts"
+				label := "home"
 				if stage == "workpods" {
 					label = "pods"
 				}
@@ -72,8 +74,8 @@ func TestStripLegendTwoRows(t *testing.T) {
 				if strings.Index(lines[act], label) != strings.Index(lines[nav], "navigate") {
 					t.Fatalf("labels not aligned:\n%s\n%s", lines[act], lines[nav])
 				}
-				if strings.Index(lines[act], label) != 2 {
-					t.Fatalf("upper label at %d, want 2", strings.Index(lines[act], label))
+				if strings.Index(lines[act], label) != 1 {
+					t.Fatalf("upper label at %d, want 1", strings.Index(lines[act], label))
 				}
 				if stage == "workpods" {
 					if !strings.Contains(lines[act], "d describe") || strings.Contains(lines[act], "move") {
@@ -149,7 +151,7 @@ func TestSplitLegendGroups(t *testing.T) {
 func TestLegendViewName(t *testing.T) {
 	m := placedModel(t, "bottom", 240, 40)
 	m.stage = "nav"
-	if got := m.legendViewName(); got != "contexts" {
+	if got := m.legendViewName(); got != "home" {
 		t.Fatalf("nav label %q", got)
 	}
 	m.stage, m.kind = "res", "secrets"
@@ -159,5 +161,110 @@ func TestLegendViewName(t *testing.T) {
 	m.kind = "veryLongCustomResourcePluralName"
 	if got := m.legendViewName(); ansi.StringWidth(got) > 16 || !strings.HasSuffix(got, "…") {
 		t.Fatalf("long label %q", got)
+	}
+}
+
+func TestLegendViewNamesByStage(t *testing.T) {
+	for _, c := range []struct{ stage, kind, want string }{
+		{"nav", "", "home"}, {"", "", "home"}, {"contexts", "", "contexts"}, {"workpods", "", "pods"},
+		{"res", "secrets", "secrets"}, {"res", "deployments", "deployments"}, {"logs", "", "logs"},
+		{"describe", "", "describe"}, {"yaml", "configmaps", "configmaps"}, {"fwds", "", "forwards"},
+		{"helm", "", "helm"}, {"kind", "", "kind"}, {"xray", "", "owner tree"}, {"pulse", "", "pulse"},
+		{"projects", "", "namespaces"}, {"files", "", "kubeconfig"},
+	} {
+		m := placedModel(t, "bottom", 240, 40)
+		m.stage, m.kind = c.stage, c.kind
+		if got := m.legendViewName(); got != c.want {
+			t.Errorf("stage %q kind %q: label %q, want %q", c.stage, c.kind, got, c.want)
+		}
+	}
+}
+
+func TestLegendLabelsUsePaneTitleStyle(t *testing.T) {
+	m := legendStripModel(t, "bottom", 240, "")
+	m.stage = "workpods"
+	m.refit()
+	l := m.stripLegendLayout()
+	if !l.ok {
+		t.Fatal("legend not in strip")
+	}
+	view := lipgloss.NewStyle().Foreground(glow(th.Accent)).Render("pods ·")
+	nav := dimStyle.Render("navigate ·")
+	if !strings.Contains(l.lines[0], view) {
+		t.Fatalf("upper row is not the pane-title style: %q", l.lines[0])
+	}
+	if !strings.Contains(l.lines[1], nav) {
+		t.Fatalf("lower row is not dim: %q", l.lines[1])
+	}
+	for _, line := range l.lines {
+		if strings.Contains(line, "48;2;") || strings.Contains(line, "[48;") {
+			t.Fatalf("label has a background: %q", line)
+		}
+	}
+	up := ansi.Strip(l.lines[0])
+	lo := ansi.Strip(l.lines[1])
+	if strings.Index(up, "d describe") != strings.Index(lo, "↑↓ move") {
+		t.Fatalf("items not aligned:\n%s\n%s", up, lo)
+	}
+}
+
+func TestLegendHomeLabel(t *testing.T) {
+	m := legendStripModel(t, "bottom", 240, "")
+	m.stage = "nav"
+	m.refit()
+	if got := m.legendViewName(); got != "home" {
+		t.Fatalf("home label %q", got)
+	}
+	lines := viewLines(m)
+	nav := legendLineAt(lines, "navigate ·")
+	if nav < 1 || !strings.HasPrefix(strings.TrimSpace(lines[nav-1]), "home ·") {
+		t.Fatalf("home label missing:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+func TestLegendViewNameContainersAndEditors(t *testing.T) {
+	m := placedModel(t, "bottom", 240, 40)
+	m.stage = "workpods"
+	m.vs.podSel = "containers:shop/api-0"
+	if got := m.legendViewName(); got != "containers" {
+		t.Fatalf("containers label %q", got)
+	}
+	for _, c := range []struct {
+		ed   *editor
+		want string
+	}{
+		{&editor{kind: "shell"}, "shell"},
+		{&editor{local: true}, "term"},
+		{&editor{kind: "edit"}, "vi"},
+	} {
+		m := placedModel(t, "bottom", 240, 40)
+		m.ed = c.ed
+		if got := m.legendViewName(); got != c.want {
+			t.Errorf("editor %+v: label %q, want %q", c.ed, got, c.want)
+		}
+	}
+}
+
+func TestLegendLabelFollowsFocusedPane(t *testing.T) {
+	m := placedModel(t, "bottom", 200, 40)
+	m.context = "orchard-lab"
+	m.stage = "workpods"
+	m.refit()
+	m = press(t, m, "ctrl+a", "v")
+	if len(m.panes) != 2 {
+		t.Fatalf("panes %d", len(m.panes))
+	}
+	want := map[string]bool{}
+	for i := range m.panes {
+		m.focusPane(i)
+		m.refit()
+		want[m.legendViewName()] = true
+		l := m.stripLegendLayout()
+		if l.ok && !strings.HasPrefix(strings.TrimSpace(ansi.Strip(l.lines[0])), m.legendViewName()+" ·") {
+			t.Fatalf("focus %d: row %q, label %q", i, ansi.Strip(l.lines[0]), m.legendViewName())
+		}
+	}
+	if !want["pods"] || !want["home"] {
+		t.Fatalf("focused panes labels %v, want pods and home", want)
 	}
 }

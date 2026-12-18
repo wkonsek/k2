@@ -112,19 +112,14 @@ func splitLegend(parts []string) (nav, actions []string) {
 	return nav, actions
 }
 
-func legendLabelChip() lipgloss.Style {
-	bg := mixHex(th.Bg, th.Muted, 2, 5)
-	if th.SelBg != "" && th.SelBg != th.Accent {
-		bg = th.SelBg
-	}
-	return lipgloss.NewStyle().Foreground(th.Text).Background(bg)
-}
-
 func (m model) legendViewName() string {
+	if m.ed.live() {
+		return m.ed.tool()
+	}
 	name := m.stage
 	switch m.stage {
-	case "nav":
-		name = "contexts"
+	case "nav", "":
+		name = "home"
 	case "workpods":
 		name = "pods"
 		if m.inContainers() {
@@ -144,6 +139,12 @@ func (m model) legendViewName() string {
 		name = "owner tree"
 	case "helm":
 		name = "helm"
+	case "pulse":
+		name = "pulse"
+	case "mlogs":
+		name = "logs"
+	case "rbac":
+		name = "rbac"
 	case "helmhist":
 		name = "helm history"
 	case "kind":
@@ -160,8 +161,6 @@ func (m model) legendViewName() string {
 		name = "helm diff"
 	case "htpl":
 		name = "helm template"
-	case "":
-		name = "contexts"
 	}
 	if ansi.StringWidth(name) > 16 {
 		name = clipLine(name, 16)
@@ -191,17 +190,17 @@ func (m model) stripLegendLayout() stripLegend {
 	width := max(1, m.stripLeftWidth()-stripLeftPad)
 	rows := max(base, start+2)
 	upper := m.legendViewName()
-	inner := max(len("navigate"), ansi.StringWidth(upper))
-	labelW := inner + 4
-	chip := legendLabelChip()
-	row := func(label string, items []string) string {
-		head := chip.Render(" "+label+strings.Repeat(" ", inner-ansi.StringWidth(label))+" ") + " "
+	inner := max(ansi.StringWidth("navigate ·"), ansi.StringWidth(upper+" ·"))
+	labelW := inner + 2
+	row := func(st lipgloss.Style, label string, items []string) string {
+		text := label + " ·"
+		head := st.Render(text) + strings.Repeat(" ", inner-ansi.StringWidth(text)) + "  "
 		if len(items) == 0 {
 			return head
 		}
 		return clipLine(head+legendFitWidth(items, max(1, width-labelW)), width)
 	}
-	return stripLegend{ok: true, start: start, lines: []string{row(upper, actions), row("navigate", nav)}, rows: rows, left: m.stripLeftWidth()}
+	return stripLegend{ok: true, start: start, lines: []string{row(lipgloss.NewStyle().Foreground(glow(th.Accent)), upper, actions), row(dimStyle, "navigate", nav)}, rows: rows, left: m.stripLeftWidth()}
 }
 
 func (m model) stripRows() int {
