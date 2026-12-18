@@ -34,7 +34,7 @@ func TestSidebarPositionLayoutFills(t *testing.T) {
 			if across != sz[0] {
 				t.Errorf("%s %v: width %d", pos, sz, across)
 			}
-			if down := panelH + 1 + m.tabBarRows() + m.stripH(); down != sz[1] {
+			if down := panelH + m.legendRows() + m.tabBarRows() + m.stripRows(); down != sz[1] {
 				t.Errorf("%s %v: height %d", pos, sz, down)
 			}
 			if (pos == "top" || pos == "bottom") != (sideW == 0 && m.stripH() > 0) {

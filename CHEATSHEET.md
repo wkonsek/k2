@@ -110,8 +110,8 @@ or `right`. Keys are accent chips with dim labels, and the context has a
 health hexagon; the left and right columns show one chip and label per
 line, with spacing between sections and no divider lines. At the top or
 bottom it is a borderless strip with a short margin on both sides and no
-rule against the panes; the key-hint footer stays under the bottom strip
-and the tab bar stays above the panes. On the right it lines up with the
+rule against the panes; the key-hint footer usually stays under the bottom strip
+and the tab bar stays above the panes. In the top or bottom strip the key legend moves up under the shortcuts on the left, one blank line below them, when it fits beside the version and forwards columns; otherwise it stays on its own line below. On the right it lines up with the
 right edge and the keys come after the names.
 `ui.logo` picks the logo at the top: `wordmark` (default, the pixel `k2`)
 or `mountain` (a tall pixel mountain over `k2`).

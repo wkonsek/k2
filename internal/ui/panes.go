@@ -204,7 +204,7 @@ func (m model) layout() (sideW, mainW, panelH int) {
 		if mainW < 16 {
 			mainW = 16
 		}
-		panelH = h - 1 - m.tabBarRows() - m.stripH()
+		panelH = h - m.legendRows() - m.tabBarRows() - m.stripRows()
 		if panelH < 8 {
 			panelH = 8
 		}

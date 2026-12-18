@@ -17,7 +17,7 @@ const streakW = 10
 const streakCells = 7
 
 func (m model) paneCtx(i int) string {
-	if i != m.focus && i < len(m.panes) {
+	if i >= 0 && i != m.focus && i < len(m.panes) {
 		return m.panes[i].context
 	}
 	return m.context

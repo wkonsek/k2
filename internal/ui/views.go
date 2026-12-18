@@ -358,12 +358,20 @@ func (m model) zoomLegendKey() string {
 }
 
 func (m model) legend() string {
+	parts, line := m.legendParts()
+	if line {
+		return parts[0]
+	}
+	return m.legendLine(parts)
+}
+
+func (m model) legendParts() ([]string, bool) {
 	k := m.cfg.Keys
 	if m.prefixOn {
-		return m.prefixLegend()
+		return []string{m.prefixLegend()}, true
 	}
 	if m.repeatOn {
-		return m.repeatLegend()
+		return []string{m.repeatLegend()}, true
 	}
 	if m.ed.live() {
 		p := k.Prefix.Short()
@@ -382,7 +390,7 @@ func (m model) legend() string {
 		if m.ed.kind == "shell" {
 			parts = append(parts[:2], append([]string{pair(k.ViewBack.Short(), "leave")}, parts[2:]...)...)
 		}
-		return m.legendLine(parts)
+		return parts, false
 	}
 	parts := []string{
 		pair("↑↓", "move"),
@@ -508,11 +516,11 @@ func (m model) legend() string {
 	}
 	if m.zoom {
 		tail := []string{pair(k.Fullscreen.Short(), "split"), pair(k.Help.Short(), "help"), pair(k.Quit.Short(), "quit")}
-		return fitLegendTail(parts, tail, max(1, m.width), m.legendLeftPad())
+		return []string{fitLegendTail(parts, tail, max(1, m.width), m.legendLeftPad())}, true
 	}
 	parts = append(parts, pair(k.Fullscreen.Short(), "full"), pair(k.Help.Short(), "help"))
 	parts = append(parts, pair(k.Quit.Short(), "quit"))
-	return m.legendLine(parts)
+	return parts, false
 }
 
 func fitLegendTail(parts, tail []string, width, leftPad int) string {
@@ -768,11 +776,15 @@ func (m model) screen() string {
 	innerW, innerH := area.W, area.H
 	right := padBlock(padLines(m.renderNode(m.tabs[m.tab].root, innerW, innerH), innerH), mainW, panelH)
 	var body string
+	strip := m.sideStrip(mainW, m.stripRows())
+	if l := m.stripLegendLayout(); l.ok {
+		strip = joinStripLegend(strip, l, max(mainW, 1))
+	}
 	switch m.cfg.UI.SidebarPosition {
 	case "top":
-		body = lipgloss.JoinVertical(lipgloss.Left, m.sideStrip(mainW, m.stripH()), right)
+		body = lipgloss.JoinVertical(lipgloss.Left, strip, right)
 	case "bottom":
-		body = lipgloss.JoinVertical(lipgloss.Left, right, m.sideStrip(mainW, m.stripH()))
+		body = lipgloss.JoinVertical(lipgloss.Left, right, strip)
 	case "right":
 		sidebar := m.panel(false, sideW).Render(crop(m.sidebarBody(sideW-2, panelH-4), sideW-2, panelH-4))
 		body = lipgloss.JoinHorizontal(lipgloss.Top, right, sidebar)
@@ -780,7 +792,11 @@ func (m model) screen() string {
 		sidebar := m.panel(false, sideW).Render(crop(m.sidebarBody(sideW-2, panelH-4), sideW-2, panelH-4))
 		body = lipgloss.JoinHorizontal(lipgloss.Top, sidebar, right)
 	}
-	return clampWidth(m.withTabBar(lipgloss.JoinVertical(lipgloss.Left, body, m.legend())), max(1, m.width))
+	out := m.withTabBar(body)
+	if below := m.legendBelow(); below != "" {
+		out = m.withTabBar(lipgloss.JoinVertical(lipgloss.Left, body, below))
+	}
+	return clampWidth(out, max(1, m.width))
 }
 
 func (m model) renderNode(n *layout.Node, w, h int) string {

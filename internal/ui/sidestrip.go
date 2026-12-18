@@ -52,7 +52,7 @@ func (m model) mainOrigin() (x, y int) {
 	case "right", "bottom":
 		return 0, 0
 	case "top":
-		return 0, m.stripH()
+		return 0, m.stripRows()
 	}
 	sideW, _, _ := m.layout()
 	return sideW + 2, 0

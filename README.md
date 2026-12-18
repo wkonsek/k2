@@ -1049,6 +1049,7 @@ Light: `solarized-light`, `catppuccin-latte`, `rose-pine-dawn`,
 
 The sidebar sits as a strip across the bottom by default; `ui.sidebar_position`
 moves it to the `top`, or to a column on the `left` or `right`.
+In the top or bottom strip the key legend moves up under the shortcuts on the left, one blank line below them, when it fits beside the version and forwards columns; otherwise it stays on its own line below.
 
 ![the sidebar at the bottom, left, right and top](docs/demo/sidebar.gif)
 
