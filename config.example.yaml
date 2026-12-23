@@ -109,7 +109,7 @@
 #   cluster_info: true
 #   pod_metrics: true         # CPU / MEM on pods and nodes
 #   metrics_every: 15         # seconds, 5..600
-#   metrics_bars: true
+#   metrics_bars: true        # CPU / MEM bars in the nodes view
 #   metrics_warn: 70          # 1..99, must be below metrics_crit
 #   metrics_crit: 90          # 1..99
 #   token_bar: true

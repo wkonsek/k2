@@ -87,11 +87,11 @@ func TestPodMetricsColumns(t *testing.T) {
 		}
 	}
 
-	if view := ansi.Strip(m.View()); !strings.Contains(m.content.Title, "CPU") || !strings.Contains(view, "█████ 96%") || !strings.Contains(view, "12m") || !strings.Contains(view, "CPU") {
+	if view := ansi.Strip(m.View()); !strings.Contains(m.content.Title, "CPU") || !strings.Contains(view, "12m") || !strings.Contains(view, "CPU") {
 		t.Fatalf("not drawn:\n%s\n%s", m.content.Title, view)
 	}
 	wide := resize(t, m, 180, 40)
-	if view := ansi.Strip(wide.View()); !strings.Contains(view, "480m █████ 96%") {
+	if view := ansi.Strip(wide.View()); !strings.Contains(view, "480m") || !strings.Contains(view, " 96% ") {
 		t.Fatalf("not drawn:\n%s\n%s", m.content.Title, view)
 	}
 
@@ -161,19 +161,32 @@ func TestPodMetricsLimitColors(t *testing.T) {
 	var args []string
 
 	m := actionModel(t, metricsCluster("web-1 480m 110Mi\ndb-0 900m 900Mi\ncache-0 1m 1Mi\n", &n, &args))
-	m.cfg.UI.MetricsBars = false
 	m = tickOnce(t, m)
-	_, web := cellOf(t, m, "web-1", "CPU")
-	_, db := cellOf(t, m, "db-0", "CPU")
-	_, cache := cellOf(t, m, "cache-0", "CPU")
-	if web.tones[4] != toneErr || web.tones[5] != toneWarn {
-		t.Fatalf("web tones %v", web.tones)
+	tonesOf := func(id string) map[string]tone {
+		_, it := cellOf(t, m, id, "CPU")
+		out := map[string]tone{}
+		for i, h := range it.heads {
+			if tn, ok := it.tones[i]; ok && (isMetricHead(h) || isPodPctHead(h)) {
+				out[h] = tn
+			}
+		}
+		return out
 	}
-	if _, ok := db.tones[4]; ok || db.tones[5] != toneWarn {
-		t.Fatalf("db tones %v", db.tones)
+	want := map[string]map[string]tone{
+		"web-1":   {"%CPU/R": toneMuted, "%CPU/L": toneErr, "%MEM/R": toneMuted, "%MEM/L": toneWarn},
+		"db-0":    {"%CPU/R": toneMuted, "%CPU/L": toneMuted, "%MEM/R": toneMuted, "%MEM/L": toneWarn},
+		"cache-0": {"%CPU/R": toneMuted, "%CPU/L": toneMuted, "%MEM/R": toneMuted, "%MEM/L": toneMuted},
 	}
-	if len(cache.tones) != 0 {
-		t.Fatalf("cache tones %v", cache.tones)
+	for id, w := range want {
+		got := tonesOf(id)
+		if len(got) != len(w) {
+			t.Fatalf("%s tones %v", id, got)
+		}
+		for h, tn := range w {
+			if got[h] != tn {
+				t.Fatalf("%s %s tone %v, want %v", id, h, got[h], tn)
+			}
+		}
 	}
 }
 
@@ -300,9 +313,8 @@ func TestPodMetricsBars(t *testing.T) {
 	f := metricsCluster("web-1 480m 110Mi\ndb-0 12m 900Mi\ncache-0 1m 1Mi\n", &n, &args)
 	for _, size := range []struct {
 		w          int
-		bar, value bool
-		cols       bool
-	}{{200, true, true, true}, {117, true, false, true}, {112, false, true, true}, {80, false, false, false}} {
+		pctR, pctL bool
+	}{{200, true, true}, {117, false, true}, {100, false, false}} {
 		m := actionModel(t, f)
 		m.cfg.UI.SidebarPosition = "left"
 		m = resize(t, m, size.w, 30)
@@ -310,26 +322,13 @@ func TestPodMetricsBars(t *testing.T) {
 		view := ansi.Strip(m.View())
 		pane := rightOfSidebar(m, view)
 		assertPaneWidths(t, m.View(), size.w)
-		if strings.Contains(pane, "█") != size.bar || strings.Contains(view, "480m") != size.value || strings.Contains(view, "CPU") != size.cols {
-			t.Errorf("width %d: bar %v value %v cols %v\n%s", size.w, strings.Contains(pane, "█"), strings.Contains(view, "480m"), strings.Contains(view, "CPU"), view)
+		if strings.Contains(pane, "█") || !strings.Contains(pane, "480m") || !strings.Contains(pane, "110Mi") ||
+			strings.Contains(pane, "%CPU/R") != size.pctR || strings.Contains(pane, "%CPU/L") != size.pctL {
+			t.Errorf("width %d:\n%s", size.w, pane)
 		}
-	}
-
-	m := actionModel(t, f)
-	m.cfg.UI.SidebarPosition = "left"
-	m = resize(t, m, 200, 30)
-	m = tickOnce(t, m)
-	if _, it := cellOf(t, m, "db-0", "CPU"); it.meters[4].ok || !it.meters[5].ok {
-		t.Fatalf("db-0 meters %+v", it.meters)
-	}
-
-	m = actionModel(t, f)
-	m.cfg.UI.SidebarPosition = "left"
-	m = resize(t, m, 200, 30)
-	m.cfg.UI.MetricsBars = false
-	m = tickOnce(t, m)
-	if strings.Contains(rightOfSidebar(m, ansi.Strip(m.View())), "█") {
-		t.Fatal("bars with metrics_bars: false")
+		if _, it := cellOf(t, m, "web-1", "CPU"); it.meters != nil {
+			t.Fatalf("pod meters %+v", it.meters)
+		}
 	}
 }
 

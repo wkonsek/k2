@@ -223,7 +223,7 @@ Waiting or Terminated reason such as CrashLoopBackOff or Completed), INIT,
 RESTARTS (`3 (5m ago)`), PROBES(L:R) (`on`/`off` for liveness and
 readiness), CPU and MEM (`kubectl top pod --containers`, `n/a` without
 metrics-server), CPU/R:L (requests:limits in millicores), MEM/R:L (in Mi),
-%CPU/R, %CPU/L, %MEM/R, %MEM/L (usage against requests and limits), PORTS
+%CPU/R, %CPU/L, %MEM/R, %MEM/L (usage against requests and limits, as bars), PORTS
 (`name:port`) and AGE. Narrow panes drop the least important columns first.
 The list refreshes by itself; `/` filters, `esc`, `q` or `h` goes back to the
 pods with the same pod selected.
@@ -240,12 +240,11 @@ pods with the same pod selected.
 Keys that act on the pod itself (delete, scale, set image, edit, xray, mark,
 all namespaces) do nothing here and say so.
 
-CPU and MEM show `value ███░░ 62%` (usage of the summed limits; `~62%` =
-of the requests), green / yellow from `ui.metrics_warn` (70) / red from
-`ui.metrics_crit` (90). %CPU/R, %CPU/L, %MEM/R, %MEM/L follow (usage
-against the summed requests and limits, `n/a` without one; /L colored,
-/R yellow above 100).
-`:nodes` gets the same CPU and MEM columns from `kubectl top nodes`
+CPU and MEM show plain values; %CPU/R, %CPU/L, %MEM/R, %MEM/L follow as
+bars with the percent inside (usage of the summed requests / limits, `n/a`
+without one). /R yellow above 100; /L yellow from `ui.metrics_warn` (70),
+red from `ui.metrics_crit` (90).
+`:nodes` gets CPU and MEM bars (`value ███░░ 62%`) from `kubectl top nodes`
 (usage of the allocatable), left out without metrics-server.
 
 ## Workloads

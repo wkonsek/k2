@@ -3,6 +3,8 @@ package ui
 import (
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"k2/internal/shell"
 )
 
@@ -30,8 +32,8 @@ func TestPodUsagePercent(t *testing.T) {
 	}
 	m := tickOnce(t, actionModel(t, f))
 	want := map[string]map[string]string{
-		"web-1":   {"%CPU/R": "240", "%CPU/L": "96", "%MEM/R": "63", "%MEM/L": "31"},
-		"cache-0": {"%CPU/R": "n/a", "%CPU/L": "n/a", "%MEM/R": "n/a", "%MEM/L": "n/a"},
+		"web-1":   {"%CPU/R": "240", "%MEM/R": "63"},
+		"cache-0": {"%CPU/R": "n/a", "%MEM/R": "n/a"},
 	}
 	for id, cols := range want {
 		for col, v := range cols {
@@ -45,14 +47,18 @@ func TestPodUsagePercent(t *testing.T) {
 			}
 		}
 	}
-	for col, want := range map[string]tone{"%CPU/R": toneWarn, "%MEM/R": toneNormal, "%CPU/L": toneErr} {
+	for col, want := range map[string]tone{"%CPU/R": toneWarn, "%MEM/R": toneNormal} {
 		_, it := cellOf(t, m, "web-1", col)
 		if it.tones[indexOf(it.heads, col)] != want {
 			t.Fatalf("web-1 %s tone %v", col, it.tones)
 		}
 	}
-	_, it := cellOf(t, m, "web-1", "%CPU/L")
-	if it.tones[indexOf(it.heads, "%CPU/L")] != toneErr {
-		t.Fatalf("web-1 %%CPU/L tone %v", it.tones)
+	for _, c := range []struct {
+		p    int
+		want string
+	}{{24, "  24% "}, {181, " 181% "}, {12345, ">999% "}} {
+		if got := ansi.Strip(pctBar(c.p, toneOK, 6)); got != c.want {
+			t.Fatalf("pctBar(%d) = %q, want %q", c.p, got, c.want)
+		}
 	}
 }

@@ -368,6 +368,14 @@ func paintRowMarked(cells []string, widths []int, heads []string, colorCol, flex
 		if metered && meterTone != 0 {
 			st = toneStyle(meterTone)
 		}
+		if i < len(heads) && isPodPctHead(heads[i]) && w >= 5 {
+			if p, err := strconv.Atoi(strings.TrimSpace(t)); err == nil {
+				bar := pctBar(p, over[i], w)
+				pparts[i] = ansi.Strip(bar)
+				cparts[i] = bar
+				continue
+			}
+		}
 		if i == mc && w > rowMarkW {
 			name := truncCell(t, w-rowMarkW)
 			pad := strings.Repeat(" ", max(0, w-ansi.StringWidth(name)-rowMarkW))

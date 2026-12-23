@@ -225,13 +225,14 @@ func (m model) withMetrics(header string, items []list.Item, kc, ctx, ns string,
 		}
 		warn, crit := m.cfg.UI.MetricsWarn, m.cfg.UI.MetricsCrit
 		var meters map[int]meter
-		if m.cfg.UI.MetricsBars {
+		switch {
+		case what == "pods":
+		case m.cfg.UI.MetricsBars:
 			meters = map[int]meter{
 				pos:     newMeter(cpu, it.extra["cpuLimit"], it.extra["cpuRequest"], kube.ParseCPU, warn, crit),
 				pos + 1: newMeter(mem, it.extra["memLimit"], it.extra["memRequest"], kube.ParseMem, warn, crit),
 			}
-		} else {
-
+		default:
 			if t, ok := limitTone(cpu, it.extra["cpuLimit"], kube.ParseCPU, warn, crit); ok {
 				tones[pos] = t
 			}

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -107,4 +108,26 @@ func lineUp(rows []map[int]meter, values []string, col int) int {
 		}
 	}
 	return valW + 1 + meterBar + 1 + pctW
+}
+
+func pctBar(p int, tn tone, w int) string {
+	fill := th.OK
+	switch tn {
+	case toneWarn:
+		fill = th.Warn
+	case toneErr:
+		fill = th.Danger
+	}
+	num := strconv.Itoa(p) + "%"
+	if p > 999 {
+		num = ">999%"
+	}
+	text := fmt.Sprintf("%*s", w-1, num) + " "
+	n := int(math.Round(float64(min(max(p, 0), 100)) / 100 * float64(w)))
+	if p > 0 && n == 0 {
+		n = 1
+	}
+	on := lipgloss.NewStyle().Foreground(th.Bg).Background(fill).Bold(true)
+	off := lipgloss.NewStyle().Foreground(th.Text).Background(mixHex(th.Bg, th.Muted, 1, 4))
+	return on.Render(text[:n]) + off.Render(text[n:])
 }
