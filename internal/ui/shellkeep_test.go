@@ -54,7 +54,30 @@ func newKeepRig(t *testing.T, tweak func(*model)) *keepRig {
 	}
 	m.refit()
 	r.h = newEdHarness(t, m)
+	t.Cleanup(r.stop)
 	return r
+}
+
+func (r *keepRig) stop() {
+	var terms []*paneterm.Term
+	if k := r.h.m.keep; k != nil {
+		k.mu.Lock()
+		for _, o := range k.list {
+			terms = append(terms, o.t)
+		}
+		k.mu.Unlock()
+	}
+	if r.h.m.ed != nil && r.h.m.ed.t != nil {
+		terms = append(terms, r.h.m.ed.t)
+	}
+	r.h.m.keep.killAll()
+	deadline := time.Now().Add(5 * time.Second)
+	for _, term := range terms {
+		term.Kill()
+		for !term.Exited() && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
 }
 
 func (r *keepRig) open(t *testing.T) {
@@ -144,6 +167,9 @@ func TestShellSessionDroppedWhenPodIsGone(t *testing.T) {
 	r.uid.Store("")
 	r.h.keys("s")
 	r.h.pump(func() bool { return r.h.m.keep.count() == 0 }, "session to go")
+	r.h.pump(func() bool {
+		return r.h.m.ed.live() && r.h.m.ed.t != old && strings.Contains(r.h.m.ed.t.Plain(), "SESSION-")
+	}, "fresh shell")
 	deadline := time.After(5 * time.Second)
 	for !old.Exited() {
 		select {
