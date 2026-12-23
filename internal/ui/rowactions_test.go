@@ -366,7 +366,7 @@ func TestColumnSort(t *testing.T) {
 		t.Fatalf("status %s %s", m.vs.sortCol, names(m))
 	}
 
-	m = pressSettle(t, m, ">", ">", ">", ">", ">", ">")
+	m = pressSettle(t, m, ">", ">", ">", ">", ">", ">", ">", ">", ">", ">")
 	if m.vs.sortCol != "AGE" || names(m) != "web-1,cache-0,db-0" {
 		t.Fatalf("age %s %s", m.vs.sortCol, names(m))
 	}
