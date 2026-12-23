@@ -1,7 +1,5 @@
 package kube
 
-import ()
-
 type Owner struct {
 	Kind, Namespace, Name string
 }
