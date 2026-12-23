@@ -303,7 +303,7 @@ live and turns yellow, then red, before it expires.
 - `:pulse` is cluster health as a tile grid (one namespace or all).
 - `b` pins favorite context + namespace (+ view) targets; `1`-`9` jumps.
 - `0` toggles all namespaces on every list.
-- Pod lists have live CPU and MEM bars against limits.
+- Pod lists have live CPU and MEM bars against limits, plus %CPU/R, %CPU/L, %MEM/R and %MEM/L.
 - `i` sets images, `S` scales, `r` restarts a rollout.
 - OLM Subscriptions, CSVs and InstallPlans have their own views.
 - `R` makes the session read-only; mutating keys are ignored.
@@ -455,6 +455,9 @@ CPU and MEM come from `kubectl top pods` every `ui.metrics_every` seconds
 requests (`~62%`) when not every container has a limit. Yellow from
 `ui.metrics_warn` (70), red from `ui.metrics_crit` (90). Without
 metrics-server they show `N/A` and the list keeps working.
+%CPU/R, %CPU/L, %MEM/R and %MEM/L follow, as in k9s: usage against the
+summed requests and limits, `n/a` when a pod has none. The /L columns use
+the same colors; /R turns yellow above 100. Narrow panes drop them first.
 
 `:nodes` shows NAME, STATUS, ROLES, AGE and VERSION like `kubectl get
 nodes`, plus CPU and MEM from `kubectl top nodes` against the

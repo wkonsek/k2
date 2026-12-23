@@ -242,7 +242,9 @@ all namespaces) do nothing here and say so.
 
 CPU and MEM show `value ███░░ 62%` (usage of the summed limits; `~62%` =
 of the requests), green / yellow from `ui.metrics_warn` (70) / red from
-`ui.metrics_crit` (90).
+`ui.metrics_crit` (90). %CPU/R, %CPU/L, %MEM/R, %MEM/L follow (usage
+against the summed requests and limits, `n/a` without one; /L colored,
+/R yellow above 100).
 `:nodes` gets the same CPU and MEM columns from `kubectl top nodes`
 (usage of the allocatable), left out without metrics-server.
 

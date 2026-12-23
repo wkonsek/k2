@@ -225,17 +225,9 @@ func (m model) paintContainers(header string, items []list.Item, width int) (str
 				if v == "false" && statusTone(state) != toneDone && state != "Pending" {
 					tones[c] = toneWarn
 				}
-			case "CPU", "MEM", "%CPU/R", "%MEM/R", "CPU/R:L", "MEM/R:L":
-				if v == "n/a" || v == "-" {
-					tones[c] = toneMuted
-				}
-			case "%CPU/L", "%MEM/L":
-				if v == "n/a" || v == "-" {
-					tones[c] = toneMuted
-				} else if p, err := strconv.Atoi(v); err == nil {
-					if t := thresholdTone(float64(p), warn, crit); t != toneOK {
-						tones[c] = t
-					}
+			case "CPU", "MEM", "%CPU/R", "%MEM/R", "CPU/R:L", "MEM/R:L", "%CPU/L", "%MEM/L":
+				if t, ok := usageTone(h, v, warn, crit); ok {
+					tones[c] = t
 				}
 			case "PROBES(L:R)":
 				if v == "off:off" {
@@ -295,4 +287,27 @@ func containerPortsFirst(sug []kube.PortSuggestion, ports string) []kube.PortSug
 		}
 	}
 	return append(first, rest...)
+}
+
+func usageTone(head, v string, warn, crit int) (tone, bool) {
+	if v == "n/a" || v == "-" || v == "…" || v == "N/A" {
+		return toneMuted, true
+	}
+	p, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, false
+	}
+	if head == "%CPU/R" || head == "%MEM/R" {
+		if p > 100 {
+			return toneWarn, true
+		}
+		return 0, false
+	}
+	if head != "%CPU/L" && head != "%MEM/L" {
+		return 0, false
+	}
+	if t := thresholdTone(float64(p), warn, crit); t != toneOK {
+		return t, true
+	}
+	return 0, false
 }

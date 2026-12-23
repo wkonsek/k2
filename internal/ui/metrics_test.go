@@ -69,7 +69,7 @@ func TestPodMetricsColumns(t *testing.T) {
 	var args []string
 	f := metricsCluster("web-1   480m   40Mi\ndb-0   12m   900Mi\n", &n, &args)
 	m := actionModel(t, f)
-	if got := m.content.Items()[0].(item).heads; strings.Join(got, " ") != "NAME READY STATUS RESTARTS CPU MEM IP NODE AGE" {
+	if got := m.content.Items()[0].(item).heads; strings.Join(got, " ") != "NAME READY STATUS RESTARTS CPU MEM %CPU/R %CPU/L %MEM/R %MEM/L IP NODE AGE" {
 		t.Fatalf("heads %v", got)
 	}
 	if c, _ := cellOf(t, m, "web-1", "CPU"); c != "…" {

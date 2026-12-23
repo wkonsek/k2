@@ -239,8 +239,24 @@ func (m model) withMetrics(header string, items []list.Item, kc, ctx, ns string,
 				tones[pos+1] = t
 			}
 		}
-		it = insertCols(it, pos, []string{"CPU", "MEM"}, []string{cpu, mem})
-		it.tones = shiftTones(it.tones, pos, 2)
+		heads, cells := []string{"CPU", "MEM"}, []string{cpu, mem}
+		if what == "pods" {
+			ph := []string{"%CPU/R", "%CPU/L", "%MEM/R", "%MEM/L"}
+			pv := []string{
+				usagePct(cpu, it.extra["cpuRequest"], kube.ParseCPU),
+				usagePct(cpu, it.extra["cpuLimit"], kube.ParseCPU),
+				usagePct(mem, it.extra["memRequest"], kube.ParseMem),
+				usagePct(mem, it.extra["memLimit"], kube.ParseMem),
+			}
+			for j, h := range ph {
+				if t, ok := usageTone(h, pv[j], warn, crit); ok {
+					tones[pos+2+j] = t
+				}
+			}
+			heads, cells = append(heads, ph...), append(cells, pv...)
+		}
+		it = insertCols(it, pos, heads, cells)
+		it.tones = shiftTones(it.tones, pos, len(heads))
 		for k, v := range tones {
 			it.tones[k] = v
 		}
@@ -346,7 +362,7 @@ func podRef(it item, ns string) string {
 func stripMetrics(it item) item {
 	it.meters = nil
 	for i := len(it.heads) - 1; i >= 0; i-- {
-		if isMetricHead(it.heads[i]) {
+		if isMetricHead(it.heads[i]) || isPodPctHead(it.heads[i]) {
 			it = removeCol(it, i)
 		}
 	}
@@ -436,7 +452,7 @@ func widen(natural []int, it item) []int {
 		if i < len(it.natural) {
 			natural[i] = max(natural[i], it.natural[i])
 		}
-		if i < len(it.cells) && isMetricHead(it.heads[i]) {
+		if i < len(it.cells) && (isMetricHead(it.heads[i]) || isPodPctHead(it.heads[i])) {
 			natural[i] = max(natural[i], ansi.StringWidth(it.cells[i]), ansi.StringWidth(it.heads[i]))
 		}
 	}
@@ -459,4 +475,20 @@ func limitTone(used, limit string, parse func(string) (float64, bool), warn, cri
 		return t, true
 	}
 	return 0, false
+}
+
+func isPodPctHead(h string) bool {
+	return h == "%CPU/R" || h == "%CPU/L" || h == "%MEM/R" || h == "%MEM/L"
+}
+
+func usagePct(used, base string, parse func(string) (float64, bool)) string {
+	if used == "…" {
+		return used
+	}
+	u, ok := parse(used)
+	b, err := strconv.ParseFloat(base, 64)
+	if !ok || err != nil || b <= 0 {
+		return "n/a"
+	}
+	return strconv.Itoa(int(u*100/b + 0.5))
 }
